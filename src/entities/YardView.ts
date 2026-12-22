@@ -1,47 +1,81 @@
 // Author: Vu Le Minh
-// Draws the ground, path, fence and gate, and places the house.
+// Draws the ground, house, fence and gate. The fence and garden change with the house level:
+// wooden pickets, then a stone wall with flower boxes, then lanterns and a star on the roof.
 import * as Phaser from 'phaser';
 import { YARD } from '../config/tuning';
 import type { Vec } from '../logic/types';
-import { depthOf, toScreen } from './iso';
+import { depthOf, ISO, toScreen } from './iso';
 import { COLOR } from './look';
 
 const N = YARD.size;
-const GATE_HALF = 1.2;
+const GATE_HALF = 1.05;
+const SLOPE = ISO.halfH / ISO.halfW;
+type G = Phaser.GameObjects.Graphics;
 
 export class YardView {
-  private gate: Phaser.GameObjects.Container;
-  private gateHome: Vec;
+  private fence: Phaser.GameObjects.GameObject[] = [];
+  private gate!: Phaser.GameObjects.Container;
+  private gateHome = toScreen(YARD.gate);
+  private panels: { mid: Vec; g: G }[] = [];
+  private level = -1;
+  private glows: Phaser.GameObjects.Image[] = [];
+  private night = 0;
 
   constructor(private scene: Phaser.Scene) {
     this.ground();
-    this.fence();
-    const mid = toScreen(YARD.gate);
-    this.gateHome = mid;
-    this.gate = this.makeGate(mid);
     // The wall corner nearest the viewer sits at pixel (202, 362) of the picture.
-    const corner = toScreen({ x: 3.4, y: 5.2 });
-    scene.add.image(corner.x, corner.y, 'house').setOrigin(202 / 379, 362 / 374).setScale(0.9).setDepth(50);
-    this.bush({ x: 0.75, y: 5.6 }, 1);
-    this.bush({ x: 9.2, y: 0.8 }, 0.9);
-    this.bush({ x: 8.5, y: 0.6 }, 0.7);
+    const corner = toScreen({ x: 2.95, y: 4.5 });
+    scene.add.image(corner.x, corner.y, 'house').setOrigin(202 / 379, 362 / 374).setScale(0.88).setDepth(50);
+    this.bush({ x: 0.6, y: 4.85 }, 1);
+    this.bush({ x: 6.9, y: 0.5 }, 0.8);
+    this.setLevel(0);
   }
 
-  gateScreen() { return this.gateHome; }
-
-  shakeGate(health: number) {
-    this.scene.tweens.killTweensOf(this.gate);
-    this.gate.setPosition(this.gateHome.x, this.gateHome.y);
-    this.scene.tweens.add({ targets: this.gate, x: this.gateHome.x + 7, y: this.gateHome.y - 4, duration: 50, yoyo: true, repeat: 3 });
-    this.setHealth(health);
+  setLevel(level: number) {
+    if (level === this.level) return;
+    const upgraded = this.level >= 0;
+    this.level = level;
+    for (const o of this.fence) o.destroy();
+    this.fence = [];
+    this.glows = [];
+    this.panels = [];
+    this.buildFence();
+    if (level >= 1) this.flowerBoxes();
+    if (level >= 2) this.roofStar();
+    this.setNight(this.night);
+    if (upgraded) {
+      for (const o of this.fence) {
+        if (!(this.glows as unknown[]).includes(o)) this.scene.tweens.add({ targets: o, alpha: { from: 0, to: 1 }, duration: 350 });
+      }
+    }
   }
 
-  /** The gate leans a little more as it loses hearts. */
-  setHealth(health: number) {
-    this.gate.setAngle((1 - health) * -5);
+  /** Lanterns are faint by day and bright at night (0..1). */
+  setNight(night: number) {
+    this.night = night;
+    for (const g of this.glows) g.setAlpha(0.15 + night * 0.85);
   }
 
-  private quad(g: Phaser.GameObjects.Graphics, pts: Vec[], fill: number, line = true) {
+  private glow(x: number, y: number, scale: number, depth: number) {
+    this.glows.push(this.keep(this.scene.add.image(x, y, 'glow').setScale(scale).setDepth(depth).setBlendMode(Phaser.BlendModes.ADD)));
+  }
+
+  /** Shake whatever was bumped; both leaves of the gate count as one piece. */
+  shake(at: Vec, atGate: boolean) {
+    const panel = this.panels.reduce((a, b) => (Math.hypot(a.mid.x - at.x, a.mid.y - at.y) < Math.hypot(b.mid.x - at.x, b.mid.y - at.y) ? a : b));
+    const target = atGate ? this.gate : panel.g;
+    const home = atGate ? this.gateHome : { x: 0, y: 0 };
+    this.scene.tweens.killTweensOf(target);
+    target.setPosition(home.x, home.y).setAlpha(1);
+    this.scene.tweens.add({ targets: target, x: home.x + 7, y: home.y - 4, duration: 50, yoyo: true, repeat: 3 });
+  }
+
+  private keep<T extends Phaser.GameObjects.GameObject>(o: T): T {
+    this.fence.push(o);
+    return o;
+  }
+
+  private quad(g: G, pts: Vec[], fill: number, line = true) {
     g.fillStyle(fill).fillPoints(pts as Phaser.Math.Vector2[], true);
     if (line) g.lineStyle(2.5, COLOR.outline).strokePoints(pts as Phaser.Math.Vector2[], true, true);
   }
@@ -51,26 +85,22 @@ export class YardView {
     g.fillStyle(0xa9d478).fillRect(0, 0, 1280, 720);
     const area = (x0: number, y0: number, x1: number, y1: number) =>
       [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }].map(toScreen);
-    // Path from the street to the gate.
-    this.quad(g, area(YARD.gate.x - 0.8, N, YARD.gate.x + 0.8, N + 9), 0xe6d3a8, false);
-    // The lawn, with a soft darker rim.
-    this.quad(g, area(-0.35, -0.35, N + 0.35, N + 0.35), 0x86b957, false);
+    this.quad(g, area(YARD.gate.x - 0.8, N, YARD.gate.x + 0.8, N + 9), 0xe6d3a8, false); // path to the street
+    this.quad(g, area(-0.3, -0.3, N + 0.3, N + 0.3), 0x86b957, false);
     this.quad(g, area(0, 0, N, N), 0xb6de83, false);
-    for (let i = 0; i < N; i += 2) {
-      g.fillStyle(0xadd77a).fillPoints(area(i, 0, i + 1, N) as Phaser.Math.Vector2[], true);
-    }
-    // Stepping stones to the front door.
-    for (const [x, y] of [[3.4, 9.2], [3.2, 8.4], [2.9, 7.6], [2.6, 6.8], [2.3, 6.1]]) {
+    // Hide the hairline where the two halves of the diamond meet.
+    const [west, east] = [toScreen({ x: 0, y: N }), toScreen({ x: N, y: 0 })];
+    g.lineStyle(3, 0xb6de83).lineBetween(west.x, west.y, east.x, east.y);
+    for (let i = 0; i < N; i += 2) this.quad(g, area(i, 0, Math.min(N, i + 1), N), 0xadd77a, false);
+    for (const [x, y] of [[2.25, 6.9], [2.1, 6.3], [1.9, 5.7], [1.7, 5.15]]) {
       const p = toScreen({ x, y });
-      g.fillStyle(COLOR.stone).fillEllipse(p.x, p.y, 52, 24).lineStyle(2, 0x9b9184).strokeEllipse(p.x, p.y, 52, 24);
+      g.fillStyle(COLOR.stone).fillEllipse(p.x, p.y, 54, 25).lineStyle(2, 0x9b9184).strokeEllipse(p.x, p.y, 54, 25);
     }
     const rnd = new Phaser.Math.RandomDataGenerator(['garden']);
     for (let i = 0; i < 70; i++) {
       const p = { x: rnd.between(10, 1270), y: rnd.between(70, 710) };
       g.lineStyle(2, 0x7fae4e, 0.8).lineBetween(p.x, p.y, p.x - 4, p.y - 8).lineBetween(p.x + 3, p.y, p.x + 5, p.y - 9);
-      if (i % 5 === 0) {
-        g.fillStyle(rnd.pick([0xffffff, COLOR.pink, COLOR.gold])).fillCircle(p.x + 14, p.y - 4, 4);
-      }
+      if (i % 5 === 0) g.fillStyle(rnd.pick([0xffffff, COLOR.pink, COLOR.gold])).fillCircle(p.x + 14, p.y - 4, 4);
     }
   }
 
@@ -83,59 +113,106 @@ export class YardView {
     g.fillStyle(0x86c363).fillCircle(-6, -36, 8).fillCircle(16, -22, 6);
   }
 
-  private fence() {
-    const corners: [Vec, Vec][] = [
-      [{ x: 0, y: 0 }, { x: N, y: 0 }], [{ x: 0, y: 0 }, { x: 0, y: N }],
-      [{ x: N, y: 0 }, { x: N, y: N }],
+  // ---- fence
+
+  private buildFence() {
+    const runs: [Vec, Vec][] = [
+      [{ x: 0, y: 0 }, { x: N, y: 0 }], [{ x: 0, y: 0 }, { x: 0, y: N }], [{ x: N, y: 0 }, { x: N, y: N }],
       [{ x: 0, y: N }, { x: YARD.gate.x - GATE_HALF, y: N }], [{ x: YARD.gate.x + GATE_HALF, y: N }, { x: N, y: N }],
     ];
-    for (const [a, b] of corners) {
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      const parts = Math.max(1, Math.round(len / 2));
+    for (const [a, b] of runs) {
+      const parts = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 1.9));
       const at = (t: number): Vec => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-      for (let i = 0; i < parts; i++) this.fencePanel(at(i / parts), at((i + 1) / parts));
-      for (let i = 0; i <= parts; i++) this.post(at(i / parts), 40);
+      for (let i = 0; i < parts; i++) this.panel(at(i / parts), at((i + 1) / parts));
+      for (let i = 0; i <= parts; i++) this.post(at(i / parts));
+    }
+    this.gate = this.keep(this.makeGate());
+  }
+
+  private panel(a: Vec, b: Vec) {
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const back = mid.x === 0 || mid.y === 0;
+    const g = this.keep(this.scene.add.graphics().setDepth(back ? 10 : depthOf(mid)));
+    const [p, q] = [toScreen(a), toScreen(b)];
+    const at = (t: number, up: number): Vec => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t - up });
+    const strip = (lo: number, hi: number, fill: number) => this.quad(g, [at(0, lo), at(1, lo), at(1, hi), at(0, hi)], fill);
+    if (this.level === 0) {
+      strip(9, 15, COLOR.wood);
+      strip(23, 29, COLOR.wood);
+      const count = 6;
+      for (let i = 0; i < count; i++) {
+        const t = (i + 0.5) / count;
+        const w = 0.055;
+        this.quad(g, [at(t - w, 1), at(t + w, 1), at(t + w, 32), at(t, 39), at(t - w, 32)], COLOR.woodLight);
+      }
+    } else {
+      strip(0, 32, COLOR.stone);
+      g.fillStyle(0xa79d90);
+      for (let i = 0; i < 9; i++) {
+        const s = at(0.08 + ((i * 0.37) % 0.86), 7 + ((i * 11) % 20));
+        g.fillEllipse(s.x, s.y, 15, 9);
+      }
+      strip(32, 39, COLOR.woodLight);
+    }
+    this.panels.push({ mid, g });
+  }
+
+  private post(at: Vec) {
+    const p = toScreen(at);
+    const back = at.x === 0 || at.y === 0;
+    const depth = back ? 11 : depthOf(at) + 1;
+    const g = this.keep(this.scene.add.graphics({ x: p.x, y: p.y }).setDepth(depth));
+    const stone = this.level > 0;
+    const w = stone ? 11 : 6;
+    const h = w * SLOPE;
+    const top = stone ? 46 : 42;
+    const [light, dark, cap] = stone ? [0xd9d1c4, COLOR.grey, 0xf1ebe0] : [COLOR.woodLight, COLOR.wood, 0xe3b67c];
+    this.quad(g, [{ x: -w, y: 0 }, { x: 0, y: h }, { x: 0, y: h - top }, { x: -w, y: -top }], light);
+    this.quad(g, [{ x: w, y: 0 }, { x: 0, y: h }, { x: 0, y: h - top }, { x: w, y: -top }], dark);
+    this.quad(g, [{ x: -w, y: -top }, { x: 0, y: h - top }, { x: w, y: -top }, { x: 0, y: -h - top }], cap);
+    if (this.level < 2) return;
+    this.glow(p.x, p.y - top - 12, 0.4, 702);
+    g.fillStyle(0xffe08a).fillRect(-6, -top - 18, 12, 16).lineStyle(2.5, COLOR.outline).strokeRect(-6, -top - 18, 12, 16);
+    g.fillStyle(COLOR.outline).fillTriangle(-11, -top - 18, 11, -top - 18, 0, -top - 28);
+  }
+
+  private flowerBoxes() {
+    for (const [x, y] of [[4.6, N + 0.25], [6.4, N + 0.25], [N + 0.25, 2.4], [N + 0.25, 5.6]]) {
+      const p = toScreen({ x, y });
+      const alongX = y > N;
+      const s = alongX ? SLOPE : -SLOPE;
+      const g = this.keep(this.scene.add.graphics({ x: p.x, y: p.y }).setDepth(depthOf({ x, y }) + 3));
+      this.quad(g, [{ x: -24, y: -24 * s }, { x: 24, y: 24 * s }, { x: 24, y: 24 * s - 13 }, { x: -24, y: -24 * s - 13 }], COLOR.wood);
+      [-17, -6, 6, 17].forEach((fx, i) => {
+        g.fillStyle(0x5f9e45).fillCircle(fx, fx * s - 16, 8);
+        g.fillStyle([COLOR.red, COLOR.gold, COLOR.pink, 0xffffff][i]).fillCircle(fx, fx * s - 20, 5.5);
+      });
     }
   }
 
-  private fencePanel(a: Vec, b: Vec) {
-    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const back = a.x + b.x === 0 || a.y + b.y === 0;
-    const g = this.scene.add.graphics().setDepth(back ? 10 : depthOf(mid));
-    const [p, q] = [toScreen(a), toScreen(b)];
-    const strip = (lo: number, hi: number, fill: number) =>
-      this.quad(g, [{ x: p.x, y: p.y - lo }, { x: q.x, y: q.y - lo }, { x: q.x, y: q.y - hi }, { x: p.x, y: p.y - hi }], fill);
-    strip(0, 12, COLOR.stone);
-    strip(13, 22, COLOR.wood);
-    strip(23, 32, COLOR.woodLight);
+  private roofStar() {
+    const x = 612;
+    const y = 66;
+    this.glow(x, y, 0.75, 51);
+    const star = this.keep(this.scene.add.image(x, y, 'star').setScale(1.5).setDepth(52));
+    this.scene.tweens.add({ targets: star, angle: { from: -8, to: 8 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
   }
 
-  private post(at: Vec, height: number) {
-    const p = toScreen(at);
-    const back = at.x === 0 || at.y === 0;
-    const g = this.scene.add.graphics({ x: p.x, y: p.y }).setDepth(back ? 11 : depthOf(at) + 1);
-    const w = 9;
-    const h = w * 0.52;
-    this.quad(g, [{ x: -w, y: 0 }, { x: 0, y: h }, { x: 0, y: h - height }, { x: -w, y: -height }], 0xd9d1c4);
-    this.quad(g, [{ x: w, y: 0 }, { x: 0, y: h }, { x: 0, y: h - height }, { x: w, y: -height }], COLOR.grey);
-    this.quad(g, [{ x: -w, y: -height }, { x: 0, y: h - height }, { x: w, y: -height }, { x: 0, y: -h - height }], 0xf1ebe0);
-  }
-
-  private makeGate(mid: Vec) {
+  private makeGate() {
     const g = this.scene.add.graphics();
-    const slope = 0.52;
-    const half = GATE_HALF * 50 - 8;
+    const half = GATE_HALF * ISO.halfW - 8;
     const boards = 8;
+    const [c1, c2] = this.level === 0 ? [COLOR.wood, COLOR.woodLight] : [0x4f7fa8, 0x6699c2];
     for (let i = 0; i < boards; i++) {
       const x0 = -half + (i * 2 * half) / boards;
       const x1 = x0 + (2 * half) / boards;
-      const arch = (x: number) => 40 + 12 * Math.cos((x / half) * 1.4);
+      const arch = (x: number) => 42 + 12 * Math.cos((x / half) * 1.4);
       this.quad(g, [
-        { x: x0, y: x0 * slope - 3 }, { x: x1, y: x1 * slope - 3 },
-        { x: x1, y: x1 * slope - arch(x1) }, { x: x0, y: x0 * slope - arch(x0) },
-      ], i % 2 ? COLOR.wood : COLOR.woodLight);
+        { x: x0, y: x0 * SLOPE - 3 }, { x: x1, y: x1 * SLOPE - 3 },
+        { x: x1, y: x1 * SLOPE - arch(x1) }, { x: x0, y: x0 * SLOPE - arch(x0) },
+      ], i % 2 ? c1 : c2);
     }
     g.fillStyle(COLOR.gold).fillCircle(7, -20, 4).lineStyle(2, COLOR.outline).strokeCircle(7, -20, 4);
-    return this.scene.add.container(mid.x, mid.y, [g]).setDepth(depthOf(YARD.gate) + 0.5);
+    return this.scene.add.container(this.gateHome.x, this.gateHome.y, [g]).setDepth(depthOf(YARD.gate) + 0.5);
   }
 }

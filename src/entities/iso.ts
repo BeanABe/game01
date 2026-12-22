@@ -2,7 +2,7 @@
 // Yard tiles <-> screen pixels. Tile (0,0) is the back corner of the yard.
 import type { Vec } from '../logic/types';
 
-export const ISO = { x: 640, y: 128, halfW: 50, halfH: 26 } as const;
+export const ISO = { x: 640, y: 158, halfW: 56, halfH: 29 } as const;
 
 export const toScreen = (p: Vec): Vec => ({
   x: ISO.x + (p.x - p.y) * ISO.halfW,

@@ -1,9 +1,14 @@
 // Author: Vu Le Minh
 import * as Phaser from 'phaser';
+import { DOLLS, DOLL_FRAME } from '../config/dolls';
 import { TEXT } from '../config/text';
+import { ENEMIES, WEAPON_IDS } from '../config/tuning';
 import { label, makeTextures } from '../entities/look';
 
-export const PICTURES = ['bean', 'bean-big', 'be', 'be-big', 'dog', 'cat', 'house', 'blaster', 'sprinkler', 'milk', 'coin'];
+const PICTURES = [
+  ...Object.keys(DOLLS), ...Object.keys(ENEMIES), ...WEAPON_IDS,
+  'house', 'lamp', 'sprinkler', 'tower', 'cannon', 'coin', 'milk', 'energy', 'wand', 'gift',
+];
 
 export class BootScene extends Phaser.Scene {
   constructor() { super('boot'); }
@@ -11,6 +16,9 @@ export class BootScene extends Phaser.Scene {
   preload() {
     label(this, 640, 360, TEXT.loading, 36);
     for (const name of PICTURES) this.load.image(name, `assets/${name}.png`);
+    for (const name of Object.keys(DOLLS)) {
+      this.load.spritesheet(`${name}-parts`, `assets/${name}-parts.png`, { frameWidth: DOLL_FRAME.w, frameHeight: DOLL_FRAME.h });
+    }
     this.load.on('loaderror', (file: { key: string }) => console.warn(`Picture not found: ${file.key}. Using a placeholder.`));
   }
 

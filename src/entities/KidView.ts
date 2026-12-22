@@ -1,50 +1,147 @@
 // Author: Vu Le Minh
+// A jointed paper doll: legs walk, and both arms reach for the weapon in hand.
 import * as Phaser from 'phaser';
-import type { Kid } from '../logic/types';
+import { DOLLS, DOLL_FRAME } from '../config/dolls';
+import { WEAPONS } from '../config/tuning';
+import type { Kid, Vec } from '../logic/types';
 import { depthOf, ISO, toScreen } from './iso';
+import { HOLDS } from './weaponLook';
 
-const BARREL_TILT = 0.42; // the blaster is drawn pointing slightly up
+const SCALE = 0.46;
+const ARM = 43.5; // shoulder to palm in doll pixels
+const SHOULDER_IN_ARM = 15;
+const PART = { body: 0, legL: 1, legR: 2, arm: 3, cape: 4 } as const;
+const SWING_TIME = 0.26;
 
 export class KidView {
   private shadow: Phaser.GameObjects.Image;
-  private body: Phaser.GameObjects.Image;
-  private gun: Phaser.GameObjects.Image;
-  private milk: Phaser.GameObjects.Image;
+  private doll: Phaser.GameObjects.Container;
+  private upper: Phaser.GameObjects.Container; // everything above the hips
+  private legL: Phaser.GameObjects.Image;
+  private legR: Phaser.GameObjects.Image;
+  private cape: Phaser.GameObjects.Image;
+  private armL: Phaser.GameObjects.Image;
+  private armR: Phaser.GameObjects.Image;
+  private weapon: Phaser.GameObjects.Image;
   private marker: Phaser.GameObjects.Triangle | null;
+  private spark: Phaser.GameObjects.Image;
+  private joints: { left: Vec; right: Vec; hip: number };
   private walk = 0;
-  private left = false;
+  private sinceAttack = 9;
+  private faceLeft = false;
 
-  constructor(scene: Phaser.Scene, readonly kid: Kid, isHero: boolean) {
-    this.shadow = scene.add.image(0, 0, 'shadow').setScale(0.75);
-    this.body = scene.add.image(0, 0, kid.id).setOrigin(0.5, 0.98).setScale(0.47);
-    this.gun = scene.add.image(0, 0, 'blaster').setScale(0.33);
-    this.milk = scene.add.image(0, 0, 'milk').setScale(0.3).setVisible(false);
-    this.marker = isHero ? scene.add.triangle(0, 0, 0, 0, 22, 0, 11, 14, 0xf5c542).setStrokeStyle(3, 0x4a3528) : null;
+  constructor(scene: Phaser.Scene, outfit: string, isHero: boolean) {
+    const d = DOLLS[outfit];
+    const { w, h, feetX, feetY } = DOLL_FRAME;
+    const local = (x: number, y: number): Vec => ({ x: x - feetX, y: y - feetY });
+    this.joints = { left: local(...d.left), right: local(...d.right), hip: d.hip - feetY };
+    const part = (frame: number, x: number, y: number) =>
+      scene.add.image(x - feetX, y - feetY, `${outfit}-parts`, frame).setOrigin(x / w, y / h);
+    const hipL = (d.left[0] + feetX) / 2;
+    const hipR = (d.right[0] + feetX) / 2;
+    this.legL = part(PART.legL, hipL, d.hip);
+    this.legR = part(PART.legR, hipR, d.hip);
+    this.cape = part(PART.cape, feetX, d.left[1]);
+    const body = part(PART.body, feetX, d.hip);
+    const arm = (at: Vec) => scene.add.image(at.x, at.y, `${outfit}-parts`, PART.arm).setOrigin(SHOULDER_IN_ARM / w, SHOULDER_IN_ARM / h);
+    this.armL = arm(this.joints.left);
+    this.armR = arm(this.joints.right);
+    this.weapon = scene.add.image(0, 0, 'blaster');
+    this.upper = scene.add.container(0, 0, [body, this.weapon, this.armL, this.armR]);
+    this.shadow = scene.add.image(0, 0, 'shadow').setScale(0.95);
+    this.doll = scene.add.container(0, 0, [this.cape, this.legL, this.legR, this.upper]).setScale(SCALE);
+    this.spark = scene.add.image(0, 0, 'star').setScale(0.5).setVisible(false);
+    this.marker = isHero ? scene.add.triangle(0, 0, 0, 0, 24, 0, 12, 15, 0xf5c542).setStrokeStyle(3, 0x4a3528) : null;
+  }
+
+  attack() { this.sinceAttack = 0; }
+
+  /** Where the weapon ends on the screen, so shots leave from there. */
+  muzzle(kid: Kid): Vec {
+    const p = toScreen(kid.pos);
+    const a = screenAngle(kid.aim);
+    const r = 26 + HOLDS[kid.weapon].muzzle;
+    return { x: p.x + Math.cos(a) * r, y: p.y - 52 + Math.sin(a) * r };
   }
 
   update(kid: Kid, dt: number) {
     const p = toScreen(kid.pos);
     const depth = depthOf(kid.pos);
     const resting = kid.rest > 0;
-    this.walk = kid.moving ? this.walk + dt * 11 : 0;
-    const hop = Math.abs(Math.sin(this.walk)) * 6;
-    // Aim direction as it looks on the screen.
-    const ax = (kid.aim.x - kid.aim.y) * ISO.halfW;
-    const ay = (kid.aim.x + kid.aim.y) * ISO.halfH;
-    if (Math.abs(ax) > 6) this.left = ax < 0;
+    this.sinceAttack += dt;
+    this.walk = kid.moving ? this.walk + dt * (kid.slow > 0 ? 6 : 12) : 0;
+    const stride = Math.sin(this.walk);
+
+    const angle = screenAngle(kid.aim);
+    if (Math.abs(Math.cos(angle)) > 0.12) this.faceLeft = Math.cos(angle) < 0;
+    // Inside the doll everything points right; facing left mirrors the whole doll.
+    const level = this.faceLeft ? Math.atan2(Math.sin(angle), -Math.cos(angle)) : angle;
+    const aim = Phaser.Math.Clamp(level, -0.45, 0.85); // steeper than this would hide the weapon or the face
 
     this.shadow.setPosition(p.x, p.y).setDepth(20);
-    this.body.setPosition(p.x, p.y - hop).setDepth(depth).setFlipX(this.left)
-      .setRotation(Math.sin(this.walk) * 0.07)
-      .setScale(0.47, resting ? 0.36 : 0.47)
+    this.doll.setPosition(p.x, p.y).setDepth(depth).setScale(this.faceLeft ? -SCALE : SCALE, SCALE)
       .setAlpha(kid.grace > 0 && !resting && Math.floor(kid.grace * 8) % 2 ? 0.55 : 1);
 
-    const angle = Math.atan2(ay, ax);
-    this.gun.setVisible(!resting).setFlipY(this.left)
-      .setPosition(p.x + Math.cos(angle) * 20, p.y - 34 - hop + Math.sin(angle) * 12)
-      .setRotation(angle + (this.left ? -BARREL_TILT : BARREL_TILT))
-      .setDepth(depth + (ay < -8 ? -0.1 : 0.1));
-    this.milk.setVisible(resting).setPosition(p.x + 16, p.y - 28).setDepth(depth + 0.1);
-    this.marker?.setPosition(p.x, p.y - 108 - hop + Math.sin(performance.now() / 200) * 3).setDepth(depth + 0.2);
+    if (resting) this.sit();
+    else {
+      this.legL.setRotation(stride * 0.5).setY(this.joints.hip);
+      this.legR.setRotation(-stride * 0.5).setY(this.joints.hip);
+      this.upper.setY(-Math.abs(stride) * 7).setRotation(stride * 0.03);
+      this.cape.setRotation(stride * 0.08 - (kid.moving ? 0.12 : 0)).setY(this.joints.left.y - Math.abs(stride) * 7);
+      this.hold(kid, aim);
+    }
+    this.marker?.setPosition(p.x, p.y - 134 + Math.sin(performance.now() / 200) * 3).setDepth(depth + 0.2);
+    this.spark.setVisible(kid.energy > 0 && !resting)
+      .setPosition(p.x + Math.cos(performance.now() / 150) * 36, p.y - 60 + Math.sin(performance.now() / 150) * 14).setDepth(depth + 0.2);
+  }
+
+  /** Sitting on the grass with a box of milk. */
+  private sit() {
+    const drop = 46;
+    this.legL.setRotation(1.15).setY(this.joints.hip + drop);
+    this.legR.setRotation(-1.15).setY(this.joints.hip + drop);
+    this.upper.setY(drop).setRotation(Math.sin(performance.now() / 500) * 0.03);
+    this.cape.setY(this.joints.left.y + drop).setRotation(0);
+    const at = { x: 4, y: this.joints.right.y + 30 };
+    this.weapon.setTexture('milk').setOrigin(0.5, 0.5).setScale(0.55).setRotation(0).setPosition(at.x, at.y).setVisible(true);
+    this.reach(this.armL, this.joints.left, { x: at.x - 20, y: at.y + 6 });
+    this.reach(this.armR, this.joints.right, { x: at.x + 20, y: at.y + 6 });
+  }
+
+  private hold(kid: Kid, aim: number) {
+    const look = HOLDS[kid.weapon];
+    const melee = WEAPONS[kid.weapon].type === 'melee';
+    const t = Math.min(1, this.sinceAttack / SWING_TIME);
+    let turn = aim;
+    let back = 0;
+    if (melee) turn += t < 1 ? -1.5 + 2.6 * easeOut(t) : -0.75; // wound up over the shoulder, then a wide swing
+    else if (kid.weapon === 'tomato') turn += t < 1 ? -1.6 + 1.6 * easeOut(t) : -0.5;
+    else back = t < 1 ? (1 - t) * 9 : 0; // recoil
+
+    const { left, right } = this.joints;
+    const dir = { x: Math.cos(turn), y: Math.sin(turn) };
+    const out = ARM * (kid.weapon === 'bow' ? 1.15 : look.twoHands ? 0.78 : 1) - back;
+    const hand = { x: right.x - 4 + dir.x * out, y: right.y + (look.twoHands ? 12 : 2) + dir.y * out };
+    this.weapon.setTexture(kid.weapon).setOrigin(...look.grip).setScale(look.scale / SCALE)
+      .setRotation(turn + look.tilt).setPosition(hand.x, hand.y)
+      .setVisible(kid.weapon !== 'tomato' || t > 0.6 || t < 0.25); // the tomato has just been thrown
+    this.reach(this.armR, right, hand);
+    if (look.twoHands) {
+      // The bow's string hand pulls back; otherwise the second hand sits right behind the first.
+      const gap = kid.weapon === 'bow' ? 30 * (t < 1 ? t : 1) + 4 : 15;
+      this.reach(this.armL, left, { x: hand.x - dir.x * gap - 2, y: hand.y - dir.y * gap + 5 });
+    } else {
+      this.reach(this.armL, left, { x: left.x - 16 - Math.sin(this.walk) * 8, y: left.y + 38 });
+    }
+  }
+
+  /** Point an arm from its shoulder to a hand position, stretching it slightly if needed. */
+  private reach(arm: Phaser.GameObjects.Image, from: Vec, to: Vec) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    arm.setRotation(Math.atan2(dy, dx)).setScale(Phaser.Math.Clamp(Math.hypot(dx, dy) / ARM, 0.6, 1.7), 1);
   }
 }
+
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+const screenAngle = (d: Vec) => Math.atan2((d.x + d.y) * ISO.halfH, (d.x - d.y) * ISO.halfW);

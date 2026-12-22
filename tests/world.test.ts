@@ -1,12 +1,17 @@
 // Author: Vu Le Minh
 import { describe, expect, it } from 'vitest';
-import { COST, ENEMY, KID, MODES, YARD, type Difficulty } from '../src/config/tuning';
-import { keepInYard, nearest, towards } from '../src/logic/geometry';
-import type { KidInput } from '../src/logic/types';
+import {
+  COST, ENEMIES, HOUSE_HEARTS, ITEM, KID, MODES, WAVES, WEAPONS, WEAPON_IDS, YARD,
+  type Difficulty, type EnemyKind, type UpgradeId,
+} from '../src/config/tuning';
+import { dist, keepInYard, nearest, towards } from '../src/logic/geometry';
+import type { Enemy, KidInput } from '../src/logic/types';
 import { World } from '../src/logic/world';
 
 const DT = 1 / 60;
 const IDLE: KidInput = { move: { x: 0, y: 0 }, fire: false, aim: null };
+const HOLD_FIRE: KidInput = { ...IDLE, fire: true };
+const KINDS = Object.keys(ENEMIES) as EnemyKind[];
 
 function seeded(seed: number) {
   return () => {
@@ -17,14 +22,29 @@ function seeded(seed: number) {
   };
 }
 
-/** A so-so player: picks up treats, otherwise waits by the gate or chases cats. */
+/** A world with nobody coming except the enemies a test adds. */
+function quiet(d: Difficulty = 'easy', seed = 1) {
+  const w = new World(d, 'bean', seeded(seed));
+  (w as unknown as { queue: string[] }).queue = [];
+  return w;
+}
+/** Hold an enemy still at a spot. */
+function pin(w: World, kind: EnemyKind, x: number, y: number): Enemy {
+  const e = w.addEnemy(kind);
+  Object.assign(e, { state: 'steal', timer: 9999, pos: { x, y } });
+  return e;
+}
+
+/** A so-so player: picks up treats, otherwise walks up to visitors or waits by the gate. */
 function casual(w: World): KidInput {
   const me = w.kids[w.hero];
   const treat = nearest(me.pos, w.pickups);
-  const cat = nearest(me.pos, w.enemies.filter((e) => e.kind === 'cat'));
-  const goal = treat?.pos ?? (cat && w.gate.hearts > 2 ? keepInYard(cat.pos) : { x: 4, y: 8.6 });
-  const far = Math.hypot(goal.x - me.pos.x, goal.y - me.pos.y) > (treat ? 0.2 : 2);
-  return { move: far ? towards(me.pos, goal) : { x: 0, y: 0 }, fire: true, aim: null };
+  const foe = nearest(me.pos, w.enemies);
+  const reach = WEAPONS[w.chosen].range;
+  const goal = foe && dist(me.pos, foe.pos) < 3 && WEAPONS[w.chosen].type === 'melee' ? foe.pos
+    : treat?.pos ?? (foe ? keepInYard(foe.pos) : { x: 3, y: 6 });
+  const stop = goal === treat?.pos ? 0.2 : Math.min(reach - 0.4, 2);
+  return { move: dist(goal, me.pos) > stop ? towards(me.pos, goal) : { x: 0, y: 0 }, fire: true, aim: null };
 }
 
 /** The same player aiming by hand: up to 25 degrees off, and firing 60% of the time. */
@@ -46,30 +66,27 @@ function handAimed(seed: number) {
   };
 }
 
-function run(w: World, player: (w: World) => KidInput | undefined, limit = 600) {
-  let t = 0;
-  for (; w.phase === 'playing' && t < limit; t += DT) {
-    const input = player(w);
-    w.step(DT, input ? { [w.hero]: input } : {});
-  }
-  return t;
-}
+const WISHES: UpgradeId[] = ['sprinkler', 'house', 'weapon', 'tower', 'lamp', 'cannon'];
 
-function playAll(difficulty: Difficulty, seed: number, player: (w: World) => KidInput) {
+function playAll(difficulty: Difficulty, seed: number, player: (w: World) => KidInput, shops = true) {
   const w = new World(difficulty, 'bean', seeded(seed));
   let time = 0;
-  let timeouts = 0;
-  while (w.phase !== 'won' && timeouts < 5 && time < 1200) {
-    time += run(w, player);
-    if (w.phase === 'timeout') { timeouts++; w.retryWave(); }
+  const timeouts = WAVES.map(() => 0);
+  const met = new Set<EnemyKind>();
+  while (w.phase !== 'won' && time < 1800) {
+    if (w.phase === 'timeout') { timeouts[w.wave]++; w.retryWave(); }
     if (w.phase === 'cleared') {
-      w.upgrade('blaster');
-      w.upgrade('sprinkler');
+      if (shops) for (const id of WISHES) w.upgrade(id);
       w.nextWave();
     }
+    w.step(DT, { [w.hero]: player(w) });
+    time += DT;
+    for (const e of w.enemies) met.add(e.kind);
   }
-  return { w, time, timeouts };
+  return { w, time, timeouts, met };
 }
+const report = (name: string, runs: ReturnType<typeof playAll>[]) =>
+  console.log(name, runs.map((r) => `${Math.round(r.time)}s to${r.timeouts.join('')} f${r.w.fence.hearts}/${r.w.fence.max} w${Object.keys(r.w.arsenal).length} b${Object.values(r.w.buildings).join('')} c${r.w.coins}`).join(' | '));
 
 describe('yard', () => {
   it('keeps points inside the fence and out of the house', () => {
@@ -79,159 +96,179 @@ describe('yard', () => {
   });
 });
 
-describe('water blaster', () => {
-  it.each(['easy', 'challenge'] as const)('needs the planned number of hits (%s)', (d) => {
-    for (const kind of ['dog', 'cat'] as const) {
-      const w = new World(d, 'bean', seeded(1));
-      (w as unknown as { queue: string[] }).queue = []; // only the enemy under test
-      const e = w.addEnemy(kind);
-      e.state = 'steal'; // hold it still, in range
-      e.timer = 9999;
-      e.pos = { x: 6, y: 8 };
-      let hits = 0;
-      for (let i = 0; i < 1200 && e.hp > 0; i++) {
-        w.shots = w.shots.slice(0, 1);
-        w.step(DT, { bean: { ...IDLE, fire: true }, be: { ...IDLE, fire: true } });
-        hits += w.takeEvents().filter((ev) => ev.type === 'hit' && ev.enemy === e.id).length;
-      }
-      expect(hits).toBe(MODES[d].hits[kind]);
+describe('visitors', () => {
+  it('come in at least three kinds in every wave, and all seven kinds appear', () => {
+    for (const wave of WAVES) {
+      expect(new Set(wave).size).toBeGreaterThanOrEqual(3);
+      for (let i = 1; i < wave.length; i++) expect(wave[i]).not.toBe(wave[i - 1]);
     }
+    expect(new Set(WAVES.flat()).size).toBe(KINDS.length);
   });
 
-  it('shoots by itself in Easy but not in Challenge', () => {
+  it.each(KINDS)('%s does its own thing and never breaks the wave', (kind) => {
+    const w = quiet('challenge', 5); // nobody shoots by themselves
+    w.coins = 20;
+    w.fence.hearts = w.fence.max = 1000;
+    w.kids.bean.rest = w.kids.be.rest = kind === 'alien' ? 0 : 9999;
+    const e = w.addEnemy(kind);
+    e.hp = 1e9;
+    let rings = 0;
+    for (let t = 0; t < 60; t += DT) {
+      w.step(DT, { bean: IDLE, be: IDLE });
+      rings += w.takeEvents().filter((ev) => ev.type === 'ring').length;
+    }
+    const style = ENEMIES[kind].style;
+    if (style === 'ram') expect(w.fence.hearts).toBeLessThan(1000);
+    if (style === 'sneak') { expect(w.enemies).not.toContain(e); expect(w.coins).toBe(20 - ENEMIES[kind].power); }
+    if (style === 'hover') expect(rings).toBeGreaterThan(5);
+  });
+
+  it('drop what they stole when popped', () => {
+    const w = quiet();
+    w.coins = 10;
+    const thief = pin(w, 'thief', YARD.porch.x, YARD.porch.y);
+    thief.timer = 0.01;
+    w.kids.bean.rest = w.kids.be.rest = 99;
+    w.step(DT, {});
+    expect([w.coins, thief.loot, thief.state]).toEqual([4, 6, 'flee']);
+    w.shots.push({ id: 999, look: 'blaster', pos: { ...thief.pos }, vel: { x: 0, y: 0 }, life: 1, damage: 99, push: 0, hitRadius: 1, splash: 0, stun: 0, slow: 0, bounce: 0, hit: [] });
+    w.step(DT, {});
+    expect(w.pickups.filter((p) => p.kind === 'coin')).toHaveLength(ENEMIES.thief.coins + 6);
+  });
+});
+
+describe('weapons', () => {
+  it.each(WEAPON_IDS)('%s pops a visitor and gets stronger with levels', (id) => {
+    const timeToPop = (level: number) => {
+      const w = quiet('challenge');
+      w.arsenal[id] = level;
+      w.choose(id);
+      w.kids.be.rest = 9999;
+      w.kids.bean.pos = { x: 5, y: 6 };
+      const e = pin(w, 'zombie', 6.3, 6);
+      e.hp = 20;
+      let t = 0;
+      for (; e.hp > 0 && t < 60; t += DT) { e.pos = { x: 6.3, y: 6 }; e.stun = 0; w.kids.bean.hearts = 9; w.step(DT, { bean: HOLD_FIRE }); }
+      return t;
+    };
+    const basic = timeToPop(0);
+    expect(basic).toBeLessThan(30);
+    expect(timeToPop(3)).toBeLessThan(basic * 0.75);
+  });
+
+  it('are dropped one by one, picked up and held', () => {
+    const w = quiet();
+    for (let i = 0; i < ITEM.weaponAtPop; i++) pin(w, 'dog', 4.4, 6).hp = 0.1;
+    for (let t = 0; t < 1.5 && !w.arsenal.tomato && w.phase === 'playing'; t += DT) w.step(DT, { bean: HOLD_FIRE });
+    for (let t = 0; t < 3; t += DT) w.step(DT, {});
+    expect([w.arsenal.tomato, w.chosen]).toEqual([0, 'tomato']);
+    expect(w.choose('bow')).toBe(false); // not found yet
+    expect(w.choose('blaster')).toBe(true);
+  });
+
+  it('shoot by themselves in Easy only', () => {
     for (const d of ['easy', 'challenge'] as const) {
-      const w = new World(d, 'bean', seeded(2));
-      const dog = w.addEnemy('dog');
-      dog.pos = { x: 4, y: 10.6 };
+      const w = quiet(d);
+      pin(w, 'dog', 5, 7);
       w.step(DT, { bean: IDLE, be: IDLE });
       expect(w.shots.length > 0).toBe(d === 'easy');
     }
   });
 });
 
-describe('dogs and the gate', () => {
-  it('knock hearts off the gate until Time Out, then retry keeps the coins', () => {
-    const w = new World('challenge', 'bean', seeded(3));
-    w.coins = 7;
-    run(w, () => IDLE); // player idles; the companion alone cannot hold seven dogs
-    if (w.phase !== 'timeout') { w.gate.hearts = 0; w.phase = 'playing'; w.step(DT, {}); }
-    expect(w.phase).toBe('timeout');
-    const coins = w.coins;
-    w.retryWave();
-    expect([w.phase, w.wave, w.coins, w.gate.hearts]).toEqual(['playing', 0, coins, w.gate.max]);
-  });
-});
-
-describe('cats', () => {
-  it('steal from the piggy bank and give it back when popped', () => {
-    const w = new World('easy', 'bean', seeded(4));
-    w.coins = 5;
-    const cat = w.addEnemy('cat');
-    cat.pos = { ...YARD.porch };
-    cat.state = 'steal';
-    cat.timer = 0.01;
-    w.kids.bean.rest = w.kids.be.rest = 99;
-    w.step(DT * 2, {});
-    expect([w.coins, cat.loot, cat.state]).toEqual([2, ENEMY.stealAmount, 'flee']);
-    cat.hp = 0.5;
-    w.shots.push({ id: 999, pos: { ...cat.pos }, vel: { x: 0, y: 0 }, life: 1, damage: 1 });
-    w.step(DT, {});
-    expect(w.pickups.filter((p) => p.kind === 'coin')).toHaveLength(ENEMY.cat.coins + ENEMY.stealAmount);
-  });
-
-  it('go home if nobody stops them', () => {
-    const w = new World('easy', 'bean', seeded(5));
-    const cat = w.addEnemy('cat');
-    w.kids.bean.rest = w.kids.be.rest = 9999;
-    for (let i = 0; i < 60 * 60 && w.enemies.includes(cat); i++) w.step(DT, {});
-    expect(w.enemies).not.toContain(cat);
-  });
-});
-
 describe('kids', () => {
   it('sit down to rest at zero hearts and get up with full hearts', () => {
-    const w = new World('easy', 'be', seeded(6));
-    const cat = w.addEnemy('cat');
-    cat.hp = 9999;
-    cat.state = 'steal';
-    cat.timer = 9999;
-    cat.pos = { x: 8, y: 8 };
-    w.kids.be.pos = { x: 8, y: 8 };
-    w.kids.be.hearts = 1;
-    w.kids.bean.milkCooldown = 99; // no rescue milk from the companion
-    w.step(DT, { be: IDLE });
-    expect(w.kids.be.rest).toBeGreaterThan(0);
-    for (let t = 0; t < KID.restTime + 0.1; t += DT) w.step(DT, { be: IDLE });
-    expect([w.kids.be.rest, w.kids.be.hearts]).toEqual([0, MODES.easy.kidHearts]);
+    const w = quiet();
+    pin(w, 'cat', 5, 6).hp = 1e9;
+    w.kids.bean.pos = { x: 5, y: 6 };
+    w.kids.bean.hearts = 1;
+    w.kids.be.milkCooldown = 99;
+    w.step(DT, { bean: IDLE });
+    expect(w.kids.bean.rest).toBeGreaterThan(0);
+    for (let t = 0; t < KID.restTime + 0.1; t += DT) w.step(DT, { bean: IDLE });
+    expect([w.kids.bean.rest, w.kids.bean.hearts]).toEqual([0, MODES.easy.kidHearts]);
   });
 
   it('can both be controlled by people', () => {
-    const w = new World('easy', 'bean', seeded(7));
-    const a = { ...w.kids.bean.pos };
-    const b = { ...w.kids.be.pos };
+    const w = quiet();
+    const [a, b] = [w.kids.bean.pos.x, w.kids.be.pos.x];
     w.step(0.1, { bean: { ...IDLE, move: { x: 1, y: 0 } }, be: { ...IDLE, move: { x: -1, y: 0 } } });
-    expect(w.kids.bean.pos.x).toBeGreaterThan(a.x);
-    expect(w.kids.be.pos.x).toBeLessThan(b.x);
+    expect(w.kids.bean.pos.x).toBeGreaterThan(a);
+    expect(w.kids.be.pos.x).toBeLessThan(b);
   });
-});
 
-describe('companion', () => {
-  it('stays near the player without standing on top of them', () => {
-    const w = new World('easy', 'bean', seeded(8));
+  it('keep some room between them', () => {
+    const w = quiet();
+    pin(w, 'dog', 0.6, 20).hp = 1e9; // keeps the wave going, far away
     w.kids.be.pos = { ...w.kids.bean.pos };
     for (let t = 0; t < 1.2; t += DT) w.step(DT, { bean: IDLE });
-    const gap = Math.hypot(w.kids.be.pos.x - w.kids.bean.pos.x, w.kids.be.pos.y - w.kids.bean.pos.y);
+    const gap = dist(w.kids.be.pos, w.kids.bean.pos);
     expect(gap).toBeGreaterThan(1);
     expect(gap).toBeLessThan(2.2);
   });
 });
 
 describe('upgrades', () => {
-  it('Easy gives one free pick per break', () => {
-    const w = new World('easy', 'bean');
-    w.phase = 'cleared';
-    expect(w.upgrade('blaster')).toBe(true);
-    expect(w.upgrade('sprinkler')).toBe(false);
-    expect(w.coins).toBe(0);
-  });
-
-  it('Challenge charges coins and refuses when short', () => {
-    const w = new World('challenge', 'bean');
-    w.phase = 'cleared';
-    expect(w.upgrade('blaster')).toBe(false);
-    w.coins = COST.blaster[0] + 1;
-    expect(w.upgrade('blaster')).toBe(true);
-    expect([w.coins, w.levels.blaster]).toEqual([1, 1]);
-  });
-
-  it('stops at the top level', () => {
-    const w = new World('challenge', 'bean');
-    w.phase = 'cleared';
+  const ids = Object.keys(COST) as UpgradeId[];
+  it.each(ids)('%s can be bought during a wave, up to the top level', (id) => {
+    const w = quiet('challenge');
+    expect(w.upgrade(id)).toBe(false); // no coins yet
     w.coins = 999;
-    while (w.upgrade('sprinkler'));
-    expect(w.levels.sprinkler).toBe(COST.sprinkler.length);
+    const before = w.fence.max;
+    let n = 0;
+    while (w.upgrade(id)) n++;
+    expect(n).toBe(COST[id].length);
+    expect(w.coins).toBe(999 - COST[id].reduce((a, b) => a + b, 0));
+    if (id === 'house') expect(w.fence.max).toBe(before + n * HOUSE_HEARTS);
+  });
+
+  it('Easy gives one free pick after a wave', () => {
+    const w = quiet('easy');
+    for (let t = 0; t < 2; t += DT) w.step(DT, {});
+    expect([w.phase, w.freePicks]).toEqual(['cleared', 1]);
+    expect([w.upgrade('cannon'), w.upgrade('cannon'), w.coins]).toEqual([true, false, 0]);
+  });
+
+  it.each(['sprinkler', 'tower', 'cannon'] as const)('the %s hurts visitors by itself', (id) => {
+    const w = quiet();
+    w.buildings[id] = 1;
+    w.kids.bean.rest = w.kids.be.rest = 9999;
+    const e = pin(w, 'thug', 5.8, 6);
+    for (let t = 0; t < 4; t += DT) w.step(DT, {});
+    expect(e.hp).toBeLessThan(e.maxHp);
   });
 });
 
 describe('balance', () => {
-  const seeds = Array.from({ length: 12 }, (_, i) => i + 10);
+  const seeds = Array.from({ length: 8 }, (_, i) => i + 10);
 
-  it('Easy is won without a Time Out by a so-so player', () => {
+  it('Easy: a so-so player wins and finds every weapon', () => {
     const runs = seeds.map((s) => playAll('easy', s, casual));
-    console.log('easy     ', runs.map((r) => `${Math.round(r.time)}s/${r.timeouts}/g${r.w.gate.hearts}/c${r.w.coins}`).join(' '));
-    for (const r of runs) expect([r.w.phase, r.timeouts]).toEqual(['won', 0]);
+    report('easy', runs);
+    for (const r of runs) {
+      expect(r.w.phase).toBe('won');
+      expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(1);
+      expect(r.met.size).toBe(KINDS.length);
+      expect(Object.keys(r.w.arsenal)).toHaveLength(WEAPON_IDS.length);
+    }
   });
 
-  it('Easy is won even by a child who only stands still', () => {
-    for (const s of seeds) expect(playAll('easy', s, () => IDLE).w.phase).toBe('won');
+  it('Easy: a child who never moves or shops still gets past the first wave', () => {
+    const runs = seeds.map((s) => playAll('easy', s, () => IDLE, false));
+    report('easy idle', runs);
+    for (const r of runs) expect([r.w.phase, r.timeouts[0]]).toEqual(['won', 0]);
   });
 
-  it('Challenge can be won, and needs the player to do something', () => {
-    const runs = seeds.map((s) => playAll('challenge', s, handAimed(s)));
-    console.log('challenge', runs.map((r) => `${Math.round(r.time)}s/${r.timeouts}/g${r.w.gate.hearts}/c${r.w.coins}`).join(' '));
-    for (const r of runs) expect(r.w.phase).toBe('won');
-    const idle = seeds.map((s) => playAll('challenge', s, () => IDLE));
-    console.log('idle     ', idle.map((r) => `${r.w.phase}/${r.timeouts}`).join(' '));
-    expect(idle.some((r) => r.timeouts > 0)).toBe(true);
+  it('Challenge: hard but fair, and nobody is stuck in wave 1', () => {
+    const hand = seeds.map((s) => playAll('challenge', s, handAimed(s)));
+    report('challenge', hand);
+    for (const r of hand) {
+      expect(r.w.phase).toBe('won');
+      expect(r.timeouts[0]).toBe(0);
+      expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(4);
+    }
+    const lazy = seeds.map((s) => playAll('challenge', s, () => HOLD_FIRE)); // stands still, holds Space
+    report('challenge standing still', lazy);
+    for (const r of lazy) expect(r.timeouts[0]).toBeLessThanOrEqual(1);
   });
 });

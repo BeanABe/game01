@@ -85,6 +85,36 @@ export function makeTextures(scene: Phaser.Scene) {
     g.fillStyle(0xffffff).fillCircle(32, 32, 27);
     g.fillStyle(0xe9e9ef).fillEllipse(34, 46, 34, 12);
   });
+  draw('arrow', 60, 24, (g) => {
+    g.lineStyle(6, COLOR.outline).lineBetween(6, 12, 44, 12).lineStyle(3, COLOR.woodLight).lineBetween(6, 12, 44, 12);
+    g.fillStyle(COLOR.outline).fillTriangle(40, 12, 58, 0, 58, 24).fillStyle(0xe9683f).fillTriangle(44, 12, 55, 4, 55, 20);
+  });
+  draw('marble-ball', 24, 24, (g) => {
+    g.fillStyle(0xffffff).fillCircle(12, 12, 9).lineStyle(2.5, 0x555555).strokeCircle(12, 12, 9);
+  });
+  draw('bubble-ball', 48, 48, (g) => {
+    g.fillStyle(0xd9f3ff, 0.55).fillCircle(24, 24, 20).lineStyle(3, 0x7fb9dd).strokeCircle(24, 24, 20);
+    g.fillStyle(0xffffff, 0.95).fillCircle(17, 16, 5);
+  });
+  draw('smoke', 40, 40, (g) => g.fillStyle(0x4d5a73).fillCircle(20, 20, 16).fillStyle(0x8fa0bd).fillCircle(15, 14, 5));
+  draw('juice', 32, 32, (g) => g.fillStyle(0xd93a2b).fillCircle(16, 16, 13).fillStyle(0xff8a6b).fillCircle(12, 12, 4));
+  draw('ring', 80, 48, (g) => g.lineStyle(7, 0x5a9e34).strokeEllipse(40, 24, 66, 34).lineStyle(3, 0xc9f59b).strokeEllipse(40, 24, 66, 34));
+  draw('glow', 256, 256, (g) => { for (let r = 126; r > 0; r -= 6) g.fillStyle(0xffd978, 0.022).fillCircle(128, 128, r); });
+  draw('fence-icon', 40, 40, (g) => {
+    for (const x of [5, 16, 27]) {
+      g.fillStyle(COLOR.woodLight).fillRect(x, 12, 8, 24).fillTriangle(x, 12, x + 8, 12, x + 4, 4);
+      g.lineStyle(2.5, COLOR.outline).strokeRect(x, 12, 8, 24).lineBetween(x, 12, x + 4, 4).lineBetween(x + 4, 4, x + 8, 12);
+    }
+    g.fillStyle(COLOR.wood).fillRect(2, 20, 36, 7).lineStyle(2.5, COLOR.outline).strokeRect(2, 20, 36, 7);
+  });
+  draw('up', 40, 40, (g) => {
+    g.fillStyle(COLOR.outline).fillTriangle(20, 1, 1, 23, 39, 23).fillRect(9, 20, 22, 19);
+    g.fillStyle(0x6cc04a).fillTriangle(20, 6, 8, 20, 32, 20).fillRect(13, 19, 14, 16);
+  });
+  draw('spiral', 40, 24, (g) => {
+    g.lineStyle(3, 0xf5c542);
+    for (const x of [10, 30]) { g.strokeCircle(x, 12, 8).strokeCircle(x + 1, 12, 4); }
+  });
   draw('confetti', 14, 10, (g) => g.fillStyle(0xffffff).fillRoundedRect(0, 0, 14, 10, 3));
   draw('missing', 80, 80, (g) => g.fillStyle(0xd9b3ff).fillRoundedRect(4, 4, 72, 72, 18).lineStyle(4, COLOR.outline).strokeRoundedRect(4, 4, 72, 72, 18));
 }

@@ -18,7 +18,7 @@ export class ResultScene extends Phaser.Scene {
     label(this, 640, won ? 220 : 246, won ? TEXT.winHint : TEXT.timeOutHint, 28);
     (['bean', 'be'] as const).forEach((id, i) => {
       const x = i ? 750 : 530;
-      const kid = this.add.image(x, 505, `${id}-big`).setOrigin(0.5, 1).setScale(0.52);
+      const kid = this.add.image(x, 505, host.setup.outfits[id]).setOrigin(0.5, 1).setScale(0.57);
       if (won) this.tweens.add({ targets: kid, y: 478, duration: 320, yoyo: true, repeat: -1, ease: 'Quad.out', delay: i * 160 });
       else this.add.image(x + 46, 440, 'milk').setScale(0.6);
     });
@@ -29,8 +29,8 @@ export class ResultScene extends Phaser.Scene {
     }
     const main = () => {
       sfx.tap();
-      if (won) host.scene.restart({ hero: host.world.hero, difficulty: host.world.difficulty });
-      else host.continueGame('retry');
+      if (won) host.scene.restart(host.setup);
+      else host.retry();
       this.scene.stop();
     };
     button(this, 520, 575, 270, 84, 0xcdeaa8, [label(this, 0, 0, won ? TEXT.playAgain : TEXT.tryAgain, 34)], main).setDepth(6);

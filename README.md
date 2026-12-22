@@ -1,6 +1,6 @@
 # Peaceful House Defense
 
-A gentle 2.5D house-defense game for kids and families. Bean and Be guard their yard with a water blaster while naughty dogs bump the gate and sneaky cats hop the fence to steal coins. Nobody gets hurt: a soaked visitor pops into a puff of white smoke and drops coins.
+A gentle 2.5D house-defense game for kids and families. Bean and Be guard their yard against seven kinds of naughty visitors, from fence-bumping dogs to coin-stealing thieves and floating aliens. Nobody gets hurt: a soaked visitor pops into a puff of white smoke and drops coins.
 
 ## Play
 
@@ -13,17 +13,22 @@ npm run dev
 
 Open the address it prints. To play on a tablet, connect it to the same Wi-Fi, run `npm run dev -- --host`, and open the "Network" address on the tablet.
 
+Pick a kid, dress both kids (five outfits each), then choose Easy or Challenge.
+
 | | Easy | Challenge |
 |---|---|---|
 | Move | Arrow keys, WASD, or drag anywhere | Arrow keys, WASD, or drag on the left half |
 | Shoot | Automatic | Hold the mouse button, drag on the right half, or hold Space to aim at the nearest visitor |
-| Upgrades | One free pick after a wave | Bought with coins |
+| Change weapon | Keys 1 to 7, or tap the bar at the bottom | Same |
+| Upgrades | Cheaper, plus one free pick after a wave | Bought with coins |
+
+The yellow Upgrades button works at any time, also in the middle of a wave. It improves the weapon in hand, the house and its fence, two garden lamps, a sprinkler, an arrow tower and a smoke cannon. New weapons drop from visitors; walk over them to pick them up.
 
 Esc pauses the game. The kid you don't pick follows along, shoots, collects coins and hands over milk.
 
 ## Change the game
 
-- `src/config/tuning.ts` has the hearts, speeds, waves and prices.
+- `src/config/tuning.ts` has the hearts, speeds, weapons, visitors, waves and prices.
 - `src/config/text.ts` has all the on-screen words.
 - `src/logic/` holds the rules and never touches graphics, so tests can play whole games in milliseconds.
 - `src/entities/`, `src/scenes/` and `src/input/` draw the game and read the controls.
@@ -36,7 +41,7 @@ npm run playtest    # plays full games in Google Chrome with keys, mouse and tou
 npm run build       # type-check, then build into dist/
 ```
 
-`tools/cut_assets.py` cuts the pictures in `public/assets/` out of the original artwork. That artwork is not in this repository.
+`tools/cut_assets.py` and `tools/cut_kids.py` cut the pictures in `public/assets/` out of the original artwork. That artwork is not in this repository.
 
 ## Credits
 

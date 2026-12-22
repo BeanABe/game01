@@ -43,7 +43,7 @@ export class Controls {
     } else if (this.mouse) {
       fire = true;
       const p = toScreen(hero);
-      aim = toGround(this.mouse.worldX - p.x, this.mouse.worldY - (p.y - 34));
+      aim = toGround(this.mouse.worldX - p.x, this.mouse.worldY - (p.y - 46));
       if (!aim.x && !aim.y) aim = null;
     }
     return { move, fire, aim };

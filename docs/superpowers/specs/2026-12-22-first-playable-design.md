@@ -1,47 +1,49 @@
-# Peaceful House Defense: first playable version
+# Peaceful House Defense: design of version 0.2
 
 Author: Vu Le Minh
 Date: 2026-12-22
 
 ## Goal
 
-A short game that children can try on a computer or tablet, to find out whether the core loop is fun before more is built: stop visitors, collect coins, upgrade, repeat.
+A short game that children can play on a computer or tablet: stop visitors, collect coins, upgrade, repeat. Version 0.2 answers the first play session, which asked for outfits, natural weapon poses, more kinds of visitors, a smaller yard, upgrades and weapon drops, and a better place for the fence hearts.
 
 ## Rules
 
-- The player picks Bean or Be, then Easy or Challenge. The two choices are independent.
-- There are three waves: dogs, cats, then both. An upgrade break follows waves 1 and 2.
-- Dogs run up the path and bump the gate. Each bump costs the gate one heart.
-- Cats jump the fence, pick up coins from the lawn or take three from the piggy bank, and run off. A cat popped on the way out drops what it took.
-- If the gate runs out of hearts, a "Time Out!" cloud appears and the same wave starts again. Coins and upgrades are kept.
-- Touching a visitor costs a kid one heart. At zero hearts the kid sits down for 4 seconds and gets up with full hearts.
-- The other kid is the companion: it follows, shoots at 45% of the player's rate, collects treats and hands over milk when the player is at half hearts or less.
+- The player picks Bean or Be, an outfit for each kid, then Easy or Challenge.
+- There are five waves, from afternoon to night. Every wave mixes several kinds of visitors.
+- Fence bumpers (dog, dizzy man, big guy, zombie) take hearts from the fence. Sneakers (cat, thief) climb in, steal coins and run; popped on the way out, they drop what they took. Aliens float over the fence and send slowing rings.
+- The third visitor popped in each wave drops a new weapon. Other drops are milk, an energy drink, a magic wand that dazzles everyone, and a gift with a random upgrade.
+- The upgrade screen opens after waves 1 to 4 and whenever the player taps Upgrades. Each house level adds three fence hearts and changes how the fence and garden look.
+- If the fence runs out of hearts, a "Time Out!" cloud appears and the same wave starts again, a little easier each time. Coins and upgrades are kept.
+- Touching a visitor costs a kid one heart. At zero hearts the kid sits down with milk for 4 seconds and gets up with full hearts.
+- The other kid is the companion: it follows, shoots at 45% of the player's rate, collects treats and hands over milk.
 
-## Starting numbers
+## Numbers
 
 | | Easy | Challenge |
 |---|---|---|
-| Gate hearts / kid hearts | 8 / 6 | 5 / 4 |
-| Visitors in waves 1, 2, 3 | 4, 5, 7 | 7, 9, 13 |
-| Shots to pop a dog / cat | 3 / 2 | 5 / 4 |
+| Fence hearts / kid hearts | 8 / 6 | 6 / 4 |
+| Visitors in waves 1 to 5 | 7, 8, 8, 9, 11 | 40% more |
 | Visitor speed | 70% | 100% |
 | Shooting | Automatic | By hand |
-| Upgrades | One free pick | Bought with coins |
+| Upgrades | 60% of the price, one free pick after a wave | Full price |
 
-The upgrades are a stronger blaster, a sprinkler at a fixed spot near the gate, and a gate repair. `src/config/tuning.ts` is the source of truth once these numbers change.
+`src/config/tuning.ts` is the source of truth once these numbers change.
 
 ## Structure
 
 `logic/World` holds the state and rules. A scene passes it the time step and the players' input, draws the result and reacts to the events it reports. The input is keyed by kid, and a kid without input plays as the companion, so a second player needs only a second input source.
 
+Each kid is a jointed paper doll cut from the artwork: body, two legs, one arm used twice, and a cape for the super hero. `KidView` swings the legs and points both arms at the weapon. `weaponLook.ts` says where each weapon is held.
+
 A missing picture is replaced by a placeholder. The game pauses when its window loses focus. Buttons ignore a finger that was already down when they appeared.
 
 ## Checks
 
-- Unit tests cover the rules. Simulated players check the balance: Easy is won by a child who never moves, and Challenge is lost without input.
-- A browser test plays full games with keys, mouse and touch.
+- Unit tests cover the rules. Simulated players check the balance.
+- A browser test plays full games with keys, mouse and touch, and fails if any kind of visitor never shows up or the house cannot be upgraded.
 - Children try it on a real tablet.
 
 ## Later
 
-The other weapons, visitors, towers and outfits, house upgrades, and the evening and night waves.
+A second player on the same device, more waves, and music.

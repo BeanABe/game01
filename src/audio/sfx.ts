@@ -1,4 +1,6 @@
 // Author: Vu Le Minh
+import type { WeaponId } from '../config/tuning';
+
 // Tiny synthesised sounds, so the game ships without audio files.
 
 const KEY = 'phd-muted';
@@ -39,7 +41,16 @@ function tone(from: number, to: number, time: number, volume = 0.12, type: Oscil
 const tune = (notes: number[], step = 0.12) => notes.forEach((n, i) => tone(n, n, step * 2, 0.12, 'triangle', i * step));
 
 export const sfx = {
-  shoot: () => tone(900, 380, 0.08, 0.035),
+  attack: (weapon: WeaponId) => {
+    if (weapon === 'blaster') tone(900, 380, 0.08, 0.035);
+    else if (weapon === 'marble') tone(1100, 900, 0.05, 0.04, 'triangle');
+    else if (weapon === 'bubble') tone(420, 900, 0.12, 0.05);
+    else if (weapon === 'bow') tone(240, 520, 0.12, 0.09, 'triangle');
+    else tone(520, 180, 0.16, 0.08); // whoosh
+  },
+  tower: (id: 'tower' | 'cannon') => (id === 'tower' ? tone(260, 540, 0.1, 0.05, 'triangle') : tone(140, 60, 0.25, 0.18, 'triangle')),
+  boom: () => tone(110, 45, 0.3, 0.2, 'triangle'),
+  ring: () => tone(700, 1300, 0.25, 0.05),
   hit: () => tone(420, 220, 0.09, 0.07),
   pop: () => { tone(200, 700, 0.12, 0.14); tone(900, 1200, 0.1, 0.06, 'sine', 0.08); },
   coin: () => { tone(988, 988, 0.07, 0.07, 'triangle'); tone(1319, 1319, 0.16, 0.07, 'triangle', 0.06); },
