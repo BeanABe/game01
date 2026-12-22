@@ -13,7 +13,6 @@ export interface Scene {
   pickups: readonly Pickup[];
   zones: readonly Zone[];
   owned: readonly WeaponId[];
-  topHearts: number;
 }
 
 /** How badly a visitor needs attention, from where this kid stands. */
@@ -75,9 +74,9 @@ function danger(s: Scene): Vec {
     out.x += (d.x || 0.7) * k;
     out.y += (d.y || 0.7) * k;
   };
-  for (const z of s.zones) if (dist(z.pos, me) < z.r + 0.35) flee(z.pos, 4);
+  for (const z of s.zones) if (z.look !== 'splash' && dist(z.pos, me) < z.r + 0.35) flee(z.pos, 4);
   for (const e of s.enemies) {
-    if (e.hp <= 0) continue;
+    if (e.hp <= 0 || e.bubble > 0 || e.kind === 'balloon') continue;
     const d = dist(e.pos, me) - e.size;
     const close = ENEMY.bumpRadius + 0.35;
     if (d < close) flee(e.pos, 3 * (1 - d / close) + 0.6);
@@ -97,11 +96,16 @@ function danger(s: Scene): Vec {
 }
 
 /** Straight there, or round the corner of the house when it is in the way. */
-function route(from: Vec, to: Vec): Vec {
+function houseBetween(from: Vec, to: Vec): boolean {
   const { house } = YARD;
   const left = (p: Vec) => p.x < house.x;
   const back = (p: Vec) => p.y < house.y;
-  if ((left(from) && back(to)) || (back(from) && left(to))) {
+  return (left(from) && back(to)) || (back(from) && left(to));
+}
+
+function route(from: Vec, to: Vec): Vec {
+  const { house } = YARD;
+  if (houseBetween(from, to)) {
     const corner = { x: house.x + 0.5, y: house.y + 0.5 };
     if (dist(from, corner) > 0.5) return corner;
   }
@@ -113,12 +117,12 @@ export function planCompanion(s: Scene): { move: Vec; target: Enemy | null } {
   const me = s.kid.pos;
   const target = pickTarget(s);
   const calm = !target || (target.state === 'approach' && dist(target.pos, target.entry) > 2);
-  const hurt = s.kid.hearts <= s.topHearts / 2;
+  const hurt = s.kid.hearts <= s.kid.maxHearts / 2;
 
   let goal: Vec;
   let stop = 0.25;
   const milk = hurt ? nearest(me, s.pickups.filter((p) => p.kind === 'milk')) : null;
-  const treat = milk ?? nearest(me, s.pickups, calm ? COMPANION.seekCalm : COMPANION.seekBusy);
+  const treat = milk ?? nearest(me, s.pickups.filter((p) => !p.falling || p.age > 0.2), calm ? COMPANION.seekCalm : COMPANION.seekBusy);
   if (treat) goal = treat.pos;
   else if (target) {
     const w = WEAPONS[s.kid.weapon];
@@ -126,13 +130,16 @@ export function planCompanion(s: Scene): { move: Vec; target: Enemy | null } {
     const dir = towards(target.pos, me);
     goal = keepInYard({ x: target.pos.x + dir.x * want, y: target.pos.y + dir.y * want });
     stop = 0.3;
+    // Seen from behind the house, that spot can lie inside the wall: walk round first.
+    const near = keepInYard(target.pos);
+    if (houseBetween(me, near)) goal = near;
   } else goal = { ...COMPANION.post };
 
   let move: Vec = { x: 0, y: 0 };
   if (dist(me, goal) > stop) move = towards(me, route(me, goal));
   // Do not stand on top of the other kid.
   const room = dist(me, s.friend.pos);
-  if (room < COMPANION.personalSpace && !treat) {
+  if (room < COMPANION.personalSpace && !treat && !houseBetween(me, goal)) { // squeezing past at the corner is fine
     const d = room < 0.05 ? { x: 1, y: 0 } : towards(s.friend.pos, me);
     move = { x: move.x * 0.5 + d.x, y: move.y * 0.5 + d.y };
   }

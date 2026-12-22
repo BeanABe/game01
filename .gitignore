@@ -5,3 +5,4 @@ Origins/
 .claude/
 *.log
 playtest-shots/
+__pycache__/

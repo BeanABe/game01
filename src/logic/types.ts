@@ -1,5 +1,5 @@
 // Author: Vu Le Minh
-import type { BossAct, BossKind, BuildingId, VisitorKind, WeaponId } from '../config/tuning';
+import type { BonusKind, BossAct, BossKind, BuildingId, VisitorKind, WeaponId } from '../config/tuning';
 
 export interface Vec { x: number; y: number }
 export type KidId = 'bean' | 'be';
@@ -9,6 +9,7 @@ export interface KidInput {
   move: Vec; // length 0..1
   fire: boolean;
   aim: Vec | null; // null = aim at the nearest enemy
+  special?: boolean; // use the special move if the meter is full
 }
 
 export interface Kid {
@@ -18,6 +19,8 @@ export interface Kid {
   moving: boolean;
   weapon: WeaponId; // the one in hand right now
   hearts: number;
+  maxHearts: number;
+  charge: number; // special move meter, 0..1
   rest: number; // seconds of rest left; 0 = up and running
   grace: number;
   slow: number;
@@ -28,7 +31,7 @@ export interface Kid {
   switchIn: number;
 }
 
-export type EnemyState = 'approach' | 'ram' | 'climbIn' | 'prowl' | 'steal' | 'flee' | 'climbOut' | 'leave' | 'hover' | 'boss';
+export type EnemyState = 'approach' | 'ram' | 'climbIn' | 'prowl' | 'steal' | 'flee' | 'climbOut' | 'leave' | 'hover' | 'boss' | 'drift';
 
 export interface BossState {
   act: BossAct | null; // the move being prepared or done
@@ -56,22 +59,23 @@ export interface Enemy {
   push: Vec; // knock-back speed
   stun: number;
   slow: number;
+  bubble: number; // seconds left inside a bubble
   loot: number;
 }
 
-export type ShotLook = WeaponId | 'arrow' | 'smoke';
+export type ShotLook = WeaponId | 'arrow' | 'giant' | 'smoke';
 export interface Shot {
   id: number; look: ShotLook; pos: Vec; vel: Vec; life: number; damage: number;
   push: number; hitRadius: number; splash: number; stun: number; slow: number; bounce: number; hit: number[];
 }
 /** A marked spot on the ground where something lands when the timer runs out. */
-export interface Zone { id: number; pos: Vec; from: Vec; r: number; timer: number; total: number; look: 'peel' | 'fish' | 'stomp' }
+export interface Zone { id: number; pos: Vec; from: Vec; r: number; timer: number; total: number; look: 'peel' | 'fish' | 'stomp' | 'splash' /* our own water balloon */ }
 export interface Ring { id: number; pos: Vec; vel: Vec; life: number }
 
 export type ItemKind = 'coin' | 'milk' | 'energy' | 'wand' | 'gift' | 'weapon';
-export interface Pickup { id: number; kind: ItemKind; weapon?: WeaponId; pos: Vec; from: Vec; age: number }
+export interface Pickup { id: number; kind: ItemKind; weapon?: WeaponId; pos: Vec; from: Vec; age: number; falling?: boolean }
 
-export type Phase = 'playing' | 'cleared' | 'timeout' | 'won';
+export type Phase = 'playing' | 'bonus' | 'cleared' | 'timeout' | 'won';
 
 export type GameEvent =
   | { type: 'attack'; kid: KidId; weapon: WeaponId }
@@ -80,7 +84,10 @@ export type GameEvent =
   | { type: 'pop'; pos: Vec; kind: VisitorKind }
   | { type: 'ram'; pos: Vec; atGate: boolean }
   | { type: 'towerShot'; from: 'tower' | 'cannon' }
-  | { type: 'sprinkle' | 'coin' | 'milk' | 'energy' | 'wand' | 'climb' | 'steal' | 'ring' | 'cleared' | 'timeout' | 'won' }
+  | { type: 'sprinkle' | 'coin' | 'milk' | 'energy' | 'wand' | 'climb' | 'steal' | 'ring' | 'timeout' }
+  | { type: 'cleared' | 'won'; stars: number }
+  | { type: 'bonus'; kind: BonusKind }
+  | { type: 'special'; kid: KidId; team: boolean }
   | { type: 'bump' | 'rest' | 'rise' | 'heal' | 'slowed'; kid: KidId }
   | { type: 'boss'; kind: BossKind }
   | { type: 'crash'; pos: Vec }

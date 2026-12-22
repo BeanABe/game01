@@ -1,6 +1,6 @@
 // Author: Vu Le Minh
 import * as Phaser from 'phaser';
-import { TOWERS, YARD, type BuildingId } from '../config/tuning';
+import { YARD, type BuildingId } from '../config/tuning';
 import type { Vec } from '../logic/types';
 import { depthOf, toScreen } from './iso';
 
@@ -18,10 +18,14 @@ export class BuildingsView {
   private stars: Partial<Record<Built, Phaser.GameObjects.Image[]>> = {};
   private glows: Phaser.GameObjects.Image[] = [];
   private night = 0;
+  private lampRadius = 0;
+  private cozy = false; // the healing lamp glows pink
 
   constructor(private scene: Phaser.Scene) {}
 
-  update(levels: Record<BuildingId, number>) {
+  update(levels: Record<BuildingId, number>, lampRadius: number, cozy: boolean) {
+    this.lampRadius = lampRadius;
+    this.cozy = cozy;
     for (const id of Object.keys(LOOK) as Built[]) {
       const level = levels[id];
       if (level === (this.shown[id] ?? 0)) continue;
@@ -65,8 +69,8 @@ export class BuildingsView {
       }
     }
     if (id === 'lamp') {
-      const r = TOWERS.lamp.radius[level] * 56 * 1.42;
-      for (const g of this.glows) g.setDisplaySize(r * 2, r * 1.05);
+      const r = this.lampRadius * 56 * 1.42;
+      for (const g of this.glows) g.setDisplaySize(r * 2, r * 1.05).setTint(this.cozy ? 0xff9fc0 : 0xffffff);
       this.setNight(this.night);
     }
     for (const img of this.art[id]!) {

@@ -17,7 +17,7 @@ export class Controls {
 
   /** With manualAim off, dragging anywhere moves the kid. */
   constructor(private scene: Phaser.Scene, private manualAim: boolean) {
-    this.keys = (scene.input.keyboard?.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE') ?? {}) as Record<string, Phaser.Input.Keyboard.Key>;
+    this.keys = (scene.input.keyboard?.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,E') ?? {}) as Record<string, Phaser.Input.Keyboard.Key>;
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer, over: unknown[]) => { if (!over.length) this.press(p); });
     scene.input.on('pointerup', (p: Phaser.Input.Pointer) => this.release(p));
     scene.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => this.release(p));
@@ -46,7 +46,7 @@ export class Controls {
       aim = toGround(this.mouse.worldX - p.x, this.mouse.worldY - (p.y - 46));
       if (!aim.x && !aim.y) aim = null;
     }
-    return { move, fire, aim };
+    return { move, fire, aim, special: down('E') };
   }
 
   reset() {

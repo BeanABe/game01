@@ -1,6 +1,6 @@
 {
   "name": "peaceful-house-defense",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A gentle 2.5D house-defense game for kids and families.",
   "author": "Vu Le Minh",
   "private": true,
@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "pack-voices": "node tools/pack_voices.mjs",
     "playtest": "node tools/playtest.mjs"
   },
   "dependencies": {

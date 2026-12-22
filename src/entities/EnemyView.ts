@@ -14,6 +14,7 @@ const LOOK: Record<VisitorKind, { scale: number; rock: number; hop: number; pace
   alien: { scale: 0.48, rock: 0.05, hop: 0, pace: 3, right: true },
   zombie: { scale: 0.48, rock: 0.1, hop: 2, pace: 5, right: false },
   jelly: { scale: 0.17, rock: 0.04, hop: 14, pace: 7, right: true },
+  balloon: { scale: 0.6, rock: 0.08, hop: 6, pace: 3, right: true },
   slime: { scale: 0.46, rock: 0.03, hop: 22, pace: 5, right: true },
   trash: { scale: 0.46, rock: 0.07, hop: 5, pace: 7, right: true },
   pumpkin: { scale: 0.46, rock: 0.09, hop: 7, pace: 7, right: true },
@@ -21,6 +22,7 @@ const LOOK: Record<VisitorKind, { scale: number; rock: number; hop: number; pace
   robot: { scale: 0.5, rock: 0.04, hop: 5, pace: 6, right: true },
 };
 
+const BALLOONS = [0xff7b7b, 0x6fc3f2, 0x8fdc6b, 0xf7cf55, 0xd59bf0];
 const isBig = (kind: VisitorKind) => kind in BOSSES;
 
 export class EnemyView {
@@ -30,6 +32,7 @@ export class EnemyView {
   private stars: Phaser.GameObjects.Image;
   private bar: Phaser.GameObjects.Graphics;
   private lane: Phaser.GameObjects.Graphics;
+  private bubble: Phaser.GameObjects.Image;
   private flash = 0;
   private left: boolean;
   private lastX: number | null = null;
@@ -41,6 +44,7 @@ export class EnemyView {
     this.stars = scene.add.image(0, 0, 'spiral').setVisible(false);
     this.bar = scene.add.graphics();
     this.lane = scene.add.graphics().setDepth(21);
+    this.bubble = scene.add.image(0, 0, 'bubble-ball').setVisible(false);
     this.left = false;
   }
 
@@ -59,6 +63,8 @@ export class EnemyView {
     const step = still ? 0 : Math.sin(e.age * look.pace);
     let lift = Math.abs(step) * look.hop;
     if (this.kind === 'ufo') lift = 46 + Math.sin(e.age * 2.5) * 8;
+    if (this.kind === 'balloon') lift = 38 + Math.sin(e.age * 3) * 8;
+    if (e.bubble > 0) lift += 16 + Math.sin(e.age * 5) * 4 + Math.min(1, e.bubble * 2) * 8;
     if (this.kind === 'alien') lift = 22 + Math.sin(e.age * 3) * 6; // floats
     if (e.state === 'climbIn' || e.state === 'climbOut') lift += Math.sin((e.timer / ENEMY.climbTime) * Math.PI) * 62;
     const lunge = e.state === 'ram' && e.timer < 0.25 && !still ? (0.25 - e.timer) * 60 : 0;
@@ -91,9 +97,12 @@ export class EnemyView {
     if (this.flash > 0) this.body.setTint(0x9fdcff);
     else if (e.slow > 0) this.body.setTint(0xd8c8ff);
     else if (b && e.hp < e.maxHp / 2 && Math.sin(e.age * 7) > 0) this.body.setTint(0xffc2b0); // angry
+    else if (this.kind === 'balloon') this.body.setTint(BALLOONS[e.id % BALLOONS.length]);
     else this.body.clearTint();
 
     const top = y - this.body.displayHeight;
+    const round = Math.max(this.body.displayWidth, this.body.displayHeight) * 1.25;
+    this.bubble.setVisible(e.bubble > 0).setPosition(p.x, y - this.body.displayHeight * 0.48).setDisplaySize(round, round).setDepth(depth + 0.05);
     this.loot.setVisible(e.loot > 0).setPosition(p.x, top - 16).setDepth(depth + 0.1);
     this.stars.setVisible(e.stun > 0 || e.slow > 0).setPosition(p.x, top - 4).setRotation(Math.sin(e.age * 6) * 0.3).setDepth(depth + 0.1);
     this.bar.clear();
@@ -119,6 +128,6 @@ export class EnemyView {
   }
 
   destroy() {
-    for (const o of [this.shadow, this.body, this.loot, this.stars, this.bar, this.lane]) o.destroy();
+    for (const o of [this.shadow, this.body, this.loot, this.stars, this.bar, this.lane, this.bubble]) o.destroy();
   }
 }

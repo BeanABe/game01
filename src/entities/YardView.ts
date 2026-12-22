@@ -2,15 +2,21 @@
 // Draws the ground, house, fence and gate. The fence and garden change with the house level:
 // wooden pickets, then a stone wall with flower boxes, then lanterns and a star on the roof.
 import * as Phaser from 'phaser';
-import { YARD } from '../config/tuning';
+import { YARD, type DecorId, type PlaceId } from '../config/tuning';
 import type { Vec } from '../logic/types';
 import { depthOf, ISO, toScreen } from './iso';
 import { COLOR } from './look';
+import { THEMES, type Theme } from './themes';
 
 const N = YARD.size;
 const GATE_HALF = 1.05;
 const SLOPE = ISO.halfH / ISO.halfW;
 type G = Phaser.GameObjects.Graphics;
+/** Decorations stand on the free lawn on both sides of the house. */
+const DECOR_SPOTS: Record<DecorId, { x: number; y: number; scale: number }> = {
+  gnome: { x: 262, y: 312, scale: 0.7 }, pond: { x: 118, y: 322, scale: 0.9 }, kennel: { x: 1095, y: 312, scale: 0.8 },
+  windmill: { x: 318, y: 262, scale: 0.55 }, snowman: { x: 985, y: 262, scale: 0.68 }, rocket: { x: 1215, y: 290, scale: 0.62 },
+};
 
 export class YardView {
   private fence: Phaser.GameObjects.GameObject[] = [];
@@ -21,13 +27,20 @@ export class YardView {
   private glows: Phaser.GameObjects.Image[] = [];
   private night = 0;
 
-  constructor(private scene: Phaser.Scene) {
+  private theme: Theme;
+
+  constructor(private scene: Phaser.Scene, private place: PlaceId, decor: DecorId[]) {
+    this.theme = THEMES[place];
     this.ground();
     // The wall corner nearest the viewer sits at pixel (202, 362) of the picture.
     const corner = toScreen({ x: 2.95, y: 4.5 });
-    scene.add.image(corner.x, corner.y, 'house').setOrigin(202 / 379, 362 / 374).setScale(0.88).setDepth(50);
+    scene.add.image(corner.x, corner.y, this.theme.building).setOrigin(202 / 379, 362 / 374).setScale(0.88).setDepth(50);
     this.bush({ x: 0.6, y: 4.85 }, 1);
     this.bush({ x: 6.9, y: 0.5 }, 0.8);
+    for (const id of decor) {
+      const at = DECOR_SPOTS[id];
+      scene.add.image(at.x, at.y, id).setOrigin(0.5, 1).setScale(at.scale).setDepth(1 + at.y / 100);
+    }
     this.setLevel(0);
   }
 
@@ -82,16 +95,18 @@ export class YardView {
 
   private ground() {
     const g = this.scene.add.graphics().setDepth(0);
-    g.fillStyle(0xa9d478).fillRect(0, 0, 1280, 720);
+    const c = this.theme;
+    g.fillStyle(c.field).fillRect(0, 0, 1280, 720);
     const area = (x0: number, y0: number, x1: number, y1: number) =>
       [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }].map(toScreen);
-    this.quad(g, area(YARD.gate.x - 0.8, N, YARD.gate.x + 0.8, N + 9), 0xe6d3a8, false); // path to the street
-    this.quad(g, area(-0.3, -0.3, N + 0.3, N + 0.3), 0x86b957, false);
-    this.quad(g, area(0, 0, N, N), 0xb6de83, false);
+    this.quad(g, area(YARD.gate.x - 0.8, N, YARD.gate.x + 0.8, N + 9), c.path, false); // path to the street
+    this.quad(g, area(-0.3, -0.3, N + 0.3, N + 0.3), c.edge, false);
+    this.quad(g, area(0, 0, N, N), c.grass, false);
     // Hide the hairline where the two halves of the diamond meet.
     const [west, east] = [toScreen({ x: 0, y: N }), toScreen({ x: N, y: 0 })];
-    g.lineStyle(3, 0xb6de83).lineBetween(west.x, west.y, east.x, east.y);
-    for (let i = 0; i < N; i += 2) this.quad(g, area(i, 0, Math.min(N, i + 1), N), 0xadd77a, false);
+    g.lineStyle(3, c.grass).lineBetween(west.x, west.y, east.x, east.y);
+    for (let i = 0; i < N; i += 2) this.quad(g, area(i, 0, Math.min(N, i + 1), N), c.stripe, false);
+    this.placeMarks(g);
     for (const [x, y] of [[2.25, 6.9], [2.1, 6.3], [1.9, 5.7], [1.7, 5.15]]) {
       const p = toScreen({ x, y });
       g.fillStyle(COLOR.stone).fillEllipse(p.x, p.y, 54, 25).lineStyle(2, 0x9b9184).strokeEllipse(p.x, p.y, 54, 25);
@@ -99,18 +114,31 @@ export class YardView {
     const rnd = new Phaser.Math.RandomDataGenerator(['garden']);
     for (let i = 0; i < 70; i++) {
       const p = { x: rnd.between(10, 1270), y: rnd.between(70, 710) };
-      g.lineStyle(2, 0x7fae4e, 0.8).lineBetween(p.x, p.y, p.x - 4, p.y - 8).lineBetween(p.x + 3, p.y, p.x + 5, p.y - 9);
-      if (i % 5 === 0) g.fillStyle(rnd.pick([0xffffff, COLOR.pink, COLOR.gold])).fillCircle(p.x + 14, p.y - 4, 4);
+      g.lineStyle(2, c.tuft, 0.8).lineBetween(p.x, p.y, p.x - 4, p.y - 8).lineBetween(p.x + 3, p.y, p.x + 5, p.y - 9);
+      if (i % 5 === 0 && this.place !== 'snow') g.fillStyle(rnd.pick([0xffffff, COLOR.pink, COLOR.gold])).fillCircle(p.x + 14, p.y - 4, 4);
+    }
+  }
+
+  /** Puddles in the rain, a painted ring in the school yard. */
+  private placeMarks(g: G) {
+    if (this.place === 'rain') {
+      for (const [x, y, r] of [[5.4, 5.7, 1], [6.2, 3, 0.7], [1, 5.9, 0.6], [9.2, 5, 1], [3.4, 9.4, 0.8]]) {
+        const p = toScreen({ x, y });
+        g.fillStyle(0x7fb4cf, 0.75).fillEllipse(p.x, p.y, 110 * r, 46 * r).fillStyle(0xd3ecf7, 0.8).fillEllipse(p.x - 18 * r, p.y - 6 * r, 34 * r, 9 * r);
+      }
+    } else if (this.place === 'school') {
+      const p = toScreen({ x: 5.6, y: 5.2 });
+      g.lineStyle(5, 0xffffff, 0.75).strokeEllipse(p.x, p.y, 190, 98).strokeEllipse(p.x, p.y, 60, 31);
     }
   }
 
   private bush(at: Vec, scale: number) {
     const p = toScreen(at);
     const g = this.scene.add.graphics({ x: p.x, y: p.y }).setDepth(depthOf(at)).setScale(scale);
-    for (const [r, c] of [[1, COLOR.outline], [0.9, 0x5f9e45]] as const) {
+    for (const [r, c] of [[1, COLOR.outline], [0.9, this.place === 'snow' ? 0xe9f1f8 : 0x5f9e45]] as const) {
       g.fillStyle(c).fillCircle(-20, -14, 21 * r).fillCircle(20, -14, 21 * r).fillCircle(0, -28, 25 * r).fillCircle(0, -10, 22 * r);
     }
-    g.fillStyle(0x86c363).fillCircle(-6, -36, 8).fillCircle(16, -22, 6);
+    g.fillStyle(this.place === 'snow' ? 0xffffff : 0x86c363).fillCircle(-6, -36, 8).fillCircle(16, -22, 6);
   }
 
   // ---- fence
@@ -191,8 +219,7 @@ export class YardView {
   }
 
   private roofStar() {
-    const x = 612;
-    const y = 66;
+    const [x, y] = this.theme.building === 'school' ? [540, 58] : this.theme.building === 'kiosk' ? [545, 52] : [604, 64];
     this.glow(x, y, 0.75, 51);
     const star = this.keep(this.scene.add.image(x, y, 'star').setScale(1.5).setDepth(52));
     this.scene.tweens.add({ targets: star, angle: { from: -8, to: 8 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });

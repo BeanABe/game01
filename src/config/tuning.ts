@@ -4,7 +4,7 @@
 export type Difficulty = 'easy' | 'challenge';
 export type EnemyKind = 'dog' | 'cat' | 'thief' | 'dizzy' | 'thug' | 'alien' | 'zombie';
 export type BossKind = 'slime' | 'trash' | 'pumpkin' | 'ufo' | 'robot';
-export type VisitorKind = EnemyKind | BossKind | 'jelly'; // jelly = the slime's little helpers
+export type VisitorKind = EnemyKind | BossKind | 'jelly' | 'balloon'; // jelly = the slime's little helpers; balloon = bonus round
 export type WeaponId = 'blaster' | 'radish' | 'tomato' | 'bow' | 'bat' | 'marble' | 'bubble';
 export type BuildingId = 'house' | 'lamp' | 'sprinkler' | 'tower' | 'cannon';
 export type UpgradeId = 'weapon' | BuildingId; // "weapon" = the one in hand
@@ -86,7 +86,7 @@ export interface EnemyDef {
   speed: number;
   coins: number;
   /** ram: bump the fence; sneak: climb in, steal, run; hover: fly in and shoot slow rings */
-  style: 'ram' | 'sneak' | 'hover' | 'boss';
+  style: 'ram' | 'sneak' | 'hover' | 'boss' | 'drift';
   power: number; // fence hearts per bump, or coins a thief can carry
 }
 
@@ -110,19 +110,25 @@ export interface BossDef extends EnemyDef {
   throws: 'peel' | 'fish';
 }
 
-/** One boss closes each wave, in this order. */
+/** Shots needed by whichever boss closes wave 1, 2, ... */
+export const BOSS_HITS: readonly Record<Difficulty, number>[] = [
+  { easy: 85, challenge: 60 }, { easy: 110, challenge: 135 }, { easy: 210, challenge: 230 }, { easy: 270, challenge: 300 }, { easy: 400, challenge: 440 },
+];
+
+/** Bosses share BOSS_HITS, so any of them can close any wave. */
 export const BOSSES: Record<BossKind, BossDef> = {
-  slime: { hits: { easy: 38, challenge: 28 }, speed: 1.5, coins: 5, style: 'ram', power: 1, size: 0.55, acts: [], calls: ['jelly', 'jelly'], throws: 'peel' },
-  trash: { hits: { easy: 75, challenge: 120 }, speed: 1.1, coins: 6, style: 'boss', power: 1, size: 0.5, acts: ['toss', 'toss', 'stomp'], calls: [], throws: 'peel' },
-  pumpkin: { hits: { easy: 160, challenge: 210 }, speed: 1.2, coins: 7, style: 'boss', power: 1, size: 0.55, acts: ['charge', 'charge', 'stomp'], calls: [], throws: 'peel' },
-  ufo: { hits: { easy: 210, challenge: 290 }, speed: 1.3, coins: 8, style: 'boss', power: 1, size: 0.6, acts: ['rings', 'call', 'stomp'], calls: ['dog', 'alien'], throws: 'peel' },
-  robot: { hits: { easy: 320, challenge: 460 }, speed: 1.2, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['toss', 'charge', 'stomp', 'call', 'toss'], calls: ['cat', 'cat'], throws: 'fish' },
+  slime: { hits: BOSS_HITS[0], speed: 1.5, coins: 5, style: 'ram', power: 1, size: 0.55, acts: [], calls: ['jelly', 'jelly'], throws: 'peel' },
+  trash: { hits: BOSS_HITS[0], speed: 1.1, coins: 6, style: 'boss', power: 1, size: 0.5, acts: ['toss', 'toss', 'stomp'], calls: [], throws: 'peel' },
+  pumpkin: { hits: BOSS_HITS[0], speed: 1.2, coins: 7, style: 'boss', power: 1, size: 0.55, acts: ['charge', 'charge', 'stomp'], calls: [], throws: 'peel' },
+  ufo: { hits: BOSS_HITS[0], speed: 1.3, coins: 8, style: 'boss', power: 1, size: 0.6, acts: ['rings', 'call', 'stomp'], calls: ['dog', 'alien'], throws: 'peel' },
+  robot: { hits: BOSS_HITS[0], speed: 1.2, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['toss', 'charge', 'stomp', 'call', 'toss'], calls: ['cat', 'cat'], throws: 'fish' },
 };
-export const BOSS_ORDER = Object.keys(BOSSES) as BossKind[];
+export const BOSS_KINDS = Object.keys(BOSSES) as BossKind[];
 
 export const VISITORS: Record<VisitorKind, EnemyDef> = {
   ...ENEMIES, ...BOSSES,
   jelly: { hits: { easy: 2, challenge: 3 }, speed: 1.4, coins: 1, style: 'ram', power: 1 },
+  balloon: { hits: { easy: 0.5, challenge: 0.5 }, speed: 1.7, coins: 2, style: 'drift', power: 0 },
 };
 
 export const BOSS = {
@@ -153,7 +159,7 @@ export const ITEM = {
   energyTime: 7,
   energyRate: 1.8,
   dazzle: 3.5, // the magic wand stops everyone for this long
-  dropChance: { milk: 0.15, energy: 0.1, gift: 0.08, wand: 0.03 },
+  dropChance: { milk: 0.15, energy: 0.1, gift: 0.04, wand: 0.03 },
   weaponAtPop: 3, // the third visitor popped in every wave drops a new weapon
 } as const;
 
@@ -169,7 +175,7 @@ export interface Mode {
 }
 
 export const MODES: Record<Difficulty, Mode> = {
-  easy: { fenceHearts: 8, kidHearts: 6, speed: 0.7, autoFire: true, freePick: true, priceFactor: 0.6, spawnEvery: 4.4, extra: 0 },
+  easy: { fenceHearts: 8, kidHearts: 6, speed: 0.7, autoFire: true, freePick: true, priceFactor: 0.8, spawnEvery: 4.4, extra: 0 },
   challenge: { fenceHearts: 6, kidHearts: 4, speed: 1, autoFire: false, freePick: false, priceFactor: 1, spawnEvery: 2.9, extra: 0.4 },
 };
 
@@ -186,10 +192,105 @@ export const WAVES: readonly (readonly EnemyKind[])[] = [
 
 // Price of the next level, in coins.
 export const COST: Record<UpgradeId, readonly number[]> = {
-  weapon: [8, 14, 22],
-  house: [15, 28],
-  lamp: [8, 12, 16],
-  sprinkler: [10, 16, 22],
-  tower: [16, 22, 30],
-  cannon: [20, 28, 36],
+  weapon: [12, 22, 34],
+  house: [22, 40],
+  lamp: [12, 22, 32],
+  sprinkler: [14, 24, 36],
+  tower: [20, 32, 46],
+  cannon: [24, 36, 50],
 };
+
+/** From level 2 on, each of these grows in one of two directions. The choice is final for that game. */
+export type PathId = 'lamp' | 'sprinkler' | 'tower' | 'cannon';
+export const PATHS = {
+  lamp: { wide: 1.35, healEvery: 7 }, // a wider light, or one that heals kids standing in it
+  sprinkler: { wide: 1.35, slow: 2 }, // reaches further, or icy water
+  tower: { arrows: 2, giant: 1.9 }, // two arrows at once, or one giant arrow
+  cannon: { wide: 1.55, stun: 1.3 }, // a huge cloud, or one that makes visitors sneeze
+} as const;
+export const isPath = (id: string): id is PathId => id in PATHS;
+
+// ---- outfits
+
+/** charge: special move fills faster; fast: runs faster; dry: never slowed; rest: short breaks;
+ *  quick: attacks faster; magnet: treats fly over from further away; heart: one more heart */
+export type Perk = 'charge' | 'fast' | 'dry' | 'rest' | 'quick' | 'magnet' | 'heart';
+export const OUTFITS: Record<string, Perk> = {
+  'bean-1': 'charge', 'bean-2': 'fast', 'bean-3': 'dry', 'bean-4': 'rest', 'bean-5': 'quick',
+  'be-1': 'charge', 'be-2': 'fast', 'be-3': 'magnet', 'be-4': 'dry', 'be-5': 'heart',
+};
+export const PERK = { charge: 1.4, fast: 1.15, rest: 0.4, quick: 1.15, magnet: 2, heart: 1 } as const;
+
+// ---- special moves
+
+export const SPECIAL = {
+  fillTime: 42, // seconds to fill the meter by itself
+  perPop: 0.07,
+  companionFill: 0.6,
+  balloons: 6, // Bean: water balloons rain on visitors
+  balloonRadius: 1.15,
+  balloonDamage: [3, 5, 8, 10, 12], // per wave
+  bubbleRange: 5, // Be: visitors float in bubbles
+  bubbleTime: 3.2,
+  bubbleDamage: [4, 7, 12, 16, 20],
+  teamDistance: 2.2, // both kids this close: both moves at once, and the fence is mended
+  teamMend: 2,
+} as const;
+
+// ---- stars, treats between waves
+
+/** One star for finishing a wave, one for a strong fence, one for using the special move. */
+export const STARS = { fenceLoss: { easy: 1, challenge: 2 } } as const; // most fence hearts lost for the fence star
+
+export type BonusKind = 'coins' | 'balloons';
+export const BONUS = {
+  after: { 1: 'coins', 3: 'balloons' } as Partial<Record<number, BonusKind>>, // after the 2nd and the 4th wave
+  time: 10,
+  coinEvery: 0.45,
+  coinFall: 0.9,
+  coinStay: 2.6,
+  balloonEvery: 0.85,
+} as const;
+
+// ---- places
+
+export type PlaceId = 'garden' | 'rain' | 'snow' | 'school' | 'park';
+export interface Place {
+  stars: number; // total stars needed to open it
+  waves: readonly (readonly EnemyKind[])[];
+  bosses: readonly BossKind[];
+  water: number; // strength of water weapons and the sprinkler
+  foeSpeed: number;
+  push: number; // how far visitors slide when hit
+  coins: number; // chance of an extra coin per visitor
+}
+
+const LETTERS: Record<string, EnemyKind> = { d: 'dog', c: 'cat', t: 'thief', y: 'dizzy', g: 'thug', a: 'alien', z: 'zombie' };
+const list = (...waves: string[]) => waves.map((w) => [...w].map((l) => LETTERS[l]));
+
+export const PLACES: Record<PlaceId, Place> = {
+  garden: {
+    stars: 0, waves: WAVES, bosses: ['slime', 'trash', 'pumpkin', 'ufo', 'robot'], water: 1, foeSpeed: 1, push: 1, coins: 0,
+  },
+  rain: {
+    stars: 5, waves: list('cdyctdc', 'dytcdayz', 'zgtcydza', 'acztgdazy', 'gzatcydzagt'), bosses: ['slime', 'pumpkin', 'ufo', 'trash', 'robot'],
+    water: 1.3, foeSpeed: 1.08, push: 1, coins: 0,
+  },
+  snow: {
+    stars: 12, waves: list('dydzcyd', 'zdctzydc', 'gydazctz', 'zgdaztycz', 'zgtazycgdza'), bosses: ['slime', 'ufo', 'trash', 'pumpkin', 'robot'],
+    water: 1, foeSpeed: 0.9, push: 2.2, coins: 0,
+  },
+  school: {
+    stars: 20, waves: list('ctcdtcy', 'tctydact', 'ctgtczda', 'tactgctzd', 'tgcatzctgyd'), bosses: ['trash', 'pumpkin', 'slime', 'ufo', 'robot'],
+    water: 1, foeSpeed: 1, push: 1, coins: 0.4,
+  },
+  park: {
+    stars: 30, waves: list('zdazcad', 'azdaycza', 'zagzatdz', 'azcgazdza', 'gazatzgacyz'), bosses: ['slime', 'trash', 'ufo', 'pumpkin', 'robot'],
+    water: 1, foeSpeed: 1, push: 1, coins: 0.2,
+  },
+};
+export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
+
+/** Garden decorations and the total stars that bring them. */
+export const DECOR = { gnome: 3, pond: 9, kennel: 16, windmill: 25, snowman: 36, rocket: 50 } as const;
+export type DecorId = keyof typeof DECOR;

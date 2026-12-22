@@ -2,9 +2,10 @@
 // The whole game as plain data and rules. No graphics, sound or timers in here:
 // a scene calls step() every frame, draws the state and reacts to the events.
 import {
-  BOSS, BOSSES, BOSS_ORDER, BREAK_REPAIR, COMPANION, COST, ENEMY, HIT_RADIUS, HOUSE_HEARTS, ITEM, KID, MODES, RETRY, TOWERS,
-  VISITORS, WAVES, WEAPONS, WEAPON_IDS, YARD, weaponPower,
-  type BuildingId, type Difficulty, type EnemyKind, type Mode, type UpgradeId, type VisitorKind, type WeaponId,
+  BONUS, BOSS, BOSSES, BOSS_HITS, BREAK_REPAIR, COMPANION, COST, ENEMY, HIT_RADIUS, HOUSE_HEARTS, ITEM, KID, MODES, OUTFITS, PATHS, PERK,
+  PLACES, RETRY, SPECIAL, STARS, TOWERS,
+  VISITORS, WEAPONS, WEAPON_IDS, YARD, weaponPower, isPath,
+  type BonusKind, type BuildingId, type Difficulty, type EnemyKind, type Mode, type PathId, type Perk, type Place, type PlaceId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../config/tuning';
 import { isBoss, stepBoss, type BossHost } from './boss';
 import { pickWeapon, planCompanion, SWITCH_EVERY } from './companion';
@@ -14,8 +15,11 @@ import type { Enemy, GameEvent, Kid, KidId, KidInput, Phase, Pickup, Ring, Shot,
 export const BUILDINGS: readonly BuildingId[] = ['house', 'lamp', 'sprinkler', 'tower', 'cannon'];
 const CLEAR_DELAY = 1.2;
 
+export interface Setup { place?: PlaceId; outfits?: Partial<Record<KidId, string>> }
+
 export class World {
   readonly mode: Mode;
+  readonly place: Place;
   phase: Phase = 'playing';
   wave = 0;
   kids: Record<KidId, Kid>;
@@ -32,6 +36,11 @@ export class World {
   /** Weapons found so far and their levels. */
   arsenal: Partial<Record<WeaponId, number>> = { blaster: 0 };
   chosen: WeaponId = 'blaster';
+  /** Direction picked for a building: 0 or 1. */
+  paths: Partial<Record<PathId, 0 | 1>> = {};
+  bonus: { kind: BonusKind; time: number } | null = null;
+  goals = { fence: false, special: false }; // which stars the last wave gave
+  stars: number[] = []; // earned in each wave of this game
 
   private queue: EnemyKind[] = [];
   private bossTimer = 0; // counts down once the yard is empty; 0 = the boss has come
@@ -39,6 +48,12 @@ export class World {
   private clearTimer = 0;
   private poppedInWave = 0;
   private softness = 1;
+  private slips = 0; // fence hearts lost in this wave
+  private usedSpecial = false;
+  private tries = 0;
+  private bonusTimer = 0;
+  private healTimer = 0;
+  private readonly perks: Record<KidId, Perk | null>;
   private timers = { sprinkler: 0, tower: 0, cannon: 0 };
   private nextId = 1;
   private events: GameEvent[] = [];
@@ -47,14 +62,18 @@ export class World {
     readonly difficulty: Difficulty,
     readonly hero: KidId,
     private readonly random: () => number = Math.random,
+    { place = 'garden', outfits = {} }: Setup = {},
   ) {
+    this.place = PLACES[place];
+    this.perks = { bean: OUTFITS[outfits.bean ?? ''] ?? null, be: OUTFITS[outfits.be ?? ''] ?? null };
     this.mode = MODES[difficulty];
     this.fence = { hearts: this.mode.fenceHearts, max: this.mode.fenceHearts };
     this.kids = { bean: this.newKid('bean'), be: this.newKid('be') };
     this.startWave(0);
   }
 
-  get waveCount() { return WAVES.length; }
+  get waveCount() { return this.place.waves.length; }
+  get bossKind() { return this.place.bosses[this.wave]; }
   /** Enemies still to deal with, on the field or waiting. */
   get remaining() { return this.queue.length + this.enemies.length + (this.bossTimer > 0 ? 1 : 0); }
   get boss(): Enemy | null { return this.enemies.find((e) => isBoss(e)) ?? null; }
@@ -68,13 +87,16 @@ export class World {
   // ---- flow -------------------------------------------------------------
 
   nextWave() {
-    if (this.phase === 'cleared') this.startWave(this.wave + 1);
+    if (this.phase !== 'cleared') return;
+    this.tries = 0;
+    this.startWave(this.wave + 1);
   }
 
   /** After a Time Out: same wave, whole fence, softer visitors; coins and upgrades stay. */
   retryWave() {
     if (this.phase !== 'timeout') return;
     this.fence.hearts = this.fence.max;
+    this.tries++;
     this.softness = Math.max(RETRY.floor, this.softness * RETRY.softer);
     this.startWave(this.wave);
   }
@@ -90,17 +112,23 @@ export class World {
     this.bossTimer = BOSS.enterDelay;
     this.freePicks = 0;
     this.poppedInWave = 0;
+    this.slips = 0;
+    this.usedSpecial = false;
+    this.bonus = null;
+    const charge = { bean: this.kids.bean.charge, be: this.kids.be.charge };
     this.kids = { bean: this.newKid('bean'), be: this.newKid('be') };
-    const list = WAVES[index];
+    for (const id of ['bean', 'be'] as const) this.kids[id].charge = charge[id];
+    const list = this.place.waves[index];
     this.queue = [...list, ...list.slice(0, Math.round(list.length * this.mode.extra))];
     this.spawnTimer = 1;
     this.clearTimer = CLEAR_DELAY;
   }
 
   private newKid(id: KidId): Kid {
+    const hearts = this.mode.kidHearts + (this.perks[id] === 'heart' ? PERK.heart : 0);
     return {
       id, pos: id === 'bean' ? { x: 3.9, y: 5.8 } : { x: 2.4, y: 5.9 }, aim: { x: 0, y: 1 }, moving: false,
-      weapon: id === this.hero ? this.chosen : 'blaster', hearts: this.mode.kidHearts,
+      weapon: id === this.hero ? this.chosen : 'blaster', hearts, maxHearts: hearts, charge: 0,
       rest: 0, grace: 0, slow: 0, energy: 0, cooldown: 0, milkCooldown: 0, target: 0, switchIn: 0,
     };
   }
@@ -129,8 +157,17 @@ export class World {
     return cost !== null && (this.freePicks > 0 || this.coins >= cost);
   }
 
-  upgrade(id: UpgradeId): boolean {
+  /** True when the next level of this building asks for a direction. */
+  needsPath(id: UpgradeId): id is PathId {
+    return isPath(id) && this.buildings[id] === 1 && this.paths[id] === undefined;
+  }
+
+  upgrade(id: UpgradeId, path?: 0 | 1): boolean {
     if (!this.canUpgrade(id)) return false;
+    if (this.needsPath(id)) {
+      if (path === undefined) return false;
+      this.paths[id] = path;
+    }
     if (this.freePicks > 0) this.freePicks--;
     else this.coins -= this.upgradeCost(id)!;
     this.raise(id === 'weapon' ? this.chosen : id, false);
@@ -149,22 +186,22 @@ export class World {
     this.events.push({ type: 'levelUp', what, gift });
   }
 
-  /** A gift box lifts the weapon in hand, or a building once that weapon is at the top. */
+  /** A gift box lifts the weapon in hand; coins once it is at the top. */
   private openGift() {
-    if (this.arsenal[this.chosen]! < COST.weapon.length) { this.raise(this.chosen, true); return; }
-    const open = BUILDINGS.filter((b) => this.buildings[b] < COST[b].length);
-    if (open.length) this.raise(open[Math.floor(this.random() * open.length)], true);
-    else this.coins += 10;
+    if (this.arsenal[this.chosen]! < COST.weapon.length) this.raise(this.chosen, true);
+    else { this.coins += 8; this.events.push({ type: 'coin' }); }
   }
 
   // ---- simulation -------------------------------------------------------
 
   /** Kids missing from `inputs` play by themselves as the companion. */
   step(dt: number, inputs: Partial<Record<KidId, KidInput>>) {
+    if (this.phase === 'bonus') { this.stepBonus(dt, inputs); return; }
     if (this.phase !== 'playing') return;
     this.spawn(dt);
     for (const kid of [this.kids.bean, this.kids.be]) this.stepKid(kid, dt, inputs[kid.id]);
     this.stepTowers(dt);
+    this.stepLamp(dt);
     this.stepShots(dt);
     for (const e of this.enemies) this.stepEnemy(e, dt);
     this.stepRings(dt);
@@ -178,7 +215,7 @@ export class World {
     if (!this.queue.length) {
       // Everyone else is gone: time for the boss.
       if (this.bossTimer <= 0 || this.enemies.length) return;
-      const kind = BOSS_ORDER[this.wave];
+      const kind = this.bossKind;
       if (this.bossTimer === BOSS.enterDelay) {
         this.events.push({ type: 'boss', kind });
         this.fence.hearts = Math.min(this.fence.max, this.fence.hearts + BOSS.mend);
@@ -210,11 +247,11 @@ export class World {
       entry = { x: N + (rammer ? 0.65 : 0), y: 1.8 + this.random() * 4.8 };
       outward = { x: 1, y: 0 };
     }
-    const hp = VISITORS[kind].hits[this.difficulty] * this.softness;
+    const hp = (boss ? BOSS_HITS[this.wave] : VISITORS[kind].hits)[this.difficulty] * this.softness;
     const enemy: Enemy = {
       id: this.nextId++, kind, hp, maxHp: hp, state: 'approach', timer: 0, age: this.random() * 6, entry, outward,
       pos: { x: entry.x + outward.x * ENEMY.spawnDistance, y: entry.y + outward.y * ENEMY.spawnDistance },
-      push: { x: 0, y: 0 }, stun: 0, slow: 0, loot: 0,
+      push: { x: 0, y: 0 }, stun: 0, slow: 0, bubble: 0, loot: 0,
       size: boss?.size ?? 0,
       boss: boss ? { act: null, turn: 0, wind: 0, windTotal: 1, rest: 1, lane: null, helpers: 0 } : undefined,
     };
@@ -230,17 +267,22 @@ export class World {
     if (kid.rest > 0) {
       kid.rest = Math.max(0, kid.rest - dt);
       if (kid.rest === 0) {
-        kid.hearts = this.mode.kidHearts;
+        kid.hearts = kid.maxHearts;
         kid.grace = KID.bumpGrace;
         this.events.push({ type: 'rise', kid: kid.id });
       }
       return;
     }
+    const perk = this.perks[kid.id];
+    const fill = (perk === 'charge' ? PERK.charge : 1) * (input ? 1 : SPECIAL.companionFill);
+    kid.charge = Math.min(1, kid.charge + (fill * dt) / SPECIAL.fillTime);
+    if (perk === 'dry') kid.slow = 0;
     const plan = input ?? this.companionPlan(kid);
+    if (plan.special) this.special(kid);
     if (input) kid.target = 0;
     const len = Math.hypot(plan.move.x, plan.move.y);
     if (len > 0.05) {
-      const k = (KID.speed * (kid.slow > 0 ? KID.slowFactor : 1) * dt) / Math.max(1, len);
+      const k = (KID.speed * (perk === 'fast' ? PERK.fast : 1) * (kid.slow > 0 ? KID.slowFactor : 1) * dt) / Math.max(1, len);
       kid.pos = keepInYard({ x: kid.pos.x + plan.move.x * k, y: kid.pos.y + plan.move.y * k });
       kid.moving = true;
     }
@@ -249,13 +291,13 @@ export class World {
 
   private companionPlan(kid: Kid): KidInput {
     const friend = this.kids[kid.id === 'bean' ? 'be' : 'bean'];
-    if (friend.rest === 0 && friend.hearts <= this.mode.kidHearts / 2 && kid.milkCooldown === 0) {
+    if (friend.rest === 0 && friend.hearts <= friend.maxHearts / 2 && kid.milkCooldown === 0) {
       kid.milkCooldown = COMPANION.milkCooldown;
       this.heal(friend, COMPANION.milkHeal);
     }
     const scene = {
       kid, friend, enemies: this.enemies, pickups: this.pickups, zones: this.zones,
-      owned: Object.keys(this.arsenal) as WeaponId[], topHearts: this.mode.kidHearts,
+      owned: Object.keys(this.arsenal) as WeaponId[],
     };
     const { move, target } = planCompanion(scene);
     kid.target = target?.id ?? 0;
@@ -263,7 +305,9 @@ export class World {
       kid.switchIn = SWITCH_EVERY;
       kid.weapon = pickWeapon(scene, target);
     }
-    return { move, fire: true, aim: null };
+    const crowd = this.enemies.filter((e) => e.hp > 0 && (e.boss || (e.kind !== 'balloon' && dist(e.pos, kid.pos) < SPECIAL.bubbleRange)));
+    const special = kid.charge >= 1 && (crowd.length >= 3 || crowd.some((e) => e.boss && e.state !== 'approach'));
+    return { move, fire: true, aim: null, special };
   }
 
   private attack(kid: Kid, plan: KidInput, isCompanion: boolean) {
@@ -283,9 +327,10 @@ export class World {
     const wants = auto ? gap <= w.range : plan.fire;
     if (!wants || kid.cooldown > 0) return;
 
-    const pace = (isCompanion ? COMPANION.fireRateFactor : 1) * (kid.energy > 0 ? ITEM.energyRate : 1);
+    const pace = (this.perks[kid.id] === 'quick' ? PERK.quick : 1) * (isCompanion ? COMPANION.fireRateFactor : 1) * (kid.energy > 0 ? ITEM.energyRate : 1);
     kid.cooldown = 1 / (w.rate * pace);
-    const damage = w.damage * weaponPower(Math.max(this.arsenal[id]!, isCompanion ? this.arsenal[this.chosen]! : 0));
+    const water = id === 'blaster' || id === 'bubble' ? this.place.water : 1;
+    const damage = w.damage * water * weaponPower(Math.max(this.arsenal[id]!, isCompanion ? this.arsenal[this.chosen]! : 0));
     this.events.push({ type: 'attack', kid: kid.id, weapon: id });
     if (w.type === 'melee') {
       for (const e of this.enemies) {
@@ -302,6 +347,45 @@ export class World {
       damage, speed: w.speed, range: w.range, push: w.push, hitRadius: w.hitRadius, splash: w.splash,
       stun: w.stun, slow: w.slow, bounce: w.bounce,
     });
+  }
+
+  /** The special move: water balloons from Bean, bubbles from Be, and both when they stand together. */
+  private special(kid: Kid) {
+    if (kid.charge < 1 || kid.rest > 0) return;
+    const foes = this.enemies.filter((e) => e.hp > 0);
+    if (!foes.length) return; // never wasted
+    const friend = this.kids[kid.id === 'bean' ? 'be' : 'bean'];
+    const team = friend.rest === 0 && dist(kid.pos, friend.pos) <= SPECIAL.teamDistance;
+    kid.charge = 0;
+    if (kid.id === this.hero) this.usedSpecial = true;
+    this.events.push({ type: 'special', kid: kid.id, team });
+    if (team || kid.id === 'bean') {
+      foes.sort((a, b) => dist(a.pos, kid.pos) - dist(b.pos, kid.pos));
+      const sky = { x: kid.pos.x, y: kid.pos.y };
+      for (let i = 0; i < SPECIAL.balloons; i++) {
+        const at = foes[i % foes.length].pos;
+        const off = i < foes.length ? 0 : 0.7;
+        const timer = 0.45 + i * 0.13;
+        this.zones.push({
+          id: this.nextId++, pos: { x: at.x + (this.random() - 0.5) * off, y: at.y + (this.random() - 0.5) * off },
+          from: sky, r: SPECIAL.balloonRadius, timer, total: timer, look: 'splash',
+        });
+      }
+    }
+    if (team || kid.id === 'be') {
+      for (const e of foes) {
+        if (dist(e.pos, kid.pos) - e.size > SPECIAL.bubbleRange) continue;
+        const time = SPECIAL.bubbleTime * (e.boss ? 0.5 : 1);
+        e.stun = Math.max(e.stun, time);
+        e.bubble = time;
+        this.hurt(e, SPECIAL.bubbleDamage[this.wave], { x: 0, y: 0 }, 'bubble');
+      }
+    }
+    if (team) {
+      this.fence.hearts = Math.min(this.fence.max, this.fence.hearts + SPECIAL.teamMend);
+      this.heal(kid, 1);
+      this.heal(friend, 1);
+    }
   }
 
   private shoot(look: Shot['look'], from: Vec, dir: Vec, o: {
@@ -349,13 +433,15 @@ export class World {
     for (const k of ['sprinkler', 'tower', 'cannon'] as const) t[k] -= dt;
     const alive = this.enemies.filter((e) => e.hp > 0);
     if (sprinkler && t.sprinkler <= 0) {
-      const wet = alive.filter((e) => dist(e.pos, YARD.sprinkler) - e.size < TOWERS.sprinkler.radius);
+      const reach = TOWERS.sprinkler.radius * (this.paths.sprinkler === 0 ? PATHS.sprinkler.wide : 1);
+      const wet = alive.filter((e) => dist(e.pos, YARD.sprinkler) - e.size < reach);
       if (wet.length) {
         t.sprinkler = TOWERS.sprinkler.interval[sprinkler];
         this.events.push({ type: 'sprinkle' });
         for (const e of wet) {
           const away = towards(YARD.sprinkler, e.pos);
-          this.hurt(e, TOWERS.sprinkler.damage[sprinkler], { x: away.x * 2.5, y: away.y * 2.5 }, 'blaster');
+          if (this.paths.sprinkler === 1) e.slow = Math.max(e.slow, PATHS.sprinkler.slow);
+          this.hurt(e, TOWERS.sprinkler.damage[sprinkler] * this.place.water, { x: away.x * 2.5, y: away.y * 2.5 }, 'blaster');
         }
       }
     }
@@ -364,14 +450,20 @@ export class World {
       const level = id === 'tower' ? tower : cannon;
       const range = TOWERS[id].range * reach;
       if (!level || t[id] > 0) continue;
-      const target = nearest(YARD[id], alive, range);
-      if (!target) continue;
+      const near = alive.filter((e) => dist(e.pos, YARD[id]) <= range).sort((a, b) => dist(a.pos, YARD[id]) - dist(b.pos, YARD[id]));
+      if (!near.length) continue;
       t[id] = TOWERS[id].interval[level];
       const isCannon = id === 'cannon';
-      this.shoot(isCannon ? 'smoke' : 'arrow', YARD[id], towards(YARD[id], target.pos), {
-        damage: TOWERS[id].damage[level], speed: isCannon ? 8 : 13, range: range + 0.5, push: isCannon ? 4 : 1.5,
-        splash: isCannon ? TOWERS.cannon.splash : 0,
-      });
+      const path = this.paths[id];
+      const giant = !isCannon && path === 1;
+      const count = !isCannon && path === 0 ? PATHS.tower.arrows : 1;
+      for (let i = 0; i < count; i++) {
+        this.shoot(isCannon ? 'smoke' : giant ? 'giant' : 'arrow', YARD[id], towards(YARD[id], near[i % near.length].pos), {
+          damage: TOWERS[id].damage[level] * (giant ? PATHS.tower.giant : 1), speed: (isCannon ? 8 : 13) - i * 2, range: range + 0.5,
+          push: isCannon ? 4 : giant ? 5 : 1.5, splash: isCannon ? TOWERS.cannon.splash * (path === 0 ? PATHS.cannon.wide : 1) : 0,
+          stun: isCannon && path === 1 ? PATHS.cannon.stun : 0,
+        });
+      }
       this.events.push({ type: 'towerShot', from: id });
     }
   }
@@ -381,7 +473,7 @@ export class World {
   private hurt(e: Enemy, damage: number, push: Vec, look: Shot['look']) {
     if (e.hp <= 0) return;
     e.hp -= damage * (e.boss && e.stun > 0 ? BOSS.dizzyDamage : 1);
-    const heavy = e.boss ? 0.04 : e.kind === 'thug' ? 0.35 : 1;
+    const heavy = (e.boss ? 0.04 : e.kind === 'thug' ? 0.35 : 1) * this.place.push;
     e.push = { x: push.x * heavy, y: push.y * heavy };
     this.events.push({ type: 'hit', pos: { ...e.pos }, enemy: e.id, look });
     if (e.kind === 'slime' && e.hp > 0 && e.hp < e.maxHp * (1 - (e.boss!.helpers + 1) / 3)) {
@@ -391,6 +483,7 @@ export class World {
     if (e.hp > 1e-6) return;
     e.hp = 0;
     this.popped++;
+    for (const k of [this.kids.bean, this.kids.be]) if (e.kind !== 'balloon') k.charge = Math.min(1, k.charge + SPECIAL.perPop);
     this.poppedInWave++;
     this.events.push({ type: 'pop', pos: { ...e.pos }, kind: e.kind });
     for (let i = 0; i < VISITORS[e.kind].coins + e.loot; i++) this.drop('coin', e.pos);
@@ -402,7 +495,8 @@ export class World {
       this.drop('milk', e.pos);
       return;
     }
-    if (e.kind === 'jelly') return;
+    if (this.random() < this.place.coins) this.drop('coin', e.pos);
+    if (e.kind === 'jelly' || e.kind === 'balloon') return;
     if (e.kind === 'thug' || this.poppedInWave === ITEM.weaponAtPop) this.dropWeapon(e.pos);
     const luck = this.random();
     const c = ITEM.dropChance;
@@ -444,15 +538,16 @@ export class World {
 
   private hitFence(power: number, pos: Vec, atGate: boolean) {
     this.fence.hearts = Math.max(0, this.fence.hearts - power);
+    this.slips += power;
     this.events.push({ type: 'ram', pos, atGate });
   }
 
-  /** The next weapon not found yet; a gift box once all are found. */
+  /** The next weapon not found yet; an energy drink once all are found. */
   private dropWeapon(from: Vec) {
     const lying = this.pickups.map((p) => p.weapon);
     const next = WEAPON_IDS.find((w) => this.arsenal[w] === undefined && !lying.includes(w));
     if (next) this.drop('weapon', from, next);
-    else this.drop('gift', from);
+    else this.drop('energy', from);
   }
 
   /** Treats always land inside the yard, even if the enemy was outside the fence. */
@@ -470,12 +565,13 @@ export class World {
     const fade = Math.exp(-6 * dt);
     e.push = { x: e.push.x * fade, y: e.push.y * fade };
     e.slow = Math.max(0, e.slow - dt);
+    e.bubble = Math.max(0, e.bubble - dt);
     if (e.stun > 0) { e.stun = Math.max(0, e.stun - dt); return; }
 
     const def = VISITORS[e.kind];
     const lamp = this.buildings.lamp;
-    const lit = lamp > 0 && [YARD.lamp, YARD.lamp2].some((l) => dist(e.pos, l) < TOWERS.lamp.radius[lamp]);
-    const speed = def.speed * this.mode.speed * (e.slow > 0 ? (e.boss ? 0.8 : 0.4) : 1) * (lit ? TOWERS.lamp.slow[lamp] : 1);
+    const lit = lamp > 0 && [YARD.lamp, YARD.lamp2].some((l) => dist(e.pos, l) < this.lampRadius);
+    const speed = def.speed * this.mode.speed * this.place.foeSpeed * (e.slow > 0 ? (e.boss ? 0.8 : 0.4) : 1) * (lit ? TOWERS.lamp.slow[lamp] : 1);
 
     switch (e.state) {
       case 'approach':
@@ -551,6 +647,9 @@ export class World {
       case 'boss':
         if (isBoss(e)) stepBoss(e, this.host, dt, speed / (def.speed * this.mode.speed));
         break;
+      case 'drift':
+        e.pos = { x: e.pos.x - e.outward.x * def.speed * dt, y: e.pos.y - e.outward.y * def.speed * dt + Math.sin(e.age * 2) * 0.4 * dt };
+        return;
     }
     if (['prowl', 'steal', 'flee', 'hover', 'boss'].includes(e.state)) e.pos = keepInYard(e.pos);
     this.bumpKids(e);
@@ -572,6 +671,64 @@ export class World {
     return false;
   }
 
+  get lampRadius() {
+    return TOWERS.lamp.radius[this.buildings.lamp] * (this.paths.lamp === 0 ? PATHS.lamp.wide : 1);
+  }
+
+  /** The cozy lamp heals kids who stand in its light. */
+  private stepLamp(dt: number) {
+    if (this.paths.lamp !== 1) return;
+    this.healTimer -= dt;
+    if (this.healTimer > 0) return;
+    this.healTimer = PATHS.lamp.healEvery;
+    for (const kid of [this.kids.bean, this.kids.be]) {
+      if ([YARD.lamp, YARD.lamp2].some((l) => dist(l, kid.pos) < this.lampRadius)) this.heal(kid, 1);
+    }
+  }
+
+  // ---- bonus round: ten seconds of treats, nothing can go wrong
+
+  private startBonus(kind: BonusKind) {
+    this.phase = 'bonus';
+    this.bonus = { kind, time: BONUS.time };
+    this.bonusTimer = 1;
+    this.events.push({ type: 'bonus', kind });
+  }
+
+  private stepBonus(dt: number, inputs: Partial<Record<KidId, KidInput>>) {
+    const b = this.bonus!;
+    b.time -= dt;
+    this.bonusTimer -= dt;
+    if (this.bonusTimer <= 0 && b.time > 1.2) {
+      const spot = { x: 0.8 + this.random() * 6, y: 0.8 + this.random() * 6 };
+      if (b.kind === 'coins') {
+        this.bonusTimer = BONUS.coinEvery;
+        const pos = keepInYard(spot);
+        this.pickups.push({ id: this.nextId++, kind: 'coin', pos, from: pos, age: 0, falling: true });
+      } else {
+        this.bonusTimer = BONUS.balloonEvery;
+        const e = this.addEnemy('balloon');
+        const side = this.random() < 0.5;
+        e.state = 'drift';
+        e.outward = side ? { x: 1, y: 0 } : { x: 0, y: 1 };
+        e.pos = side ? { x: YARD.size + 2, y: 3 + this.random() * 4 } : { x: 3.8 + this.random() * 3, y: YARD.size + 2 };
+      }
+    }
+    for (const kid of [this.kids.bean, this.kids.be]) this.stepKid(kid, dt, inputs[kid.id]);
+    this.stepShots(dt);
+    for (const e of this.enemies) this.stepEnemy(e, dt);
+    this.enemies = this.enemies.filter((e) => e.hp > 0 && e.pos.x > -1 && e.pos.y > -1);
+    this.stepPickups(dt);
+    this.pickups = this.pickups.filter((p) => !p.falling || p.age < BONUS.coinFall + BONUS.coinStay);
+    if (b.time > 0) return;
+    this.enemies = [];
+    for (const p of this.pickups) if (!p.falling) this.collect(p, this.kids[this.hero]);
+    this.pickups = [];
+    this.shots = [];
+    this.bonus = null;
+    this.finishWave();
+  }
+
   private bumpKids(e: Enemy) {
     for (const kid of [this.kids.bean, this.kids.be]) {
       if (dist(kid.pos, e.pos) - e.size <= ENEMY.bumpRadius) this.hurtKid(kid);
@@ -584,7 +741,7 @@ export class World {
     kid.grace = KID.bumpGrace;
     this.events.push({ type: 'bump', kid: kid.id });
     if (kid.hearts > 0) return;
-    kid.rest = KID.restTime;
+    kid.rest = KID.restTime * (this.perks[kid.id] === 'rest' ? PERK.rest : 1);
     this.events.push({ type: 'rest', kid: kid.id });
   }
 
@@ -593,6 +750,10 @@ export class World {
       z.timer -= dt;
       if (z.timer > 0) continue;
       this.events.push({ type: 'splat', pos: { ...z.pos }, look: z.look });
+      if (z.look === 'splash') {
+        for (const e of this.enemies) if (dist(e.pos, z.pos) - e.size < z.r) this.hurt(e, SPECIAL.balloonDamage[this.wave], { x: 0, y: 0 }, 'blaster');
+        continue;
+      }
       for (const kid of [this.kids.bean, this.kids.be]) if (dist(kid.pos, z.pos) < z.r) this.hurtKid(kid);
     }
     this.zones = this.zones.filter((z) => z.timer > 0);
@@ -605,6 +766,7 @@ export class World {
       const kid = nearest(r.pos, [this.kids.bean, this.kids.be].filter((k) => k.rest === 0), 0.5);
       if (!kid) continue;
       r.life = 0;
+      if (this.perks[kid.id] === 'dry') continue; // the raincoat lets it roll off
       kid.slow = KID.slowTime;
       this.events.push({ type: 'slowed', kid: kid.id });
     }
@@ -619,10 +781,10 @@ export class World {
       if (kid.rest > 0) continue;
       const taken: Pickup[] = [];
       for (const p of this.pickups) {
-        if (p.age < 0.5) continue;
+        if (p.age < (p.falling ? BONUS.coinFall : 0.5)) continue;
         const d = dist(p.pos, kid.pos);
         if (d < KID.pickupRadius) taken.push(p);
-        else if (d < KID.magnetRadius) {
+        else if (d < KID.magnetRadius * (p.falling ? 0.6 : 1) * (this.perks[kid.id] === 'magnet' ? PERK.magnet : 1)) {
           const dir = towards(p.pos, kid.pos);
           p.pos = { x: p.pos.x + dir.x * 5 * dt, y: p.pos.y + dir.y * 5 * dt };
         }
@@ -650,7 +812,7 @@ export class World {
       case 'wand':
         this.events.push({ type: 'wand' });
         hero.energy = ITEM.energyTime;
-        for (const k of [this.kids.bean, this.kids.be]) this.heal(k, this.mode.kidHearts);
+        for (const k of [this.kids.bean, this.kids.be]) this.heal(k, k.maxHearts);
         for (const e of this.enemies) e.stun = Math.max(e.stun, ITEM.dazzle);
         break;
       case 'gift': this.openGift(); break;
@@ -662,8 +824,8 @@ export class World {
   }
 
   private heal(kid: Kid, hearts: number) {
-    if (kid.rest > 0 || kid.hearts >= this.mode.kidHearts) return;
-    kid.hearts = Math.min(this.mode.kidHearts, kid.hearts + hearts);
+    if (kid.rest > 0 || kid.hearts >= kid.maxHearts) return;
+    kid.hearts = Math.min(kid.maxHearts, kid.hearts + hearts);
     this.events.push({ type: 'heal', kid: kid.id });
   }
 
@@ -684,13 +846,22 @@ export class World {
     this.zones = [];
     this.fence.hearts = Math.min(this.fence.max, this.fence.hearts + BREAK_REPAIR);
     this.softness = 1;
+    this.goals = { fence: this.tries === 0 && this.slips <= STARS.fenceLoss[this.difficulty], special: this.usedSpecial };
+    this.stars[this.wave] = 1 + Number(this.goals.fence) + Number(this.goals.special);
+    const bonus = BONUS.after[this.wave];
+    if (bonus) this.startBonus(bonus);
+    else this.finishWave();
+  }
+
+  private finishWave() {
+    const stars = this.stars[this.wave];
     if (this.wave + 1 < this.waveCount) {
       this.phase = 'cleared';
       this.freePicks = this.mode.freePick ? 1 : 0;
-      this.events.push({ type: 'cleared' });
+      this.events.push({ type: 'cleared', stars });
     } else {
       this.phase = 'won';
-      this.events.push({ type: 'won' });
+      this.events.push({ type: 'won', stars });
     }
   }
 }

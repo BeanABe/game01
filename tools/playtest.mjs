@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 
 const OUT = process.argv[2] ?? 'playtest-shots';
 const ONLY = process.argv[3]; // e.g. "idle" runs just that check
-const SPEED = 6;
+const SPEED = 7;
 mkdirSync(OUT, { recursive: true });
 
 const server = await createServer({ server: { port: 0 }, logLevel: 'error' });
@@ -25,6 +25,7 @@ const read = (page) => page.evaluate(() => {
   const near = (list) => [...list].sort((a, b) => Math.hypot(a.pos.x - me.pos.x, a.pos.y - me.pos.y) - Math.hypot(b.pos.x - me.pos.x, b.pos.y - me.pos.y))[0]?.pos;
   return {
     active, phase: w.phase, wave: w.wave, coins: w.coins, fence: w.fence, me: me.pos, kinds: w.enemies.map((e) => e.kind), boss: w.boss?.kind, mine: me.weapon, helper: w.kids[w.hero === 'bean' ? 'be' : 'bean'].weapon, moves: w.boss?.boss.act || w.zones.length > 0,
+    charge: me.charge, foes: w.enemies.length, stars: w.stars, needs: ['lamp', 'sprinkler', 'tower', 'cannon'].filter((id) => w.needsPath(id)), paths: w.paths, place: scene.setup.place, bonus: w.bonus?.kind,
     foe: near(w.enemies), treat: near(w.pickups), buildings: w.buildings, arsenal: w.arsenal, chosen: w.chosen,
     outfits: scene.setup.outfits, fps: game.loop.actualFps, paused: !!scene.pauseBox, shop: scene.shopOpen,
     can: ['weapon', 'house', 'lamp', 'sprinkler', 'tower', 'cannon'].filter((id) => w.canUpgrade(id)),
@@ -35,36 +36,40 @@ const CARDS = ['weapon', 'house', 'lamp', 'sprinkler', 'tower', 'cannon'];
 const card = (id) => { const i = CARDS.indexOf(id); return [310 + (i % 3) * 330, 244 + Math.floor(i / 3) * 236]; };
 const slot = (i) => [424 + i * 72, 676];
 const outfitCard = (n) => [160 + (n - 1) * 240, 390];
+const PLACES = ['garden', 'rain', 'snow', 'school', 'park'];
+const placeCard = (id) => [160 + PLACES.indexOf(id) * 240, 390];
 const GAP = 450; // buttons ignore taps in their first moment
 
-async function open(touch) {
+async function open(touch, query = '') {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, hasTouch: touch, isMobile: touch });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text()));
-  await page.goto(url);
+  await page.goto(url + query);
   await page.waitForFunction(() => window.phd?.game.scene.isActive('title'));
   await page.waitForTimeout(GAP);
   const tap = async (x, y) => { await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)); await page.waitForTimeout(GAP); };
   return { context, page, errors, tap };
 }
 
-/** Pick a kid, dress both, choose the mode. `wear` holds outfit numbers for the hero and the companion. */
-async function begin({ tap }, { hero, mode, wear }, shot = async () => {}) {
+/** Pick a kid, dress both, choose the place and the mode. `wear` holds outfit numbers for the hero and the companion. */
+async function begin({ tap }, { hero, mode, wear, place = 'garden' }, shot = async () => {}) {
   await shot('1-title');
   await tap(hero === 'bean' ? 270 : 1010, 400);
   await shot('2-dress-hero');
   await tap(...outfitCard(wear[0]));
   await shot('2-dress-friend');
   await tap(...outfitCard(wear[1]));
+  await shot('2-place');
+  await tap(...placeCard(place));
   await shot('2-mode');
   await tap(640, mode === 'easy' ? 300 : 480);
 }
 
 async function play(name, setup) {
   const { hero, mode, touch, wear } = setup;
-  const session = await open(touch);
+  const session = await open(touch, setup.place ? '?unlock=all' : '');
   const { context, page, errors, tap } = session;
   const shot = (tag) => page.screenshot({ path: `${OUT}/${name}-${tag}.png` });
   const cdp = touch ? await context.newCDPSession(page) : null;
@@ -95,6 +100,8 @@ async function play(name, setup) {
   const helper = new Set();
   const bossShots = new Set();
   const fps = [];
+  const bonuses = new Set();
+  let specials = 0;
   let timeouts = 0;
   let breaks = 0;
   let midWave = 0;
@@ -103,15 +110,21 @@ async function play(name, setup) {
     s = await read(page);
     if (Date.now() > end) throw new Error(`${name}: not finished; ${JSON.stringify(s)}`);
     if (s.phase === 'won') break;
-    if (s.phase === 'playing') {
-      for (const k of s.kinds) kinds.add(k);
+    if (s.phase === 'playing' || s.phase === 'bonus') {
+      for (const k of s.kinds) if (k !== 'balloon') kinds.add(k);
+      if (s.bonus && !bonuses.has(s.bonus) && (s.treat || s.foe)) { bonuses.add(s.bonus); await page.waitForTimeout(150); await shot(`4-bonus-${s.bonus}`); }
+      if (s.charge >= 1 && s.foes >= 2) {
+        if (touch) await tap(1204, 628);
+        else await page.keyboard.press('e', { delay: 40 });
+        if ((await read(page)).charge < 0.9) { specials++; if (specials < 4) await shot(`4-special${specials}`); }
+      }
       fps.push(s.fps);
       helper.add(s.helper);
       must(s.mine === s.chosen, `the weapon in hand changed by itself: ${s.mine} instead of ${s.chosen}`);
       if (s.boss && !bossShots.has(s.boss) && (s.moves || s.boss === 'slime')) { bossShots.add(s.boss); await shot(`4-boss-${s.boss}`); }
       if (!seen.has(s.wave) && s.kinds.length >= 3) { seen.add(s.wave); await shot(`4-wave${s.wave + 1}`); }
       // Once in every game: open the upgrades in the middle of a wave.
-      if (!midWave && !touch && s.can.length) {
+      if (!midWave && !touch && s.phase === 'playing' && s.can.length) {
         await letGo();
         await tap(1160, 102);
         must((await read(page)).shop, 'the Upgrades button did not open the shop');
@@ -135,7 +148,7 @@ async function play(name, setup) {
         await letGo();
         if (i % 2) await tap(...slot(i));
         else await page.keyboard.press(String(i + 1));
-        await until((n) => n.chosen === owned.at(-1) || n.phase !== 'playing');
+        await until((n) => n.chosen === owned.at(-1) || !['playing', 'bonus'].includes(n.phase));
         picked = (await read(page)).chosen;
         continue;
       }
@@ -155,7 +168,7 @@ async function play(name, setup) {
         for (const k of want) if (!held.has(k)) { await page.keyboard.down(k); held.add(k); }
         if (mode === 'challenge' && s.foe) {
           const f = px(s.foe);
-          await page.mouse.move(Math.max(340, Math.min(1275, f.x)), Math.max(140, Math.min(625, f.y - 40)));
+          await page.mouse.move(Math.max(340, Math.min(1275, f.x)), Math.max(140, Math.min(560, f.y - 40)));
           await page.mouse.down();
         }
         await page.waitForTimeout(25);
@@ -173,6 +186,11 @@ async function play(name, setup) {
           const pick = wish.filter((id) => can.includes(id)).sort((x, y) => (buildings[x] ?? 0) - (buildings[y] ?? 0))[0];
           if (!pick) break;
           await tap(...card(pick));
+          if ((await read(page)).needs.includes(pick) && (await read(page)).buildings[pick] === buildings[pick]) {
+            if (!seen.has('path')) { seen.add('path'); await shot('5-path'); }
+            await tap(n % 2 ? 880 : 400, 340);
+            must((await read(page)).paths[pick] === n % 2, `the direction for ${pick} was not kept`);
+          }
         }
         await tap(640, 642);
       }
@@ -181,9 +199,15 @@ async function play(name, setup) {
   }
   await letGo();
   must(breaks === 4, `saw ${breaks} upgrade screens instead of 4`);
-  must(kinds.size === 13, `met only ${[...kinds]}`);
   must(Object.keys(s.arsenal).length >= 5, `found only ${Object.keys(s.arsenal)}`);
   must(helper.size >= 3, `the companion only used ${[...helper]}`);
+  must(bonuses.size === 2, `bonus rounds seen: ${[...bonuses]}`);
+  must(specials >= 2, `only ${specials} special moves`);
+  must(s.stars.length === 5 && s.stars.every((n) => n >= 1), `stars ${s.stars}`);
+  const said = await page.evaluate(async () => (await import('/src/audio/voice.ts')).spoken);
+  must(new Set(said).size >= 8, `few voices: ${said}`);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('phd-save')));
+  must(saved.stars[s.place].every((n, i) => n >= s.stars[i]) && Object.keys(saved.met).length === 13, `save ${JSON.stringify(saved)}`);
   must(s.buildings.house > 0, 'the house was never upgraded');
   await page.waitForTimeout(900);
   await shot('6-win');
@@ -195,9 +219,16 @@ async function play(name, setup) {
   await shot('7-pause');
   await tap(640, 376);
   await until((n) => !n.paused);
+  // The sticker book knows everyone from this game.
+  await page.evaluate(() => { const { scene } = window.phd.game; scene.stop('game'); scene.start('title'); });
+  await page.waitForTimeout(GAP);
+  await tap(640, 632);
+  await page.waitForTimeout(300);
+  await shot('8-album');
+  await tap(640, 652);
   await context.close();
   fps.sort((x, y) => x - y);
-  console.log(`${name}: won, coins left ${s.coins}, fence ${s.fence.hearts}/${s.fence.max}, timeouts ${timeouts}, buildings ${JSON.stringify(s.buildings)}, weapons ${JSON.stringify(s.arsenal)}, median fps ${fps[fps.length >> 1]?.toFixed(0)}, errors ${errors.length}`);
+  console.log(`${name}: won, coins left ${s.coins}, fence ${s.fence.hearts}/${s.fence.max}, timeouts ${timeouts}, buildings ${JSON.stringify(s.buildings)}, weapons ${JSON.stringify(s.arsenal)}, median fps ${fps[fps.length >> 1]?.toFixed(0)}, stars ${s.stars}, specials ${specials}, voice lines ${said.length} (${new Set(said).size} different), errors ${errors.length}`);
   must(!errors.length, errors.slice(0, 5).join(' | '));
 }
 
@@ -227,7 +258,9 @@ async function backButton() {
   await tap(270, 400);
   await tap(...outfitCard(4));
   await tap(...outfitCard(2));
-  for (let i = 0; i < 3; i++) await tap(100, 672);
+  await tap(...placeCard('park')); // still locked, so nothing happens
+  await tap(...placeCard('garden'));
+  for (let i = 0; i < 4; i++) await tap(100, 672);
   await page.screenshot({ path: `${OUT}/back.png` });
   await begin({ tap }, { hero: 'be', mode: 'easy', wear: [5, 3] });
   const { outfits } = await read(page);
@@ -236,12 +269,36 @@ async function backButton() {
   console.log('back: title steps work in both directions');
 }
 
+/** Every place opens with ?unlock=all; its first and last wave are photographed. */
+async function places() {
+  await Promise.all(PLACES.map(async (place) => {
+    const { page, tap, errors } = await open(false, '?unlock=all');
+    await begin({ tap }, { hero: 'bean', mode: 'easy', wear: [1, 1], place });
+    await page.waitForTimeout(3200);
+    if ((await read(page)).place !== place) throw new Error(`places: ${place} did not open`);
+    await page.screenshot({ path: `${OUT}/place-${place}-1.png` });
+    await page.evaluate(() => {
+      const scene = window.phd.game.scene.getScene('game');
+      Object.assign(scene.world.buildings, { house: 2, lamp: 2, tower: 2, cannon: 1, sprinkler: 1 });
+      scene.world.startWave(4);
+      scene.announceWave();
+      scene.world.kids.bean.charge = 1;
+    });
+    await page.waitForTimeout(5500);
+    await page.screenshot({ path: `${OUT}/place-${place}-5.png` });
+    if (errors.length) throw new Error(`places: ${errors[0]}`);
+    await page.close();
+  }));
+  console.log('places: all five open');
+}
+
 const checks = {
   'easy-keys': (n) => play(n, { hero: 'be', mode: 'easy', touch: false, wear: [3, 4] }),
-  'challenge-mouse': (n) => play(n, { hero: 'bean', mode: 'challenge', touch: false, wear: [2, 5] }),
-  'easy-touch': (n) => play(n, { hero: 'be', mode: 'easy', touch: true, wear: [2, 3] }),
+  'challenge-mouse': (n) => play(n, { hero: 'bean', mode: 'challenge', touch: false, wear: [2, 5], place: 'snow' }),
+  'easy-touch': (n) => play(n, { hero: 'be', mode: 'easy', touch: true, wear: [2, 3], place: 'park' }),
   idle,
   back: backButton,
+  places,
 };
 const results = await Promise.allSettled(Object.entries(checks).filter(([n]) => !ONLY || n === ONLY).map(([n, run]) => run(n)));
 await browser.close();

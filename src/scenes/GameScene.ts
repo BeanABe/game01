@@ -1,32 +1,38 @@
 // Author: Vu Le Minh
 // Runs the World and draws it. Rules belong in logic/, not here.
 import * as Phaser from 'phaser';
-import { isMuted, sfx, toggleMute, unlockAudio } from '../audio/sfx';
+import { isOff, toggle, unlockAudio, type Channel } from '../audio/engine';
+import { pauseMusic, playSong } from '../audio/music';
+import { sfx } from '../audio/sfx';
+import { say } from '../audio/voice';
 import { TEXT } from '../config/text';
-import { BOSS_ORDER, COST, WAVES, WEAPON_IDS, YARD, type BossKind, type BuildingId, type UpgradeId, type WeaponId } from '../config/tuning';
+import {
+  BONUS, COST, DECOR, SPECIAL, WEAPON_IDS, YARD, type BonusKind, type BossKind, type BuildingId, type DecorId, type UpgradeId, type WeaponId,
+} from '../config/tuning';
 import { BuildingsView } from '../entities/BuildingsView';
 import { EnemyView } from '../entities/EnemyView';
 import { depthOf, toScreen } from '../entities/iso';
 import { KidView } from '../entities/KidView';
 import { button, COLOR, label, panel } from '../entities/look';
+import { addWeather, THEMES } from '../entities/themes';
 import { ZoneView } from '../entities/ZoneView';
 import { YardView } from '../entities/YardView';
 import { Controls } from '../input/Controls';
 import type { GameEvent, ItemKind, KidId, Shot, ShotLook, Vec } from '../logic/types';
 import { World } from '../logic/world';
+import { countVisitor, decorShown, keepStars } from '../save';
 import type { GameSetup } from './TitleScene';
 
 const HUD = 800;
 const SLOT = 72;
 const SHOT_LOOK: Record<ShotLook, [string, number]> = {
   blaster: ['drop', 0.8], tomato: ['tomato', 0.2], bow: ['arrow', 0.8], marble: ['marble-ball', 0.75], bubble: ['bubble-ball', 0.7],
-  arrow: ['arrow', 0.8], smoke: ['smoke', 0.7], bat: ['star', 0.5], radish: ['star', 0.5],
+  arrow: ['arrow', 0.8], giant: ['arrow', 1.7], smoke: ['smoke', 0.7], bat: ['star', 0.5], radish: ['star', 0.5],
 };
-const SPLASH: Partial<Record<ShotLook, string>> = { tomato: 'juice', bubble: 'bubble-ball', smoke: 'cloud', bat: 'star', radish: 'star', bow: 'star', arrow: 'star', marble: 'star' };
+const SPLASH: Partial<Record<ShotLook, string>> = { tomato: 'juice', bubble: 'bubble-ball', smoke: 'cloud', bat: 'star', radish: 'star', bow: 'star', arrow: 'star', giant: 'star', marble: 'star' };
 const ITEM_SCALE: Record<Exclude<ItemKind, 'weapon'>, number> = { coin: 0.38, milk: 0.42, energy: 0.44, wand: 0.5, gift: 0.46 };
 const MARBLES = [0xff6b6b, 0x5bb8ec, 0x7ed957, 0xf5c542];
-/** Colour and strength of the evening light for each wave. */
-const SKY: [number, number][] = [[0xffffff, 0], [0xffe0b0, 0.6], [0xffbf90, 0.65], [0x9aa4e0, 0.7], [0x7480cc, 0.8]];
+const SPECIAL_AT = { x: 1204, y: 628, r: 50 };
 
 interface Slot { box: Phaser.GameObjects.Container; back: Phaser.GameObjects.Graphics; icon: Phaser.GameObjects.Image; stars: Phaser.GameObjects.Image[]; fresh: Phaser.GameObjects.Text; state: string }
 
@@ -59,6 +65,14 @@ export class GameScene extends Phaser.Scene {
   private sky!: Phaser.GameObjects.Rectangle;
   private pauseBox: Phaser.GameObjects.Container | null = null;
   private shopOpen = false;
+  /** What the last stars opened, ready to show. */
+  unlocked = '';
+  private specialTapped = false;
+  private specialBox!: Phaser.GameObjects.Container;
+  private specialRing!: Phaser.GameObjects.Graphics;
+  private specialHint!: Phaser.GameObjects.Text;
+  private touch = false;
+  private nextShout = 0; // battle cries keep a little distance
 
   constructor() { super('game'); }
 
@@ -69,9 +83,14 @@ export class GameScene extends Phaser.Scene {
     this.fenceHearts = [];
     this.pauseBox = null;
     this.shopOpen = false;
+    this.unlocked = '';
+    this.specialTapped = false;
+    this.nextShout = 0;
+    this.touch = this.sys.game.device.input.touch && window.matchMedia('(pointer: coarse)').matches;
 
-    this.world = new World(setup.difficulty, setup.hero);
-    this.yard = new YardView(this);
+    this.world = new World(setup.difficulty, setup.hero, Math.random, { place: setup.place, outfits: setup.outfits });
+    this.yard = new YardView(this, setup.place, (Object.keys(DECOR) as DecorId[]).filter(decorShown));
+    addWeather(this, setup.place);
     this.buildings = new BuildingsView(this);
     this.controls = new Controls(this, !this.world.mode.autoFire);
     this.kids = {
@@ -81,13 +100,18 @@ export class GameScene extends Phaser.Scene {
     this.sky = this.add.rectangle(640, 360, 1280, 720, 0xffffff, 0).setDepth(700).setBlendMode(Phaser.BlendModes.MULTIPLY);
     this.hud();
     this.weaponBar();
+    this.specialButton();
     this.announceWave();
     this.help();
+    playSong(setup.place);
+    pauseMusic(false);
+    say(setup.hero, 'start', { delay: 0.5, urgent: true });
 
     const pause = () => this.pauseGame();
     this.game.events.on(Phaser.Core.Events.BLUR, pause);
     this.game.events.on(Phaser.Core.Events.HIDDEN, pause);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      pauseMusic(false);
       this.game.events.off(Phaser.Core.Events.BLUR, pause);
       this.game.events.off(Phaser.Core.Events.HIDDEN, pause);
     });
@@ -106,6 +130,8 @@ export class GameScene extends Phaser.Scene {
     let left = Math.min(delta / 1000, 0.1) * speed; // a long hiccup slows the game instead of skipping ahead
     const dt = left;
     const input = this.controls.read(this.world.kids[this.world.hero].pos);
+    if (this.specialTapped) input.special = true;
+    this.specialTapped = false;
     while (left > 0) {
       const step = Math.min(left, 1 / 60);
       this.world.step(step, { [this.world.hero]: input });
@@ -178,6 +204,12 @@ export class GameScene extends Phaser.Scene {
       // Treats fly in an arc from where the visitor popped.
       const t = Math.min(1, c.age / 0.5);
       const [a, b] = [toScreen(c.from), toScreen(c.pos)];
+      if (c.falling) { // coin rain
+        const f = Math.min(1, c.age / BONUS.coinFall);
+        const left = BONUS.coinFall + BONUS.coinStay - c.age;
+        box.setPosition(b.x, b.y - 20 - (1 - f * f) * 480).setDepth(f < 1 ? 610 : depthOf(c.pos)).setAlpha(left < 0.8 && Math.sin(left * 30) > 0 ? 0.35 : 1);
+        continue;
+      }
       const lift = t < 1 ? Math.sin(t * Math.PI) * 70 : 4 + Math.sin(c.age * 4) * 4;
       box.setPosition(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - 16 - lift).setDepth(depthOf(c.pos));
     }
@@ -209,9 +241,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private muzzleOf(s: Shot, fallback: Vec): Vec {
-    if (s.look === 'arrow' || s.look === 'smoke') {
-      const p = toScreen(YARD[s.look === 'arrow' ? 'tower' : 'cannon']);
-      return { x: p.x, y: p.y - (s.look === 'arrow' ? 100 : 62) };
+    if (s.look === 'arrow' || s.look === 'giant' || s.look === 'smoke') {
+      const p = toScreen(YARD[s.look === 'smoke' ? 'cannon' : 'tower']);
+      return { x: p.x, y: p.y - (s.look === 'smoke' ? 62 : 100) };
     }
     const { bean, be } = this.world.kids;
     const owner = [bean, be].sort((a, b) => Math.hypot(a.pos.x - s.pos.x, a.pos.y - s.pos.y) - Math.hypot(b.pos.x - s.pos.x, b.pos.y - s.pos.y))[0];
@@ -228,7 +260,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawBuildings() {
-    this.buildings.update(this.world.buildings);
+    this.buildings.update(this.world.buildings, this.world.lampRadius, this.world.paths.lamp === 1);
     this.yard.setLevel(this.world.buildings.house);
   }
 
@@ -239,10 +271,11 @@ export class GameScene extends Phaser.Scene {
     const bar = (x: number, y: number, width: number) => panel(this, x, y, width, 50, COLOR.cream, 20).setDepth(HUD).setAlpha(0.94);
 
     // Top left: the player's hearts, and the fence's hearts right below.
-    const heroWidth = 72 + w.mode.kidHearts * 34;
+    const most = w.kids[w.hero].maxHearts;
+    const heroWidth = 72 + most * 34;
     bar(24 + heroWidth / 2, 36, heroWidth);
     this.add.image(54, 36, this.setup.outfits[w.hero]).setCrop(0, 0, 400, 160).setOrigin(0.5, 0.2).setScale(0.28).setDepth(HUD + 1);
-    for (let i = 0; i < w.mode.kidHearts; i++) this.kidHearts.push(this.add.image(100 + i * 34, 37, 'heart').setScale(0.8).setDepth(HUD + 1));
+    for (let i = 0; i < most; i++) this.kidHearts.push(this.add.image(100 + i * 34, 37, 'heart').setScale(0.8).setDepth(HUD + 1));
     this.fencePanel = this.add.graphics().setDepth(HUD).setAlpha(0.94);
     this.add.image(54, 96, 'fence-icon').setDepth(HUD + 1);
 
@@ -257,9 +290,9 @@ export class GameScene extends Phaser.Scene {
     this.bossBar = this.add.container(862, 104, [panel(this, 0, 0, 334, 66, COLOR.cream, 20), this.bossName, this.bossFill]).setDepth(HUD).setVisible(false);
 
     const mute = label(this, 0, 0, '', 26);
-    const showMute = () => mute.setText(isMuted() ? '\u266a\u0338' : '\u266a').setAlpha(isMuted() ? 0.4 : 1);
+    const showMute = () => mute.setText(isOff('all') ? '\u266a\u0338' : '\u266a').setAlpha(isOff('all') ? 0.4 : 1);
     showMute();
-    button(this, 1168, 36, 58, 50, COLOR.cream, [mute], () => { toggleMute(); showMute(); sfx.tap(); }).setDepth(HUD);
+    button(this, 1168, 36, 58, 50, COLOR.cream, [mute], () => { toggle('all'); showMute(); sfx.tap(); }).setDepth(HUD);
     const bars = this.add.graphics().fillStyle(COLOR.outline).fillRoundedRect(-11, -12, 8, 24, 3).fillRoundedRect(3, -12, 8, 24, 3);
     button(this, 1238, 36, 58, 50, COLOR.cream, [bars], () => this.pauseGame()).setDepth(HUD);
 
@@ -288,7 +321,30 @@ export class GameScene extends Phaser.Scene {
   private pickWeapon(id: WeaponId) {
     this.untried.delete(id);
     if (this.world.choose(id)) sfx.tap();
-    else sfx.bump();
+    else sfx.no();
+  }
+
+  private specialButton() {
+    const { x, y, r } = SPECIAL_AT;
+    this.specialRing = this.add.graphics();
+    const icon = this.setup.hero === 'bean' ? this.add.image(0, 0, 'water-balloon') : this.add.image(0, 0, 'bubble-ball');
+    icon.setDisplaySize(52, (52 * icon.height) / icon.width);
+    this.specialBox = this.add.container(x, y, [this.specialRing, icon]).setSize(r * 2 + 16, r * 2 + 16).setDepth(HUD).setInteractive({ useHandCursor: true });
+    if (!this.touch) this.specialBox.add(label(this, 34, 34, 'E', 22).setStroke('#ffffff', 6));
+    this.specialBox.on('pointerdown', () => { this.specialTapped = true; });
+    this.specialHint = label(this, 1262, y - r - 26, '', 23, '#d9622b').setOrigin(1, 0.5).setStroke('#ffffff', 8).setDepth(HUD);
+  }
+
+  private drawSpecial() {
+    const w = this.world;
+    const [me, friend] = w.hero === 'bean' ? [w.kids.bean, w.kids.be] : [w.kids.be, w.kids.bean];
+    const ready = me.charge >= 1 && me.rest === 0;
+    const near = friend.rest === 0 && Math.hypot(me.pos.x - friend.pos.x, me.pos.y - friend.pos.y) <= SPECIAL.teamDistance;
+    const { r } = SPECIAL_AT;
+    const g = this.specialRing.clear().fillStyle(COLOR.outline).fillCircle(0, 0, r + 4).fillStyle(ready ? (near ? 0xffb3c9 : 0xffe08a) : COLOR.cream).fillCircle(0, 0, r);
+    if (me.charge > 0) g.lineStyle(10, ready ? 0xf28c28 : COLOR.water).beginPath().arc(0, 0, r - 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(0.9999, me.charge)).strokePath();
+    this.specialBox.setScale(ready ? 1.05 + Math.sin(this.time.now / 160) * 0.05 : 1).setAlpha(ready ? 1 : 0.85);
+    this.specialHint.setText(!ready || !w.enemies.length ? '' : near ? TEXT.specials.team : this.touch ? TEXT.specialReadyTouch : TEXT.specialReady);
   }
 
   private drawHud() {
@@ -314,13 +370,16 @@ export class GameScene extends Phaser.Scene {
     this.shopArrow.setY(canBuy ? Math.sin(this.time.now / 130) * 5 : 0);
 
     const boss = w.boss;
-    this.bossBar.setVisible(!!boss);
-    if (boss) {
+    this.bossBar.setVisible(!!boss || !!w.bonus);
+    if (w.bonus) {
+      this.bossName.setText(TEXT.bonus[w.bonus.kind]);
+      this.fillBar(w.bonus.time / BONUS.time, COLOR.gold);
+    } else if (boss) {
       this.bossName.setText(TEXT.bosses[boss.kind as BossKind]);
       const share = boss.hp / boss.maxHp;
-      this.bossFill.clear().fillStyle(COLOR.outline).fillRoundedRect(-148, 4, 296, 20, 10)
-        .fillStyle(share > 0.5 ? 0x7ed957 : 0xf28c28).fillRoundedRect(-145, 7, Math.max(14, 290 * share), 14, 7);
+      this.fillBar(share, share > 0.5 ? 0x7ed957 : 0xf28c28);
     }
+    this.drawSpecial();
 
     for (const [id, s] of this.slots) {
       // A new weapon hops in the bar until the player tries it.
@@ -341,6 +400,11 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private fillBar(share: number, color: number) {
+    this.bossFill.clear().fillStyle(COLOR.outline).fillRoundedRect(-148, 4, 296, 20, 10)
+      .fillStyle(color).fillRoundedRect(-145, 7, Math.max(14, 290 * share), 14, 7);
+  }
+
   // ---- reactions --------------------------------------------------------
 
   private react(e: GameEvent) {
@@ -348,9 +412,10 @@ export class GameScene extends Phaser.Scene {
       case 'attack':
         this.kids[e.kid].attack();
         sfx.attack(e.weapon);
+        this.shout(e.kid);
         break;
       case 'hit': {
-        sfx.hit();
+        sfx.hit(e.look);
         this.enemies.get(e.enemy)?.hit();
         const p = toScreen(e.pos);
         this.burst(SPLASH[e.look] ?? 'drop', p.x, p.y - 44, 5, 34, 0.45, 300);
@@ -363,15 +428,22 @@ export class GameScene extends Phaser.Scene {
         break;
       }
       case 'pop': {
-        sfx.pop();
+        sfx.pop(e.kind);
+        if (e.kind !== 'balloon') countVisitor(e.kind);
+        if (this.world.phase === 'playing') say(Math.random() < 0.5 ? 'bean' : 'be', Math.random() < 0.5 ? 'pop1' : 'pop2', { chance: 0.25, rest: 2 });
         const p = toScreen(e.pos);
         const big = e.kind in TEXT.bosses;
         this.burst('cloud', p.x, p.y - 40, big ? 22 : 9, big ? 150 : 54, big ? 1.8 : 1, big ? 1100 : 650);
         this.burst('star', p.x, p.y - 44, big ? 16 : 5, big ? 230 : 90, big ? 1.1 : 0.6, big ? 1200 : 750);
-        if (big) { sfx.clear(); this.cameras.main.shake(300, 0.006); }
+        if (big) { sfx.clear(); playSong(this.setup.place); this.cameras.main.shake(300, 0.006); }
         break;
       }
-      case 'ram': sfx.gate(); this.yard.shake(e.pos, e.atGate); this.fenceAlarm(); break;
+      case 'ram': 
+        sfx.gate();
+        this.yard.shake(e.pos, e.atGate);
+        this.fenceAlarm();
+        if (this.world.fence.hearts <= this.world.fence.max / 3) say(this.setup.hero === 'bean' ? 'be' : 'bean', 'fence', { rest: 5 });
+        break;
       case 'sprinkle': {
         sfx.spray();
         const p = this.buildings.fire('sprinkler');
@@ -380,12 +452,24 @@ export class GameScene extends Phaser.Scene {
       }
       case 'towerShot': this.buildings.fire(e.from); sfx.tower(e.from); break;
       case 'coin': sfx.coin(); break;
-      case 'milk': case 'energy': sfx.milk(); break;
-      case 'wand': sfx.upgrade(); this.cameras.main.flash(500, 255, 244, 190); break;
+      case 'milk': sfx.milk(); say(this.setup.hero, 'milk'); break;
+      case 'energy': sfx.milk(); break;
+      case 'wand': sfx.upgrade(); break;
       case 'climb': sfx.jump(); break;
       case 'steal': sfx.steal(); break;
       case 'ring': sfx.ring(); break;
-      case 'boss': sfx.boss(); this.announceBoss(e.kind); break;
+      case 'boss': 
+        sfx.boss();
+        playSong(this.world.wave === this.world.waveCount - 1 ? 'finalBoss' : 'boss');
+        say(this.setup.hero, 'boss', { delay: 0.7, urgent: true });
+        this.announceBoss(e.kind);
+        break;
+      case 'special': this.specialShow(e.kid, e.team); break;
+      case 'bonus':
+        playSong('bonus');
+        say('be', e.kind === 'coins' ? 'coins' : 'cheer', { delay: 0.3 });
+        this.announceBonus(e.kind);
+        break;
       case 'crash': {
         sfx.crash();
         this.cameras.main.shake(220, 0.005);
@@ -394,24 +478,72 @@ export class GameScene extends Phaser.Scene {
         break;
       }
       case 'splat': {
-        sfx.splat();
         const p = toScreen(e.pos);
+        if (e.look === 'splash') {
+          sfx.waterBalloon();
+          this.burst('drop', p.x, p.y - 12, 14, 95, 0.9, 500);
+          break;
+        }
+        if (e.look === 'stomp') sfx.stomp(); else sfx.splat();
         this.burst('cloud', p.x, p.y, e.look === 'stomp' ? 16 : 6, e.look === 'stomp' ? 150 : 50, 0.7, 500);
         if (e.look === 'stomp') this.cameras.main.shake(200, 0.005);
         break;
       }
       case 'call': sfx.call(); break;
-      case 'bump': sfx.bump(); break;
+      case 'bump': sfx.bump(); say(e.kid, 'bump', { rest: 1.5 }); break;
+      case 'rest': say(e.kid, 'rest', { urgent: true, delay: 0.5 }); break;
+      case 'rise': say(e.kid, 'rise'); break;
       case 'heal': this.floatUp(toScreen(this.world.kids[e.kid].pos), 'heart'); break;
-      case 'newWeapon': sfx.upgrade(); this.untried.add(e.weapon); this.toast(TEXT.newWeapon(TEXT.weapons[e.weapon], WEAPON_IDS.indexOf(e.weapon) + 1), e.weapon); break;
+      case 'newWeapon':
+        say(this.setup.hero, 'weapon');
+        sfx.upgrade(); this.untried.add(e.weapon);
+        this.toast(TEXT.newWeapon(TEXT.weapons[e.weapon], WEAPON_IDS.indexOf(e.weapon) + 1), e.weapon);
+        break;
       case 'levelUp': this.levelUp(e.what, e.gift); break;
-      case 'cleared': sfx.clear(); this.openShop(); break;
+      case 'cleared':
+        sfx.clear();
+        playSong(this.setup.place);
+        say(this.setup.hero, 'clear', { delay: 0.4 });
+        this.keep(e.stars);
+        this.openShop();
+        break;
       case 'timeout': case 'won':
-        if (e.type === 'won') sfx.win(); else sfx.timeout();
+        if (e.type === 'won') {
+          sfx.win();
+          this.keep(e.stars);
+          playSong('title');
+          say('bean', 'win', { delay: 0.8, urgent: true });
+          say('be', 'win', { delay: 1.9, urgent: true });
+        } else sfx.timeout();
         this.scene.launch('result', { won: e.type === 'won' });
         this.scene.bringToTop('result');
         break;
     }
+  }
+
+  private keep(stars: number) {
+    const { places, decor } = keepStars(this.setup.place, this.world.wave, stars);
+    this.unlocked = [...places.map((p) => TEXT.places[p]), ...decor.map((d) => TEXT.decor[d])].map(TEXT.unlocked).join('\n');
+  }
+
+  /** A battle cry now and then, not with every shot. */
+  private shout(kid: KidId) {
+    if (this.time.now < this.nextShout) return;
+    this.nextShout = this.time.now + 4000 + Math.random() * 3500;
+    say(kid, (['attack1', 'attack2', 'attack3'] as const)[Math.floor(Math.random() * 3)]);
+  }
+
+  private specialShow(kid: KidId, team: boolean) {
+    sfx.special();
+    if (team || kid === 'be') sfx.bubbles();
+    const cast: KidId[] = team ? ['bean', 'be'] : [kid];
+    cast.forEach((k, i) => say(k, team ? 'team' : 'special', { urgent: true, delay: i * 0.12 }));
+    const strip = this.add.graphics().fillStyle(team ? 0xffb3c9 : kid === 'bean' ? 0x8fd3f7 : 0xfde3ea, 0.95).fillRoundedRect(-270, -48, 540, 96, 24)
+      .lineStyle(5, COLOR.outline).strokeRoundedRect(-270, -48, 540, 96, 24);
+    const faces = cast.map((k, i) => this.add.image(i ? 200 : -200, 2, this.setup.outfits[k]).setCrop(0, 0, 400, 160).setOrigin(0.5, 0.25).setScale(0.55));
+    const box = this.add.container(-300, 200, [strip, ...faces, label(this, team ? 0 : 50, 0, TEXT.specials[team ? 'team' : kid], 38).setStroke('#ffffff', 8)]).setDepth(HUD + 22);
+    this.tweens.add({ targets: box, x: 640, duration: 220, ease: 'Back.out' });
+    this.tweens.add({ targets: box, x: 1600, delay: 1150, duration: 220, ease: 'Quad.in', onComplete: () => box.destroy() });
   }
 
   private levelUp(what: WeaponId | BuildingId, gift: boolean) {
@@ -456,12 +588,13 @@ export class GameScene extends Phaser.Scene {
   /** Wave number plus a parade of who is coming. */
   private announceWave() {
     const w = this.world;
-    const [color, alpha] = SKY[w.wave];
-    this.yard.setNight(w.wave / (w.waveCount - 1));
-    this.buildings.setNight(w.wave / (w.waveCount - 1));
+    const { sky, night } = THEMES[this.setup.place];
+    const [color, alpha] = sky[w.wave];
+    this.yard.setNight(night[w.wave]);
+    this.buildings.setNight(night[w.wave]);
     this.sky.setFillStyle(color, this.sky.fillAlpha);
     this.tweens.add({ targets: this.sky, fillAlpha: alpha, duration: 1500 });
-    const kinds = [...new Set(WAVES[w.wave])];
+    const kinds = [...new Set(w.place.waves[w.wave])];
     const count = kinds.length + 1; // the boss comes last, as a dark shape
     const width = Math.max(420, count * 92 + 60);
     const box = this.add.container(640, 200, [
@@ -471,7 +604,7 @@ export class GameScene extends Phaser.Scene {
         const img = this.add.image((i - (count - 1) / 2) * 92, 88, k).setOrigin(0.5, 1);
         return img.setScale(Math.min(84 / img.width, 116 / img.height));
       }),
-      this.add.image(((count - 1) / 2) * 92, 88, BOSS_ORDER[w.wave]).setOrigin(0.5, 1).setTintMode(Phaser.TintModes.FILL).setTint(COLOR.outline).setDisplaySize(92, 88),
+      this.add.image(((count - 1) / 2) * 92, 88, w.bossKind).setOrigin(0.5, 1).setTintMode(Phaser.TintModes.FILL).setTint(COLOR.outline).setDisplaySize(92, 88),
       label(this, ((count - 1) / 2) * 92, 50, '?', 44, '#ffffff'),
     ]).setDepth(HUD + 20).setScale(0);
     this.tweens.add({ targets: box, scale: 1, duration: 300, ease: 'Back.out' });
@@ -488,8 +621,16 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: box, scale: 0, delay: 2700, duration: 200, onComplete: () => box.destroy() });
   }
 
+  private announceBonus(kind: BonusKind) {
+    const box = this.add.container(640, 200, [
+      panel(this, 0, 0, 560, 150, 0xfff3cf), label(this, 0, -28, TEXT.bonus[kind], 50, '#d9622b'), label(this, 0, 32, TEXT.bonusHints[kind], 27),
+    ]).setDepth(HUD + 20).setScale(0);
+    this.tweens.add({ targets: box, scale: 1, duration: 300, ease: 'Back.out' });
+    this.tweens.add({ targets: box, scale: 0, delay: 1700, duration: 200, onComplete: () => box.destroy() });
+  }
+
   private help() {
-    const touch = this.sys.game.device.input.touch && window.matchMedia('(pointer: coarse)').matches;
+    const { touch } = this;
     const auto = this.world.mode.autoFire;
     const lines = touch
       ? [label(this, 230, 600, TEXT.moveHelpTouch, 26), ...(auto ? [] : [label(this, 1050, 600, TEXT.shootHelpTouch, 26)])]
@@ -510,14 +651,21 @@ export class GameScene extends Phaser.Scene {
   }
 
   private pauseGame() {
-    if (this.pauseBox || this.shopOpen || this.world.phase !== 'playing') return;
+    if (this.pauseBox || this.shopOpen || !['playing', 'bonus'].includes(this.world.phase)) return;
+    pauseMusic(true);
     this.controls.reset();
     this.tweens.pauseAll();
     const shade = this.add.rectangle(0, 0, 1280, 720, 0x2d3b2a, 0.45).setInteractive();
-    const home = button(this, 0, 118, 240, 72, COLOR.cream, [label(this, 0, 0, TEXT.home, 30)], () => this.scene.start('title'));
+    const sound = (channel: Channel, x: number, name: string) => {
+      const text = label(this, 0, 0, '', 24);
+      const show = () => text.setText(`${name}: ${isOff(channel) ? TEXT.off : TEXT.on}`).setAlpha(isOff(channel) ? 0.5 : 1);
+      show();
+      return button(this, x, 108, 196, 62, 0xffe08a, [text], () => { toggle(channel); show(); sfx.tap(); });
+    };
+    const home = button(this, 0, 190, 240, 66, COLOR.cream, [label(this, 0, 0, TEXT.home, 30)], () => this.scene.start('title'));
     const play = button(this, 0, 16, 300, 90, 0xcdeaa8, [label(this, 0, 0, TEXT.resume, 36)], () => this.resumeGame());
     this.pauseBox = this.add.container(640, 360, [
-      shade, panel(this, 0, 20, 460, 330), label(this, 0, -90, TEXT.paused, 48, '#356953'), play, home,
+      shade, panel(this, 0, 50, 480, 400), sound('music', -106, TEXT.music), sound('voice', 106, TEXT.voices), label(this, 0, -90, TEXT.paused, 48, '#356953'), play, home,
     ]).setDepth(HUD + 50);
   }
 
@@ -525,6 +673,7 @@ export class GameScene extends Phaser.Scene {
     this.pauseBox?.destroy();
     this.pauseBox = null;
     this.controls.reset();
+    pauseMusic(false);
     this.tweens.resumeAll();
   }
 }

@@ -115,6 +115,15 @@ export function makeTextures(scene: Phaser.Scene) {
     g.lineStyle(3, 0xf5c542);
     for (const x of [10, 30]) { g.strokeCircle(x, 12, 8).strokeCircle(x + 1, 12, 4); }
   });
+  draw('flake', 12, 12, (g) => g.fillStyle(0xffffff).fillCircle(6, 6, 5));
+  draw('rain', 6, 34, (g) => g.fillStyle(0xdff2ff, 0.8).fillRoundedRect(1, 0, 3, 34, 1.5));
+  draw('leaf', 18, 12, (g) => g.fillStyle(0xf3a8bd).fillEllipse(9, 6, 16, 9));
+  draw('star-empty', 40, 40, (g) => { g.fillStyle(0xe2dacd).lineStyle(3, 0x9b8f80); star(g, 20, 21, 17); });
+  draw('lock', 40, 44, (g) => {
+    g.lineStyle(6, COLOR.outline).beginPath().arc(20, 18, 10, Math.PI, 0).strokePath();
+    g.fillStyle(COLOR.gold).fillRoundedRect(6, 18, 28, 22, 6).lineStyle(3, COLOR.outline).strokeRoundedRect(6, 18, 28, 22, 6);
+    g.fillStyle(COLOR.outline).fillCircle(20, 28, 4);
+  });
   draw('confetti', 14, 10, (g) => g.fillStyle(0xffffff).fillRoundedRect(0, 0, 14, 10, 3));
   draw('missing', 80, 80, (g) => g.fillStyle(0xd9b3ff).fillRoundedRect(4, 4, 72, 72, 18).lineStyle(4, COLOR.outline).strokeRoundedRect(4, 4, 72, 72, 18));
 }

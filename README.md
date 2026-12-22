@@ -13,25 +13,38 @@ npm run dev
 
 Open the address it prints. To play on a tablet, connect it to the same Wi-Fi, run `npm run dev -- --host`, and open the "Network" address on the tablet.
 
-Pick a kid, dress both kids (five outfits each), then choose Easy or Challenge.
+Pick a kid, dress both kids, choose a place, then choose Easy or Challenge. Each of the ten outfits has a small perk, such as running faster or one more heart.
 
 | | Easy | Challenge |
 |---|---|---|
 | Move | Arrow keys, WASD, or drag anywhere | Arrow keys, WASD, or drag on the left half |
 | Shoot | Automatic | Hold the mouse button, drag on the right half, or hold Space to aim at the nearest visitor |
 | Change weapon | Keys 1 to 7, or tap the bar at the bottom | Same |
+| Special move | Key E, or tap the round button when it is full | Same |
 | Upgrades | Cheaper, plus one free pick after a wave | Bought with coins |
 
-The yellow Upgrades button works at any time, also in the middle of a wave. It improves the weapon in hand, the house and its fence, two garden lamps, a sprinkler, an arrow tower and a smoke cannon. New weapons drop from visitors; walk over them to add them to the bar. The weapon in your hand changes only when you change it.
+The yellow Upgrades button works at any time, also in the middle of a wave. It improves the weapon in hand, the house and its fence, two garden lamps, a sprinkler, an arrow tower and a smoke cannon. New weapons drop from visitors; walk over them to add them to the bar. The weapon in your hand changes only when you change it. The second level of a lamp, sprinkler, tower or cannon asks you to pick one of two directions.
 
 Esc pauses the game. The kid you don't pick guards the yard alone: chasing thieves, picking a fitting weapon, collecting coins and handing over milk.
 
 A big boss closes every wave: Jelly King, Trash Muncher, Grumpy Pumpkin, Mother Ship and Mega Cat Robot. Red marks on the grass show where the next move will land.
 
+Bean's special move drops water balloons on visitors, and Be's puts them in bubbles. When the two kids stand close together, both moves happen at once and the fence is mended.
+
+## Stars
+
+A wave gives up to three stars: one for finishing it, one for a strong fence and one for using the special move. The game keeps the best result of every wave on the device. Stars open new places (5 for Rainy Day, 12 for Snowy Day, 20 for School Yard, 30 for Evening Park) and decorations for the yard. The Sticker Book on the first screen shows everyone met so far. After waves 2 and 4 there is a ten-second bonus round.
+
+To open everything at once, add `?unlock=all` to the address.
+
+The note button mutes all sound. Music and voices have their own switches on the pause screen.
+
 ## Change the game
 
 - `src/config/tuning.ts` has the hearts, speeds, weapons, visitors, waves and prices.
 - `src/config/text.ts` has all the on-screen words.
+- `src/audio/` makes the sound effects and music while the game runs. The tunes are written as notes in `music.ts`.
+- `tools/voices/` has the short Japanese shouts of the two kids. To use your own recordings, replace the mp3 files and run `npm run pack-voices`.
 - `src/logic/` holds the rules and never touches graphics, so tests can play whole games in milliseconds.
 - `src/entities/`, `src/scenes/` and `src/input/` draw the game and read the controls.
 
@@ -43,8 +56,10 @@ npm run playtest    # plays full games in Google Chrome with keys, mouse and tou
 npm run build       # type-check, then build into dist/
 ```
 
-`tools/cut_assets.py` and `tools/cut_kids.py` cut most pictures in `public/assets/` out of the original artwork, which is not in this repository. The bosses are drawn in `tools/bosses/`; after changing one, run `node tools/render_bosses.mjs`.
+`tools/cut_assets.py` and `tools/cut_kids.py` cut most pictures in `public/assets/` out of the original artwork, which is not in this repository. The bosses, the school, the ice-cream shop and the decorations are drawn in `tools/drawings/`; after changing one, run `node tools/render_drawings.mjs`.
 
 ## Credits
 
 Game and artwork: Vu Le Minh. Built with [Phaser](https://phaser.io) (MIT) and the [Fredoka](https://fonts.google.com/specimen/Fredoka) font (OFL 1.1).
+
+Voices: VOICEVOX:白上虎太郎 (Bean) and VOICEVOX:小夜 (Be), made with [VOICEVOX](https://voicevox.hiroshiba.jp). Anyone who reuses the clips must keep this credit and follow the terms of VOICEVOX and of each character.

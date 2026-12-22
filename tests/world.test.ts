@@ -1,12 +1,12 @@
 // Author: Vu Le Minh
 import { describe, expect, it } from 'vitest';
 import {
-  BOSS, BOSSES, BOSS_ORDER, COST, ENEMIES, HOUSE_HEARTS, ITEM, KID, MODES, WAVES, WEAPONS, WEAPON_IDS, YARD,
-  type BossKind, type Difficulty, type EnemyKind, type UpgradeId, type VisitorKind, type WeaponId,
+  BONUS, BOSS, BOSSES, BOSS_KINDS, COST, ENEMIES, HOUSE_HEARTS, ITEM, KID, MODES, OUTFITS, PATHS, PLACES, PLACE_IDS, SPECIAL, WAVES, WEAPONS, WEAPON_IDS, YARD,
+  type BossKind, type Difficulty, type EnemyKind, type PathId, type PlaceId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../src/config/tuning';
 import { dist, keepInYard, nearest, towards } from '../src/logic/geometry';
 import type { Enemy, KidInput } from '../src/logic/types';
-import { World } from '../src/logic/world';
+import { World, type Setup } from '../src/logic/world';
 
 const DT = 1 / 60;
 const IDLE: KidInput = { move: { x: 0, y: 0 }, fire: false, aim: null };
@@ -23,8 +23,8 @@ function seeded(seed: number) {
 }
 
 /** A world with nobody coming except the enemies a test adds. */
-function quiet(d: Difficulty = 'easy', seed = 1) {
-  const w = new World(d, 'bean', seeded(seed));
+function quiet(d: Difficulty = 'easy', seed = 1, setup: Setup = {}) {
+  const w = new World(d, 'bean', seeded(seed), setup);
   Object.assign(w, { queue: [], bossTimer: 0 });
   return w;
 }
@@ -44,7 +44,7 @@ function casual(w: World): KidInput {
   const goal = foe && dist(me.pos, foe.pos) < 3 && WEAPONS[w.chosen].type === 'melee' ? foe.pos
     : treat?.pos ?? (foe ? keepInYard(foe.pos) : { x: 3, y: 6 });
   const stop = goal === treat?.pos ? 0.2 : Math.min(reach - 0.4, 2);
-  return { move: dist(goal, me.pos) > stop ? towards(me.pos, goal) : { x: 0, y: 0 }, fire: true, aim: null };
+  return { move: dist(goal, me.pos) > stop ? towards(me.pos, goal) : { x: 0, y: 0 }, fire: true, aim: null, special: w.enemies.length >= 3 || !!w.boss };
 }
 
 /** The same player aiming by hand: up to 25 degrees off, and firing 60% of the time. */
@@ -68,8 +68,8 @@ function handAimed(seed: number) {
 
 const WISHES: UpgradeId[] = ['sprinkler', 'house', 'weapon', 'tower', 'lamp', 'cannon'];
 
-function playAll(difficulty: Difficulty, seed: number, player: (w: World) => KidInput, shops = true) {
-  const w = new World(difficulty, 'bean', seeded(seed));
+function playAll(difficulty: Difficulty, seed: number, player: (w: World) => KidInput, shops = true, place: PlaceId = 'garden') {
+  const w = new World(difficulty, 'bean', seeded(seed), { place });
   let time = 0;
   const timeouts = WAVES.map(() => 0);
   const met = new Set<VisitorKind>();
@@ -78,7 +78,7 @@ function playAll(difficulty: Difficulty, seed: number, player: (w: World) => Kid
   while (w.phase !== 'won' && time < 1800) {
     if (w.phase === 'timeout') { timeouts[w.wave]++; w.retryWave(); }
     if (w.phase === 'cleared') {
-      if (shops) for (const id of WISHES) w.upgrade(id);
+      if (shops) for (const id of WISHES) w.upgrade(id, (seed % 2) as 0 | 1);
       const found = Object.keys(w.arsenal) as WeaponId[];
       if (shops) w.choose(found[found.length - 1]); // a child tries the newest toy
       w.nextWave();
@@ -92,7 +92,7 @@ function playAll(difficulty: Difficulty, seed: number, player: (w: World) => Kid
   return { w, time, timeouts, met, used, fights };
 }
 const report = (name: string, runs: ReturnType<typeof playAll>[]) =>
-  console.log(name, runs.map((r) => `${Math.round(r.time)}s to${r.timeouts.join('')} f${r.w.fence.hearts}/${r.w.fence.max} w${Object.keys(r.w.arsenal).length} b${Object.values(r.w.buildings).join('')} c${r.w.coins} boss${r.fights.map(Math.round)} npc${r.used.size}`).join(' | '));
+  console.log(name, runs.map((r) => `${Math.round(r.time)}s to${r.timeouts.join('')} f${r.w.fence.hearts}/${r.w.fence.max} w${Object.keys(r.w.arsenal).length} b${Object.values(r.w.buildings).join('')} c${r.w.coins} boss${r.fights.map(Math.round)} npc${r.used.size} stars${r.w.stars.join('')}`).join(' | '));
 
 describe('yard', () => {
   it('keeps points inside the fence and out of the house', () => {
@@ -103,12 +103,15 @@ describe('yard', () => {
 });
 
 describe('visitors', () => {
-  it('come in at least three kinds in every wave, and all seven kinds appear', () => {
-    for (const wave of WAVES) {
+  it.each(PLACE_IDS)('%s: at least three kinds in every wave, and all seven kinds appear', (place) => {
+    const { waves, bosses } = PLACES[place];
+    expect(waves).toHaveLength(5);
+    expect(new Set(bosses).size).toBe(5);
+    for (const wave of waves) {
       expect(new Set(wave).size).toBeGreaterThanOrEqual(3);
       for (let i = 1; i < wave.length; i++) expect(wave[i]).not.toBe(wave[i - 1]);
     }
-    expect(new Set(WAVES.flat()).size).toBe(KINDS.length);
+    expect(new Set(waves.flat()).size).toBe(KINDS.length);
   });
 
   it.each(KINDS)('%s does its own thing and never breaks the wave', (kind) => {
@@ -219,6 +222,22 @@ describe('kids', () => {
     expect(dist(w.kids.be.pos, w.kids.bean.pos)).toBeGreaterThan(4);
   });
 
+  it('the companion finds its way round the house from anywhere', () => {
+    for (let i = 0; i < 40; i++) {
+      const rnd = seeded(i);
+      const w = quiet('challenge', i);
+      w.arsenal.bat = w.arsenal.radish = 0;
+      w.chosen = 'bat';
+      w.kids.bean.pos = { x: 4, y: 5.8 };
+      w.kids.be.pos = i % 2 ? { x: 0.5 + rnd() * 3, y: 4.9 + rnd() * 2 } : { x: 3.5 + rnd() * 3, y: 0.5 + rnd() * 4 };
+      const [x, y] = i % 2 ? [3.6 + rnd() * 3, 0.5 + rnd() * 4] : [0.5 + rnd() * 3, 5 + rnd() * 2];
+      const e = pin(w, 'thief', x, y);
+      let t = 0;
+      for (; e.hp > 0 && t < 30; t += DT) w.step(DT, { bean: IDLE });
+      expect(t, `start ${i}`).toBeLessThan(25);
+    }
+  });
+
   it('the companion steps out of marked spots and charges', () => {
     const w = quiet();
     pin(w, 'dog', 0.6, 30).hp = 1e9;
@@ -260,7 +279,6 @@ describe('kids', () => {
 
 describe('bosses', () => {
   it('come alone, after everybody else, in every wave', () => {
-    expect(BOSS_ORDER).toHaveLength(WAVES.length);
     const w = quiet();
     Object.assign(w, { bossTimer: BOSS.enterDelay, wave: 2 });
     const dog = pin(w, 'dog', 6, 7);
@@ -269,7 +287,7 @@ describe('bosses', () => {
     expect(w.boss).toBeNull();
     dog.hp = 0.1;
     for (let t = 0; t < 6; t += DT) w.step(DT, { bean: IDLE });
-    expect(w.boss?.kind).toBe(BOSS_ORDER[2]);
+    expect(w.boss?.kind).toBe(PLACES.garden.bosses[2]);
     expect(w.phase).toBe('playing');
   });
 
@@ -310,7 +328,7 @@ describe('upgrades', () => {
     w.coins = 999;
     const before = w.fence.max;
     let n = 0;
-    while (w.upgrade(id)) n++;
+    while (w.upgrade(id, 0)) n++;
     expect(n).toBe(COST[id].length);
     expect(w.coins).toBe(999 - COST[id].reduce((a, b) => a + b, 0));
     if (id === 'house') expect(w.fence.max).toBe(before + n * HOUSE_HEARTS);
@@ -333,6 +351,114 @@ describe('upgrades', () => {
   });
 });
 
+describe('building paths', () => {
+  it('ask for a direction once, at the second level', () => {
+    const w = quiet();
+    w.coins = 999;
+    expect(w.upgrade('tower')).toBe(true);
+    expect([w.needsPath('tower'), w.upgrade('tower')]).toEqual([true, false]);
+    expect(w.upgrade('tower', 1)).toBe(true);
+    expect([w.paths.tower, w.needsPath('tower'), w.upgrade('tower')]).toEqual([1, false, true]);
+    expect(w.needsPath('house')).toBe(false);
+  });
+
+  it.each((Object.keys(PATHS) as PathId[]).flatMap((id) => [[id, 0], [id, 1]] as [PathId, 0 | 1][]))('%s, direction %i, does something of its own', (id, path) => {
+    const run = (p?: 0 | 1) => {
+      const w = quiet('easy', 4);
+      w.kids.be.rest = 9999;
+      w.buildings[id] = 2;
+      if (p !== undefined) w.paths[id] = p;
+      w.kids.bean.pos = { x: 1.2, y: 6.2 };
+      w.kids.bean.hearts = 1;
+      w.kids.bean.grace = 999;
+      w.arsenal = {}; // no shooting by hand
+      Object.assign(w.kids.bean, { cooldown: 999 });
+      const foes = [[4.4, 3.4], [5.2, 4.0], [6.9, 5.9], [6.2, 2.4]].map(([x, y]) => pin(w, 'thug', x, y));
+      let stuns = 0;
+      let slows = 0;
+      for (let t = 0; t < 12; t += DT) {
+        for (const e of foes) { stuns += e.stun > 0 ? 1 : 0; slows += e.slow > 0 ? 1 : 0; }
+        w.step(DT, { bean: IDLE });
+      }
+      return [foes.map((e) => e.hp.toFixed(1)).join(), stuns, slows, w.kids.bean.hearts, w.lampRadius].join('|');
+    };
+    expect(run(path)).not.toBe(run());
+    expect(run(path)).not.toBe(run(path ? 0 : 1));
+  });
+});
+
+describe('outfits', () => {
+  it('give every kid five different helps', () => {
+    for (const kid of ['bean', 'be']) expect(new Set([1, 2, 3, 4, 5].map((n) => OUTFITS[`${kid}-${n}`])).size).toBe(5);
+  });
+
+  it('change the rules a little', () => {
+    const run = (bean: string) => quiet('easy', 1, { outfits: { bean } });
+    const go: KidInput = { ...IDLE, move: { x: 1, y: 0 } };
+    const far = (o: string) => { const w = run(o); w.step(0.5, { bean: go }); return w.kids.bean.pos.x; };
+    expect(far('bean-2')).toBeGreaterThan(far('bean-1'));
+    const wet = run('bean-3');
+    wet.rings.push({ id: 1, pos: { ...wet.kids.bean.pos }, vel: { x: 0, y: 0 }, life: 1 });
+    wet.step(DT, { bean: IDLE });
+    expect(wet.kids.bean.slow).toBe(0);
+    expect(new World('easy', 'be', seeded(1), { outfits: { be: 'be-5' } }).kids.be.maxHearts).toBe(MODES.easy.kidHearts + 1);
+  });
+});
+
+describe('special moves', () => {
+  const ready = (hero: 'bean' | 'be', apart: boolean) => {
+    const w = new World('challenge', hero, seeded(2));
+    Object.assign(w, { queue: [], bossTimer: 0 });
+    w.kids[hero].pos = { x: 5, y: 6 };
+    w.kids[hero === 'bean' ? 'be' : 'bean'].pos = apart ? { x: 0.6, y: 5.2 } : { x: 5.8, y: 6 };
+    w.kids[hero].charge = 1;
+    w.fence.hearts = 1;
+    const foes = [pin(w, 'thug', 5, 7), pin(w, 'thug', 7, 5)];
+    for (let t = 0; t < 1.6; t += DT) w.step(DT, { bean: { ...IDLE, special: hero === 'bean' }, be: { ...IDLE, special: hero === 'be' } });
+    return { w, foes };
+  };
+  it('water balloons hurt, bubbles hold', () => {
+    const bean = ready('bean', true);
+    expect(bean.foes.every((e) => e.hp < e.maxHp)).toBe(true);
+    expect(bean.foes.some((e) => e.bubble > 0)).toBe(false);
+    const be = ready('be', true);
+    expect(be.foes.every((e) => e.bubble > 0 && e.stun > 0)).toBe(true);
+    expect([bean.w.fence.hearts, be.w.fence.hearts]).toEqual([1, 1]);
+    expect(be.w.kids.be.charge).toBeLessThan(0.3);
+  });
+  it('together they do both and mend the fence', () => {
+    const { w, foes } = ready('bean', false);
+    expect(foes.every((e) => e.bubble > 0 && e.hp < e.maxHp)).toBe(true);
+    expect(w.fence.hearts).toBe(1 + SPECIAL.teamMend);
+  });
+});
+
+describe('stars and bonus rounds', () => {
+  const finish = (slips: number, usedSpecial = false) => {
+    const w = quiet();
+    Object.assign(w, { slips, usedSpecial });
+    for (let t = 0; t < 30 && w.phase !== 'cleared'; t += DT) w.step(DT, { bean: IDLE });
+    return w;
+  };
+  it('come for finishing, for a strong fence and for the special move', () => {
+    expect([finish(0, true), finish(1), finish(2, true), finish(2)].map((w) => w.stars[0])).toEqual([3, 2, 2, 1]);
+  });
+  it.each(Object.entries(BONUS.after))('after wave index %s comes a round of %s', (wave, kind) => {
+    const w = quiet();
+    Object.assign(w, { wave: Number(wave) });
+    let time = 0;
+    let seen: string | undefined;
+    for (let t = 0; t < 40 && w.phase !== 'cleared'; t += DT) {
+      if (w.phase === 'bonus') { time += DT; seen = w.bonus?.kind; }
+      w.step(DT, { bean: casual(w) });
+    }
+    expect([w.phase, seen]).toEqual(['cleared', kind]);
+    expect(time).toBeCloseTo(BONUS.time, 0);
+    expect(w.coins).toBeGreaterThan(5);
+    expect([w.enemies.length, w.pickups.length]).toEqual([0, 0]);
+  });
+});
+
 describe('balance', () => {
   const seeds = Array.from({ length: 8 }, (_, i) => i + 10);
 
@@ -342,7 +468,7 @@ describe('balance', () => {
     for (const r of runs) {
       expect(r.w.phase).toBe('won');
       expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(1);
-      expect(r.met.size).toBe(KINDS.length + BOSS_ORDER.length + 1); // and the little jellies
+      expect(r.met.size).toBe(KINDS.length + BOSS_KINDS.length + 2); // and the little jellies and balloons
       expect(Object.keys(r.w.arsenal)).toHaveLength(WEAPON_IDS.length);
     }
   });
@@ -351,6 +477,16 @@ describe('balance', () => {
     const runs = seeds.map((s) => playAll('easy', s, () => IDLE, false));
     report('easy idle', runs);
     for (const r of runs) expect([r.w.phase, r.timeouts[0]]).toEqual(['won', 0]);
+  });
+
+  it.each(PLACE_IDS)('%s can be won in both modes, and wave 1 is kind', (place) => {
+    const easy = seeds.slice(0, 4).map((s) => playAll('easy', s, casual, true, place));
+    const hard = seeds.slice(0, 4).map((s) => playAll('challenge', s, handAimed(s), true, place));
+    report(place + ' easy', easy);
+    report(place + ' challenge', hard);
+    for (const r of [...easy, ...hard]) expect([r.w.phase, r.timeouts[0]]).toEqual(['won', 0]);
+    for (const r of easy) expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(1);
+    for (const r of hard) expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(4);
   });
 
   it('Challenge: hard but fair, and nobody is stuck in wave 1', () => {
@@ -363,6 +499,6 @@ describe('balance', () => {
     }
     const lazy = seeds.map((s) => playAll('challenge', s, () => HOLD_FIRE)); // stands still, holds Space
     report('challenge standing still', lazy);
-    for (const r of lazy) expect(r.timeouts[0]).toBeLessThanOrEqual(1);
+    for (const r of lazy) expect([r.w.phase, r.timeouts[0] <= 1]).toEqual(['won', true]);
   });
 });

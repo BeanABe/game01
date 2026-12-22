@@ -1,0 +1,6 @@
+<!-- Author: Vu Le Minh -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 130 230" width="130" height="230">
+<g stroke="#3b2a22" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M30 130L6 176V200L36 180ZM100 130L124 176V200L94 180Z" fill="#e8584f"/><path d="M46 194H84L80 214H50Z" fill="#7d8a96"/><path d="M52 214L65 228L78 214Z" fill="#f5c542"/><path d="M65 4C108 48 108 140 92 194H38C22 140 22 48 65 4Z" fill="#f4f6fa"/><path d="M65 4C108 48 108 140 92 194H72C90 130 90 60 65 4Z" fill="#cfd8e6" stroke="none"/><path d="M65 4C82 20 92 40 96 62H34C38 40 48 20 65 4Z" fill="#e8584f"/><path d="M65 4C108 48 108 140 92 194H38C22 140 22 48 65 4Z" fill="none"/><circle cx="65" cy="98" r="19" fill="#7ee0ff"/><path d="M54 92C57 87 62 85 67 85" stroke="#fff" fill="none"/><path d="M31 156H99" stroke="#4f7fa8" stroke-width="9"/>
+</g>
+</svg>

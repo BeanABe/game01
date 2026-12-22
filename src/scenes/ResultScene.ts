@@ -1,6 +1,7 @@
 // Author: Vu Le Minh
 // The gentle "Time Out!" and the final celebration.
 import * as Phaser from 'phaser';
+import { playSong } from '../audio/music';
 import { sfx } from '../audio/sfx';
 import { TEXT } from '../config/text';
 import { button, COLOR, confetti, label, panel } from '../entities/look';
@@ -24,8 +25,12 @@ export class ResultScene extends Phaser.Scene {
     });
     if (won) {
       confetti(this, 5);
-      this.add.image(850, 380, 'coin').setScale(0.7);
-      label(this, 920, 380, String(host.world.coins), 44);
+      const { stars, waveCount } = host.world;
+      this.add.image(850, 330, 'star').setScale(1.3);
+      label(this, 950, 330, TEXT.starsOf(stars.reduce((a, b) => a + b, 0), waveCount * 3), 40);
+      this.add.image(850, 410, 'coin').setScale(0.62);
+      label(this, 950, 410, String(host.world.coins), 40);
+      if (host.unlocked) label(this, 335, 370, host.unlocked, 27, '#d9622b').setWordWrapWidth(230);
     }
     const main = () => {
       sfx.tap();
@@ -37,6 +42,7 @@ export class ResultScene extends Phaser.Scene {
     button(this, 790, 575, 210, 84, COLOR.cream, [label(this, 0, 0, TEXT.home, 32)], () => {
       sfx.tap();
       host.scene.stop();
+      playSong(null);
       this.scene.start('title');
     }).setDepth(6);
   }

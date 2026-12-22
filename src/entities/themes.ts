@@ -1,0 +1,49 @@
+// Author: Vu Le Minh
+// How each place looks: ground colours, the building, the light in every wave and the weather.
+import * as Phaser from 'phaser';
+import type { PlaceId } from '../config/tuning';
+
+export interface Theme {
+  field: number; edge: number; grass: number; stripe: number; path: number; tuft: number;
+  building: 'house' | 'house-snow' | 'school' | 'kiosk';
+  sky: [number, number][]; // colour and strength of the light in each wave
+  night: number[]; // how bright the lamps look, 0..1
+}
+
+const DAY: [number, number][] = [[0xffffff, 0], [0xffe0b0, 0.6], [0xffbf90, 0.65], [0x9aa4e0, 0.7], [0x7480cc, 0.8]];
+const NIGHT = [0, 0.25, 0.5, 0.75, 1];
+
+export const THEMES: Record<PlaceId, Theme> = {
+  garden: { field: 0xa9d478, edge: 0x86b957, grass: 0xb6de83, stripe: 0xadd77a, path: 0xe6d3a8, tuft: 0x7fae4e, building: 'house', sky: DAY, night: NIGHT },
+  rain: {
+    field: 0x8fbf86, edge: 0x6f9f68, grass: 0x9ccb90, stripe: 0x93c388, path: 0xc9b892, tuft: 0x6a9a5c, building: 'house',
+    sky: [[0xc9d6ea, 0.7], [0xbccbe4, 0.75], [0xaebfdd, 0.8], [0x8f9fcc, 0.8], [0x7583bd, 0.85]], night: [0.3, 0.4, 0.55, 0.8, 1],
+  },
+  snow: {
+    field: 0xe4edf5, edge: 0xbfd0e0, grass: 0xf4f8fc, stripe: 0xe9f1f8, path: 0xd3dbe4, tuft: 0xb4c6d8, building: 'house-snow',
+    sky: [[0xffffff, 0], [0xffe9d2, 0.6], [0xffcdb8, 0.6], [0xa9b4ea, 0.7], [0x808cd8, 0.75]], night: NIGHT,
+  },
+  school: { field: 0xb9cf8a, edge: 0xb08f5e, grass: 0xe3c791, stripe: 0xdcbe85, path: 0xd8c9b0, tuft: 0x8fae5a, building: 'school', sky: DAY, night: NIGHT },
+  park: {
+    field: 0x93c890, edge: 0x6da56c, grass: 0xa4d69c, stripe: 0x9acf93, path: 0xe8cfc0, tuft: 0x6ca564, building: 'kiosk',
+    sky: [[0xffcfa0, 0.65], [0xe8a9b8, 0.65], [0xa79be0, 0.7], [0x7f86d2, 0.8], [0x6a73c4, 0.85]], night: [0.4, 0.6, 0.8, 0.95, 1],
+  },
+};
+
+export function addWeather(scene: Phaser.Scene, place: PlaceId) {
+  if (place === 'rain') {
+    scene.add.particles(0, -30, 'rain', {
+      x: { min: 0, max: 1400 }, speedY: { min: 820, max: 980 }, speedX: -130, rotate: 8, lifespan: 950, frequency: 14, quantity: 1, alpha: 0.6,
+    }).setDepth(705);
+  } else if (place === 'snow') {
+    scene.add.particles(0, -10, 'flake', {
+      x: { min: -60, max: 1340 }, speedY: { min: 45, max: 95 }, speedX: { min: -25, max: 25 }, scale: { min: 0.3, max: 0.95 },
+      lifespan: 14000, frequency: 110, quantity: 1, alpha: 0.9, advance: 14000,
+    }).setDepth(705);
+  } else if (place === 'park') {
+    scene.add.particles(0, -10, 'leaf', {
+      x: { min: 0, max: 1500 }, speedY: { min: 35, max: 70 }, speedX: { min: -60, max: -20 }, rotate: { start: 0, end: 540 }, scale: { min: 0.5, max: 1 },
+      lifespan: 16000, frequency: 520, quantity: 1, advance: 16000,
+    }).setDepth(705);
+  }
+}
