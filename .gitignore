@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# Original artwork and the design brief stay on the local machine only.
+Origins/
+.claude/
+*.log
+playtest-shots/

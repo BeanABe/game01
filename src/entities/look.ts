@@ -1,0 +1,99 @@
+// Author: Vu Le Minh
+// Shared colours, text styles and small drawn textures.
+import * as Phaser from 'phaser';
+
+const TAP_DELAY = 350; // ms
+
+export const COLOR = {
+  outline: 0x4a3528, cream: 0xfaf7f2, green: 0x356953, pink: 0xf3a8bd, gold: 0xf5c542,
+  water: 0x5bb8ec, red: 0xe8584f, wood: 0xb9793f, woodLight: 0xd29a5b, stone: 0xcfc6b8, grey: 0xb8b0a6,
+} as const;
+
+export function label(scene: Phaser.Scene, x: number, y: number, text: string, size: number, color = '#4a3528') {
+  return scene.add
+    .text(x, y, text, { fontFamily: 'Fredoka, "Trebuchet MS", sans-serif', fontStyle: '700', fontSize: size, color, align: 'center' })
+    .setOrigin(0.5)
+    .setResolution(2);
+}
+
+export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill: number = COLOR.cream, radius = 28) {
+  const g = scene.add.graphics({ x, y });
+  g.fillStyle(COLOR.outline, 0.18).fillRoundedRect(-w / 2, -h / 2 + 8, w, h, radius);
+  g.fillStyle(fill).fillRoundedRect(-w / 2, -h / 2, w, h, radius);
+  g.lineStyle(4, COLOR.outline).strokeRoundedRect(-w / 2, -h / 2, w, h, radius);
+  return g;
+}
+
+/** A big friendly button. Everything in `children` is placed relative to its centre. */
+export function button(
+  scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill: number,
+  children: Phaser.GameObjects.GameObject[], onTap: () => void,
+) {
+  const box = scene.add.container(x, y, [panel(scene, 0, 0, w, h, fill), ...children]);
+  box.setSize(w, h).setInteractive({ useHandCursor: true });
+  box.on('pointerover', () => scene.tweens.add({ targets: box, scale: 1.04, duration: 90 }));
+  box.on('pointerout', () => scene.tweens.add({ targets: box, scale: 1, duration: 90 }));
+  // A tap counts only if it also began here, on a button that has been visible for a moment.
+  // Otherwise a finger still dragging the stick would pick whatever card pops up under it.
+  const shownAt = performance.now();
+  let pressed = false;
+  box.on('pointerdown', () => { pressed = performance.now() - shownAt > TAP_DELAY; });
+  box.on('pointerout', () => { pressed = false; });
+  box.on('pointerup', () => { if (pressed) { pressed = false; onTap(); } });
+  return box;
+}
+
+function star(g: Phaser.GameObjects.Graphics, cx: number, cy: number, r: number) {
+  const pts: Phaser.Math.Vector2[] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const d = i % 2 ? r * 0.48 : r;
+    pts.push(new Phaser.Math.Vector2(cx + Math.cos(a) * d, cy + Math.sin(a) * d));
+  }
+  g.fillPoints(pts, true).strokePoints(pts, true, true);
+}
+
+function heart(g: Phaser.GameObjects.Graphics, fill: number) {
+  // The same plump shape twice: a dark one, then a smaller coloured one on top.
+  for (const [grow, color] of [[3.5, COLOR.outline], [0, fill]] as const) {
+    g.fillStyle(color).fillCircle(13.2, 14.5, 7.6 + grow).fillCircle(26.8, 14.5, 7.6 + grow);
+    g.fillTriangle(6.6 - grow * 0.95, 18.5 + grow * 0.3, 33.4 + grow * 0.95, 18.5 + grow * 0.3, 20, 33 + grow * 1.2);
+    g.fillRect(13, 12, 14, 9);
+  }
+  g.fillStyle(0xffffff, 0.75).fillCircle(12, 12.5, 2.4);
+}
+
+/** Small shapes drawn once and reused as textures. */
+export function makeTextures(scene: Phaser.Scene) {
+  const draw = (key: string, w: number, h: number, paint: (g: Phaser.GameObjects.Graphics) => void) => {
+    if (scene.textures.exists(key)) return;
+    const g = scene.make.graphics({}, false);
+    paint(g);
+    g.generateTexture(key, w, h);
+    g.destroy();
+  };
+  draw('shadow', 80, 32, (g) => g.fillStyle(0x2d4a1e, 0.25).fillEllipse(40, 16, 78, 30));
+  draw('heart', 40, 40, (g) => heart(g, COLOR.red));
+  draw('heart-empty', 40, 40, (g) => heart(g, 0xe6ded2));
+  draw('drop', 24, 24, (g) => {
+    g.fillStyle(COLOR.water).fillCircle(12, 12, 9).lineStyle(2.5, 0x2f7fb5).strokeCircle(12, 12, 9);
+    g.fillStyle(0xffffff, 0.9).fillCircle(9, 9, 3);
+  });
+  draw('star', 40, 40, (g) => { g.fillStyle(COLOR.gold).lineStyle(3, COLOR.outline); star(g, 20, 21, 17); });
+  draw('cloud', 64, 64, (g) => {
+    g.fillStyle(0xb9b9c2).fillCircle(32, 32, 30);
+    g.fillStyle(0xffffff).fillCircle(32, 32, 27);
+    g.fillStyle(0xe9e9ef).fillEllipse(34, 46, 34, 12);
+  });
+  draw('confetti', 14, 10, (g) => g.fillStyle(0xffffff).fillRoundedRect(0, 0, 14, 10, 3));
+  draw('missing', 80, 80, (g) => g.fillStyle(0xd9b3ff).fillRoundedRect(4, 4, 72, 72, 18).lineStyle(4, COLOR.outline).strokeRoundedRect(4, 4, 72, 72, 18));
+}
+
+export function confetti(scene: Phaser.Scene, depth: number) {
+  const p = scene.add.particles(0, -20, 'confetti', {
+    x: { min: 0, max: 1280 }, speedY: { min: 140, max: 300 }, speedX: { min: -60, max: 60 },
+    rotate: { min: 0, max: 360 }, lifespan: 5000, frequency: 45, quantity: 2,
+    tint: [COLOR.red, COLOR.gold, COLOR.water, COLOR.pink, COLOR.green],
+  });
+  return p.setDepth(depth);
+}

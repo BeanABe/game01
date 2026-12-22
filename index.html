@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Author: Vu Le Minh -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="author" content="Vu Le Minh" />
+    <title>Peaceful House Defense</title>
+    <link rel="icon" href="./assets/coin.png" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #a9d478; }
+      #game { height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+      #turn { display: none; position: fixed; inset: 0; background: #faf7f2; color: #4a3528;
+        font: 700 28px Fredoka, sans-serif; place-items: center; text-align: center; }
+      #turn span { display: block; font-size: 72px; }
+      @media (orientation: portrait) and (pointer: coarse) { #turn { display: grid; } }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <div id="turn"><div><span>&#8635;</span>Turn me sideways!</div></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
