@@ -2,12 +2,14 @@
 // The whole game as plain data and rules. No graphics, sound or timers in here:
 // a scene calls step() every frame, draws the state and reacts to the events.
 import {
-  BREAK_REPAIR, COMPANION, COST, ENEMIES, ENEMY, HIT_RADIUS, HOUSE_HEARTS, ITEM, KID, MODES, RETRY, TOWERS,
-  WAVES, WEAPONS, WEAPON_IDS, YARD, weaponPower,
-  type BuildingId, type Difficulty, type EnemyKind, type Mode, type UpgradeId, type WeaponId,
+  BOSS, BOSSES, BOSS_ORDER, BREAK_REPAIR, COMPANION, COST, ENEMY, HIT_RADIUS, HOUSE_HEARTS, ITEM, KID, MODES, RETRY, TOWERS,
+  VISITORS, WAVES, WEAPONS, WEAPON_IDS, YARD, weaponPower,
+  type BuildingId, type Difficulty, type EnemyKind, type Mode, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../config/tuning';
+import { isBoss, stepBoss, type BossHost } from './boss';
+import { pickWeapon, planCompanion, SWITCH_EVERY } from './companion';
 import { dist, keepInYard, nearest, towards } from './geometry';
-import type { Enemy, GameEvent, Kid, KidId, KidInput, Phase, Pickup, Ring, Shot, Vec } from './types';
+import type { Enemy, GameEvent, Kid, KidId, KidInput, Phase, Pickup, Ring, Shot, Vec, Zone } from './types';
 
 export const BUILDINGS: readonly BuildingId[] = ['house', 'lamp', 'sprinkler', 'tower', 'cannon'];
 const CLEAR_DELAY = 1.2;
@@ -20,6 +22,7 @@ export class World {
   enemies: Enemy[] = [];
   shots: Shot[] = [];
   rings: Ring[] = [];
+  zones: Zone[] = [];
   pickups: Pickup[] = [];
   fence: { hearts: number; max: number };
   coins = 0;
@@ -31,6 +34,7 @@ export class World {
   chosen: WeaponId = 'blaster';
 
   private queue: EnemyKind[] = [];
+  private bossTimer = 0; // counts down once the yard is empty; 0 = the boss has come
   private spawnTimer = 0;
   private clearTimer = 0;
   private poppedInWave = 0;
@@ -52,7 +56,8 @@ export class World {
 
   get waveCount() { return WAVES.length; }
   /** Enemies still to deal with, on the field or waiting. */
-  get remaining() { return this.queue.length + this.enemies.length; }
+  get remaining() { return this.queue.length + this.enemies.length + (this.bossTimer > 0 ? 1 : 0); }
+  get boss(): Enemy | null { return this.enemies.find((e) => isBoss(e)) ?? null; }
 
   takeEvents(): GameEvent[] {
     const out = this.events;
@@ -80,7 +85,9 @@ export class World {
     this.enemies = [];
     this.shots = [];
     this.rings = [];
+    this.zones = [];
     this.pickups = [];
+    this.bossTimer = BOSS.enterDelay;
     this.freePicks = 0;
     this.poppedInWave = 0;
     this.kids = { bean: this.newKid('bean'), be: this.newKid('be') };
@@ -94,7 +101,7 @@ export class World {
     return {
       id, pos: id === 'bean' ? { x: 3.9, y: 5.8 } : { x: 2.4, y: 5.9 }, aim: { x: 0, y: 1 }, moving: false,
       weapon: id === this.hero ? this.chosen : 'blaster', hearts: this.mode.kidHearts,
-      rest: 0, grace: 0, slow: 0, energy: 0, cooldown: 0, milkCooldown: 0,
+      rest: 0, grace: 0, slow: 0, energy: 0, cooldown: 0, milkCooldown: 0, target: 0, switchIn: 0,
     };
   }
 
@@ -161,26 +168,40 @@ export class World {
     this.stepShots(dt);
     for (const e of this.enemies) this.stepEnemy(e, dt);
     this.stepRings(dt);
+    this.stepZones(dt);
     this.stepPickups(dt);
     this.enemies = this.enemies.filter((e) => e.hp > 0 && !(e.state === 'leave' && e.timer <= 0));
     this.checkEnd(dt);
   }
 
   private spawn(dt: number) {
-    if (!this.queue.length) return;
+    if (!this.queue.length) {
+      // Everyone else is gone: time for the boss.
+      if (this.bossTimer <= 0 || this.enemies.length) return;
+      const kind = BOSS_ORDER[this.wave];
+      if (this.bossTimer === BOSS.enterDelay) {
+        this.events.push({ type: 'boss', kind });
+        this.fence.hearts = Math.min(this.fence.max, this.fence.hearts + BOSS.mend);
+      }
+      this.bossTimer = Math.max(0, this.bossTimer - dt);
+      if (this.bossTimer === 0) this.addEnemy(kind);
+      return;
+    }
     this.spawnTimer -= dt;
     if (this.spawnTimer > 0) return;
     this.spawnTimer = this.mode.spawnEvery;
     this.addEnemy(this.queue.shift()!);
   }
 
-  addEnemy(kind: EnemyKind): Enemy {
+  addEnemy(kind: VisitorKind): Enemy {
     const N = YARD.size;
     let entry: Vec;
     let outward: Vec = { x: 0, y: 1 };
     const roll = this.random();
-    const rammer = ENEMIES[kind].style === 'ram';
-    if (rammer && (kind === 'dog' || kind === 'thug' || roll < 0.5)) {
+    const boss = kind in BOSSES ? BOSSES[kind as keyof typeof BOSSES] : null;
+    const rammer = VISITORS[kind].style === 'ram';
+    if (boss) entry = { x: YARD.gate.x, y: N + (rammer ? 0.9 : 0) };
+    else if (rammer && (kind === 'dog' || kind === 'thug' || roll < 0.5)) {
       const lane = (this.nextId % 3) - 1; // three fit side by side at the gate
       entry = { x: YARD.gate.x + lane * 0.75, y: N + 0.65 };
     } else if (roll < (rammer ? 0.7 : 0.5)) {
@@ -189,11 +210,13 @@ export class World {
       entry = { x: N + (rammer ? 0.65 : 0), y: 1.8 + this.random() * 4.8 };
       outward = { x: 1, y: 0 };
     }
-    const hp = ENEMIES[kind].hits[this.difficulty] * this.softness;
+    const hp = VISITORS[kind].hits[this.difficulty] * this.softness;
     const enemy: Enemy = {
       id: this.nextId++, kind, hp, maxHp: hp, state: 'approach', timer: 0, age: this.random() * 6, entry, outward,
       pos: { x: entry.x + outward.x * ENEMY.spawnDistance, y: entry.y + outward.y * ENEMY.spawnDistance },
       push: { x: 0, y: 0 }, stun: 0, slow: 0, loot: 0,
+      size: boss?.size ?? 0,
+      boss: boss ? { act: null, turn: 0, wind: 0, windTotal: 1, rest: 1, lane: null, helpers: 0 } : undefined,
     };
     this.enemies.push(enemy);
     return enemy;
@@ -202,7 +225,7 @@ export class World {
   // ---- kids
 
   private stepKid(kid: Kid, dt: number, input: KidInput | undefined) {
-    for (const t of ['grace', 'cooldown', 'milkCooldown', 'slow', 'energy'] as const) kid[t] = Math.max(0, kid[t] - dt);
+    for (const t of ['grace', 'cooldown', 'milkCooldown', 'slow', 'energy', 'switchIn'] as const) kid[t] = Math.max(0, kid[t] - dt);
     kid.moving = false;
     if (kid.rest > 0) {
       kid.rest = Math.max(0, kid.rest - dt);
@@ -214,6 +237,7 @@ export class World {
       return;
     }
     const plan = input ?? this.companionPlan(kid);
+    if (input) kid.target = 0;
     const len = Math.hypot(plan.move.x, plan.move.y);
     if (len > 0.05) {
       const k = (KID.speed * (kid.slow > 0 ? KID.slowFactor : 1) * dt) / Math.max(1, len);
@@ -229,25 +253,28 @@ export class World {
       kid.milkCooldown = COMPANION.milkCooldown;
       this.heal(friend, COMPANION.milkHeal);
     }
-    const treat = nearest(kid.pos, this.pickups, COMPANION.seekPickupRadius);
-    let move: Vec = { x: 0, y: 0 };
-    if (treat) move = towards(kid.pos, treat.pos);
-    else {
-      const d = dist(kid.pos, friend.pos);
-      if (d > COMPANION.followDistance) move = towards(kid.pos, friend.pos);
-      else if (d < COMPANION.personalSpace) move = d < 0.05 ? { x: 1, y: 0 } : towards(friend.pos, kid.pos);
+    const scene = {
+      kid, friend, enemies: this.enemies, pickups: this.pickups, zones: this.zones,
+      owned: Object.keys(this.arsenal) as WeaponId[], topHearts: this.mode.kidHearts,
+    };
+    const { move, target } = planCompanion(scene);
+    kid.target = target?.id ?? 0;
+    if (target && kid.switchIn === 0 && kid.cooldown < 0.15) {
+      kid.switchIn = SWITCH_EVERY;
+      kid.weapon = pickWeapon(scene, target);
     }
     return { move, fire: true, aim: null };
   }
 
   private attack(kid: Kid, plan: KidInput, isCompanion: boolean) {
     const auto = isCompanion || this.mode.autoFire;
-    const target = nearest(kid.pos, this.enemies.filter((e) => e.hp > 0));
-    const gap = target ? dist(kid.pos, target.pos) : Infinity;
-    let id: WeaponId = isCompanion ? 'blaster' : this.chosen;
-    // With automatic shooting, a bat is swapped for water while everyone is out of reach.
-    if (auto && WEAPONS[id].type === 'melee' && gap > WEAPONS[id].range) id = 'blaster';
-    if (kid.cooldown === 0 || !auto) kid.weapon = id;
+    const alive = this.enemies.filter((e) => e.hp > 0);
+    const wanted = alive.find((e) => e.id === kid.target);
+    const target = wanted && dist(kid.pos, wanted.pos) - wanted.size <= WEAPONS[kid.weapon].range ? wanted : nearestFoe(kid.pos, alive);
+    const gap = target ? dist(kid.pos, target.pos) - target.size : Infinity;
+    // The player's weapon changes only when the player says so.
+    if (!isCompanion) kid.weapon = this.chosen;
+    const id = kid.weapon;
     const w = WEAPONS[id];
 
     if (plan.aim) kid.aim = plan.aim;
@@ -258,11 +285,11 @@ export class World {
 
     const pace = (isCompanion ? COMPANION.fireRateFactor : 1) * (kid.energy > 0 ? ITEM.energyRate : 1);
     kid.cooldown = 1 / (w.rate * pace);
-    const damage = w.damage * weaponPower(isCompanion ? this.arsenal[this.chosen]! : this.arsenal[id]!);
+    const damage = w.damage * weaponPower(Math.max(this.arsenal[id]!, isCompanion ? this.arsenal[this.chosen]! : 0));
     this.events.push({ type: 'attack', kid: kid.id, weapon: id });
     if (w.type === 'melee') {
       for (const e of this.enemies) {
-        const d = dist(kid.pos, e.pos);
+        const d = dist(kid.pos, e.pos) - e.size;
         const dir = towards(kid.pos, e.pos);
         const ahead = dir.x * kid.aim.x + dir.y * kid.aim.y;
         if (e.hp > 0 && d <= w.range + 0.2 && (ahead > 0.2 || d < 0.5)) {
@@ -293,14 +320,14 @@ export class World {
       s.pos = { x: s.pos.x + s.vel.x * dt, y: s.pos.y + s.vel.y * dt };
       s.life -= dt;
       const open = this.enemies.filter((e) => e.hp > 0 && !s.hit.includes(e.id));
-      const enemy = nearest(s.pos, open, s.hitRadius);
+      const enemy = nearestFoe(s.pos, open, s.hitRadius);
       if (!enemy) continue;
       const speed = Math.hypot(s.vel.x, s.vel.y) || 1;
       const push = { x: (s.vel.x / speed) * s.push, y: (s.vel.y / speed) * s.push };
-      const wet = s.splash ? open.filter((e) => dist(e.pos, enemy.pos) <= s.splash) : [enemy];
+      const wet = s.splash ? open.filter((e) => e === enemy || dist(e.pos, enemy.pos) - e.size <= s.splash) : [enemy];
       if (s.splash) this.events.push({ type: 'boom', pos: { ...enemy.pos }, look: s.look });
       for (const e of wet) {
-        e.stun = Math.max(e.stun, s.stun);
+        if (!e.boss) e.stun = Math.max(e.stun, s.stun); // bosses shrug this off
         e.slow = Math.max(e.slow, s.slow);
         this.hurt(e, s.damage, push, s.look);
       }
@@ -322,7 +349,7 @@ export class World {
     for (const k of ['sprinkler', 'tower', 'cannon'] as const) t[k] -= dt;
     const alive = this.enemies.filter((e) => e.hp > 0);
     if (sprinkler && t.sprinkler <= 0) {
-      const wet = alive.filter((e) => dist(e.pos, YARD.sprinkler) < TOWERS.sprinkler.radius);
+      const wet = alive.filter((e) => dist(e.pos, YARD.sprinkler) - e.size < TOWERS.sprinkler.radius);
       if (wet.length) {
         t.sprinkler = TOWERS.sprinkler.interval[sprinkler];
         this.events.push({ type: 'sprinkle' });
@@ -353,16 +380,29 @@ export class World {
 
   private hurt(e: Enemy, damage: number, push: Vec, look: Shot['look']) {
     if (e.hp <= 0) return;
-    e.hp -= damage;
-    const heavy = e.kind === 'thug' ? 0.35 : 1;
+    e.hp -= damage * (e.boss && e.stun > 0 ? BOSS.dizzyDamage : 1);
+    const heavy = e.boss ? 0.04 : e.kind === 'thug' ? 0.35 : 1;
     e.push = { x: push.x * heavy, y: push.y * heavy };
     this.events.push({ type: 'hit', pos: { ...e.pos }, enemy: e.id, look });
+    if (e.kind === 'slime' && e.hp > 0 && e.hp < e.maxHp * (1 - (e.boss!.helpers + 1) / 3)) {
+      e.boss!.helpers++;
+      for (const kind of BOSSES.slime.calls) this.split(kind, e);
+    }
     if (e.hp > 1e-6) return;
     e.hp = 0;
     this.popped++;
     this.poppedInWave++;
     this.events.push({ type: 'pop', pos: { ...e.pos }, kind: e.kind });
-    for (let i = 0; i < ENEMIES[e.kind].coins + e.loot; i++) this.drop('coin', e.pos);
+    for (let i = 0; i < VISITORS[e.kind].coins + e.loot; i++) this.drop('coin', e.pos);
+    if (e.boss) {
+      // The party is over: helpers leave, treats rain down.
+      this.zones = [];
+      this.clearTimer = CLEAR_DELAY * 2;
+      this.dropWeapon(e.pos);
+      this.drop('milk', e.pos);
+      return;
+    }
+    if (e.kind === 'jelly') return;
     if (e.kind === 'thug' || this.poppedInWave === ITEM.weaponAtPop) this.dropWeapon(e.pos);
     const luck = this.random();
     const c = ITEM.dropChance;
@@ -370,6 +410,41 @@ export class World {
     else if (luck < c.milk + c.energy) this.drop('energy', e.pos);
     else if (luck < c.milk + c.energy + c.gift) this.drop('gift', e.pos);
     else if (luck < c.milk + c.energy + c.gift + c.wand * (e.kind === 'alien' ? 8 : 1)) this.drop('wand', e.pos);
+  }
+
+  /** Little ones hop out of a big one. */
+  private split(kind: VisitorKind, from: Enemy) {
+    const side = this.random() < 0.5 ? -1 : 1;
+    const e = this.addEnemy(kind);
+    e.pos = { ...from.pos };
+    e.outward = { x: 0, y: 1 };
+    e.entry = { x: from.entry.x + side * (1.6 + this.random() * 0.8), y: YARD.size + 0.65 };
+    if (e.entry.x < 0.6) e.entry.x = from.entry.x + 2.4;
+  }
+
+  private readonly host: BossHost = ((w: World) => ({
+    get hero() { return w.kids[w.hero]; },
+    get friend() { return w.kids[w.hero === 'bean' ? 'be' : 'bean']; },
+    get speed() { return w.mode.speed; },
+    random: () => w.random(),
+    emit: (e: GameEvent) => { w.events.push(e); },
+    addZone: (z: Omit<Zone, 'id' | 'total'>) => { w.zones.push({ ...z, id: w.nextId++, total: z.timer }); },
+    addRing: (from: Vec, dir: Vec) => w.addRing(from, dir),
+    call: (kind: VisitorKind) => { if (w.enemies.length < 5) w.addEnemy(kind); },
+    hitFence: (power: number, at: Vec, atGate: boolean) => w.hitFence(power, at, atGate),
+  }))(this);
+
+  private addRing(from: Vec, dir: Vec) {
+    this.rings.push({
+      id: this.nextId++, pos: { ...from }, vel: { x: dir.x * ENEMY.ringSpeed, y: dir.y * ENEMY.ringSpeed },
+      life: ENEMY.ringRange / ENEMY.ringSpeed,
+    });
+    this.events.push({ type: 'ring' });
+  }
+
+  private hitFence(power: number, pos: Vec, atGate: boolean) {
+    this.fence.hearts = Math.max(0, this.fence.hearts - power);
+    this.events.push({ type: 'ram', pos, atGate });
   }
 
   /** The next weapon not found yet; a gift box once all are found. */
@@ -397,10 +472,10 @@ export class World {
     e.slow = Math.max(0, e.slow - dt);
     if (e.stun > 0) { e.stun = Math.max(0, e.stun - dt); return; }
 
-    const def = ENEMIES[e.kind];
+    const def = VISITORS[e.kind];
     const lamp = this.buildings.lamp;
     const lit = lamp > 0 && [YARD.lamp, YARD.lamp2].some((l) => dist(e.pos, l) < TOWERS.lamp.radius[lamp]);
-    const speed = def.speed * this.mode.speed * (e.slow > 0 ? 0.4 : 1) * (lit ? TOWERS.lamp.slow[lamp] : 1);
+    const speed = def.speed * this.mode.speed * (e.slow > 0 ? (e.boss ? 0.8 : 0.4) : 1) * (lit ? TOWERS.lamp.slow[lamp] : 1);
 
     switch (e.state) {
       case 'approach':
@@ -416,10 +491,9 @@ export class World {
         if (dist(e.pos, e.entry) > 0.3) { this.walk(e, e.entry, speed, dt); break; }
         e.timer -= dt * (e.slow > 0 ? 0.5 : 1);
         if (e.timer <= 0) {
-          e.timer = ENEMY.ramInterval;
-          this.fence.hearts = Math.max(0, this.fence.hearts - def.power);
+          e.timer = e.boss ? BOSS.ramInterval : e.kind === 'jelly' ? BOSS.helperRamInterval : ENEMY.ramInterval;
           const atGate = e.outward.y > 0 && Math.abs(e.entry.x - YARD.gate.x) < 1;
-          this.events.push({ type: 'ram', pos: { x: e.entry.x - e.outward.x * 0.65, y: e.entry.y - e.outward.y * 0.65 }, atGate });
+          this.hitFence(def.power, { x: Math.min(YARD.size, e.entry.x), y: Math.min(YARD.size, e.entry.y) }, atGate);
         }
         break;
       case 'climbIn':
@@ -430,7 +504,7 @@ export class World {
         e.timer -= dt;
         if (e.timer > 0) break;
         if (dir > 0) { e.state = 'leave'; e.timer = 4; }
-        else { e.state = def.style === 'hover' ? 'hover' : 'prowl'; e.timer = 1.5; }
+        else { e.state = def.style === 'hover' ? 'hover' : def.style === 'boss' ? 'boss' : 'prowl'; e.timer = 1.5; }
         break;
       }
       case 'prowl': {
@@ -471,23 +545,21 @@ export class World {
         e.timer -= dt;
         if (e.timer > 0) break;
         e.timer = ENEMY.ringEvery;
-        const dir = towards(e.pos, kid.pos);
-        this.rings.push({
-          id: this.nextId++, pos: { ...e.pos }, vel: { x: dir.x * ENEMY.ringSpeed, y: dir.y * ENEMY.ringSpeed },
-          life: ENEMY.ringRange / ENEMY.ringSpeed,
-        });
-        this.events.push({ type: 'ring' });
+        this.addRing(e.pos, towards(e.pos, kid.pos));
         break;
       }
+      case 'boss':
+        if (isBoss(e)) stepBoss(e, this.host, dt, speed / (def.speed * this.mode.speed));
+        break;
     }
-    if (['prowl', 'steal', 'flee', 'hover'].includes(e.state)) e.pos = keepInYard(e.pos);
+    if (['prowl', 'steal', 'flee', 'hover', 'boss'].includes(e.state)) e.pos = keepInYard(e.pos);
     this.bumpKids(e);
   }
 
   private grab(e: Enemy, coins: number) {
     e.loot += coins;
     if (coins > 0) this.events.push({ type: 'steal' });
-    if (e.loot >= ENEMIES[e.kind].power) e.state = 'flee';
+    if (e.loot >= VISITORS[e.kind].power) e.state = 'flee';
   }
 
   /** Move towards a point; true once it is reached. */
@@ -502,15 +574,28 @@ export class World {
 
   private bumpKids(e: Enemy) {
     for (const kid of [this.kids.bean, this.kids.be]) {
-      if (kid.rest > 0 || kid.grace > 0 || dist(kid.pos, e.pos) > ENEMY.bumpRadius) continue;
-      kid.hearts--;
-      kid.grace = KID.bumpGrace;
-      this.events.push({ type: 'bump', kid: kid.id });
-      if (kid.hearts <= 0) {
-        kid.rest = KID.restTime;
-        this.events.push({ type: 'rest', kid: kid.id });
-      }
+      if (dist(kid.pos, e.pos) - e.size <= ENEMY.bumpRadius) this.hurtKid(kid);
     }
+  }
+
+  private hurtKid(kid: Kid) {
+    if (kid.rest > 0 || kid.grace > 0) return;
+    kid.hearts--;
+    kid.grace = KID.bumpGrace;
+    this.events.push({ type: 'bump', kid: kid.id });
+    if (kid.hearts > 0) return;
+    kid.rest = KID.restTime;
+    this.events.push({ type: 'rest', kid: kid.id });
+  }
+
+  private stepZones(dt: number) {
+    for (const z of this.zones) {
+      z.timer -= dt;
+      if (z.timer > 0) continue;
+      this.events.push({ type: 'splat', pos: { ...z.pos }, look: z.look });
+      for (const kid of [this.kids.bean, this.kids.be]) if (dist(kid.pos, z.pos) < z.r) this.hurtKid(kid);
+    }
+    this.zones = this.zones.filter((z) => z.timer > 0);
   }
 
   private stepRings(dt: number) {
@@ -572,7 +657,6 @@ export class World {
       case 'weapon':
         this.arsenal[p.weapon!] ??= 0;
         this.events.push({ type: 'newWeapon', weapon: p.weapon! });
-        this.choose(p.weapon!);
         break;
     }
   }
@@ -597,6 +681,7 @@ export class World {
     for (const p of left) this.collect(p, this.kids[this.hero]);
     this.shots = [];
     this.rings = [];
+    this.zones = [];
     this.fence.hearts = Math.min(this.fence.max, this.fence.hearts + BREAK_REPAIR);
     this.softness = 1;
     if (this.wave + 1 < this.waveCount) {
@@ -608,4 +693,15 @@ export class World {
       this.events.push({ type: 'won' });
     }
   }
+}
+
+/** Like nearest(), but measured to the edge of a big body. */
+function nearestFoe(from: Vec, foes: readonly Enemy[], maxGap = Infinity): Enemy | null {
+  let best: Enemy | null = null;
+  let top = maxGap;
+  for (const e of foes) {
+    const gap = dist(from, e.pos) - e.size;
+    if (gap <= top) { best = e; top = gap; }
+  }
+  return best;
 }

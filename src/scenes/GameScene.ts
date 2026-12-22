@@ -3,12 +3,13 @@
 import * as Phaser from 'phaser';
 import { isMuted, sfx, toggleMute, unlockAudio } from '../audio/sfx';
 import { TEXT } from '../config/text';
-import { COST, WAVES, WEAPON_IDS, YARD, type BuildingId, type UpgradeId, type WeaponId } from '../config/tuning';
+import { BOSS_ORDER, COST, WAVES, WEAPON_IDS, YARD, type BossKind, type BuildingId, type UpgradeId, type WeaponId } from '../config/tuning';
 import { BuildingsView } from '../entities/BuildingsView';
 import { EnemyView } from '../entities/EnemyView';
 import { depthOf, toScreen } from '../entities/iso';
 import { KidView } from '../entities/KidView';
 import { button, COLOR, label, panel } from '../entities/look';
+import { ZoneView } from '../entities/ZoneView';
 import { YardView } from '../entities/YardView';
 import { Controls } from '../input/Controls';
 import type { GameEvent, ItemKind, KidId, Shot, ShotLook, Vec } from '../logic/types';
@@ -27,7 +28,7 @@ const MARBLES = [0xff6b6b, 0x5bb8ec, 0x7ed957, 0xf5c542];
 /** Colour and strength of the evening light for each wave. */
 const SKY: [number, number][] = [[0xffffff, 0], [0xffe0b0, 0.6], [0xffbf90, 0.65], [0x9aa4e0, 0.7], [0x7480cc, 0.8]];
 
-interface Slot { box: Phaser.GameObjects.Container; back: Phaser.GameObjects.Graphics; icon: Phaser.GameObjects.Image; stars: Phaser.GameObjects.Image[]; state: string }
+interface Slot { box: Phaser.GameObjects.Container; back: Phaser.GameObjects.Graphics; icon: Phaser.GameObjects.Image; stars: Phaser.GameObjects.Image[]; fresh: Phaser.GameObjects.Text; state: string }
 
 export class GameScene extends Phaser.Scene {
   world!: World;
@@ -40,6 +41,11 @@ export class GameScene extends Phaser.Scene {
   private shots = new Map<number, Phaser.GameObjects.Image>();
   private shotStart = new Map<number, { from: Vec; age: number }>();
   private rings = new Map<number, Phaser.GameObjects.Image>();
+  private zones = new Map<number, ZoneView>();
+  private bossBar!: Phaser.GameObjects.Container;
+  private bossFill!: Phaser.GameObjects.Graphics;
+  private bossName!: Phaser.GameObjects.Text;
+  private untried = new Set<WeaponId>();
   private pickups = new Map<number, Phaser.GameObjects.Container>();
   private kidHearts: Phaser.GameObjects.Image[] = [];
   private fenceHearts: Phaser.GameObjects.Image[] = [];
@@ -58,7 +64,7 @@ export class GameScene extends Phaser.Scene {
 
   create(setup: GameSetup) {
     this.setup = setup;
-    for (const m of [this.enemies, this.shots, this.shotStart, this.rings, this.pickups, this.slots]) m.clear();
+    for (const m of [this.enemies, this.shots, this.shotStart, this.rings, this.zones, this.untried, this.pickups, this.slots]) m.clear();
     this.kidHearts = [];
     this.fenceHearts = [];
     this.pauseBox = null;
@@ -159,6 +165,13 @@ export class GameScene extends Phaser.Scene {
     }
     prune(this.rings, w.rings);
 
+    for (const z of w.zones) {
+      let view = this.zones.get(z.id);
+      if (!view) this.zones.set(z.id, (view = new ZoneView(this, z)));
+      view.update(z);
+    }
+    prune(this.zones, w.zones);
+
     for (const c of w.pickups) {
       let box = this.pickups.get(c.id);
       if (!box) this.pickups.set(c.id, (box = this.makePickup(c.kind, c.weapon)));
@@ -238,6 +251,11 @@ export class GameScene extends Phaser.Scene {
     this.add.image(893, 35, 'zombie').setCrop(0, 0, 400, 105).setOrigin(0.5, 0.22).setScale(0.36).setDepth(HUD + 1);
     this.leftText = label(this, 932, 36, '', 26).setDepth(HUD + 1);
 
+    // The boss bar sits beside the roof, where nothing else happens.
+    this.bossFill = this.add.graphics();
+    this.bossName = label(this, 0, -14, '', 22);
+    this.bossBar = this.add.container(862, 104, [panel(this, 0, 0, 334, 66, COLOR.cream, 20), this.bossName, this.bossFill]).setDepth(HUD).setVisible(false);
+
     const mute = label(this, 0, 0, '', 26);
     const showMute = () => mute.setText(isMuted() ? '\u266a\u0338' : '\u266a').setAlpha(isMuted() ? 0.4 : 1);
     showMute();
@@ -260,13 +278,15 @@ export class GameScene extends Phaser.Scene {
       const icon = this.add.image(0, -2, id).setDisplaySize(44, 44);
       const stars = [0, 1, 2].map((k) => this.add.image((k - 1) * 14, 24, 'star').setScale(0.34));
       const number = label(this, -22, -21, String(i + 1), 14);
-      const box = this.add.container(x0 + i * SLOT, 676, [back, icon, ...stars, number]).setSize(SLOT, 72).setDepth(HUD).setInteractive({ useHandCursor: true });
+      const fresh = label(this, 0, -46, 'NEW', 17, '#d9622b').setStroke('#ffffff', 6).setVisible(false);
+      const box = this.add.container(x0 + i * SLOT, 676, [back, icon, ...stars, number, fresh]).setSize(SLOT, 72).setDepth(HUD).setInteractive({ useHandCursor: true });
       box.on('pointerdown', () => this.pickWeapon(id));
-      this.slots.set(id, { box, back, icon, stars, state: '' });
+      this.slots.set(id, { box, back, icon, stars, fresh, state: '' });
     });
   }
 
   private pickWeapon(id: WeaponId) {
+    this.untried.delete(id);
     if (this.world.choose(id)) sfx.tap();
     else sfx.bump();
   }
@@ -293,7 +313,20 @@ export class GameScene extends Phaser.Scene {
     this.shopButton.setAlpha(canBuy ? 1 : 0.75);
     this.shopArrow.setY(canBuy ? Math.sin(this.time.now / 130) * 5 : 0);
 
+    const boss = w.boss;
+    this.bossBar.setVisible(!!boss);
+    if (boss) {
+      this.bossName.setText(TEXT.bosses[boss.kind as BossKind]);
+      const share = boss.hp / boss.maxHp;
+      this.bossFill.clear().fillStyle(COLOR.outline).fillRoundedRect(-148, 4, 296, 20, 10)
+        .fillStyle(share > 0.5 ? 0x7ed957 : 0xf28c28).fillRoundedRect(-145, 7, Math.max(14, 290 * share), 14, 7);
+    }
+
     for (const [id, s] of this.slots) {
+      // A new weapon hops in the bar until the player tries it.
+      const isNew = this.untried.has(id);
+      s.fresh.setVisible(isNew);
+      s.box.setY(676 - (isNew ? Math.abs(Math.sin(this.time.now / 220)) * 7 : 0));
       const level = w.arsenal[id];
       const state = `${level}/${w.chosen === id}`;
       if (state === s.state) continue;
@@ -332,8 +365,10 @@ export class GameScene extends Phaser.Scene {
       case 'pop': {
         sfx.pop();
         const p = toScreen(e.pos);
-        this.burst('cloud', p.x, p.y - 40, 9, 54, 1, 650);
-        this.burst('star', p.x, p.y - 44, 5, 90, 0.6, 750);
+        const big = e.kind in TEXT.bosses;
+        this.burst('cloud', p.x, p.y - 40, big ? 22 : 9, big ? 150 : 54, big ? 1.8 : 1, big ? 1100 : 650);
+        this.burst('star', p.x, p.y - 44, big ? 16 : 5, big ? 230 : 90, big ? 1.1 : 0.6, big ? 1200 : 750);
+        if (big) { sfx.clear(); this.cameras.main.shake(300, 0.006); }
         break;
       }
       case 'ram': sfx.gate(); this.yard.shake(e.pos, e.atGate); this.fenceAlarm(); break;
@@ -350,9 +385,25 @@ export class GameScene extends Phaser.Scene {
       case 'climb': sfx.jump(); break;
       case 'steal': sfx.steal(); break;
       case 'ring': sfx.ring(); break;
+      case 'boss': sfx.boss(); this.announceBoss(e.kind); break;
+      case 'crash': {
+        sfx.crash();
+        this.cameras.main.shake(220, 0.005);
+        const p = toScreen(e.pos);
+        this.burst('star', p.x, p.y - 60, 8, 90, 0.7, 600);
+        break;
+      }
+      case 'splat': {
+        sfx.splat();
+        const p = toScreen(e.pos);
+        this.burst('cloud', p.x, p.y, e.look === 'stomp' ? 16 : 6, e.look === 'stomp' ? 150 : 50, 0.7, 500);
+        if (e.look === 'stomp') this.cameras.main.shake(200, 0.005);
+        break;
+      }
+      case 'call': sfx.call(); break;
       case 'bump': sfx.bump(); break;
       case 'heal': this.floatUp(toScreen(this.world.kids[e.kid].pos), 'heart'); break;
-      case 'newWeapon': sfx.upgrade(); this.toast(TEXT.newWeapon(TEXT.weapons[e.weapon]), e.weapon); break;
+      case 'newWeapon': sfx.upgrade(); this.untried.add(e.weapon); this.toast(TEXT.newWeapon(TEXT.weapons[e.weapon], WEAPON_IDS.indexOf(e.weapon) + 1), e.weapon); break;
       case 'levelUp': this.levelUp(e.what, e.gift); break;
       case 'cleared': sfx.clear(); this.openShop(); break;
       case 'timeout': case 'won':
@@ -411,17 +462,30 @@ export class GameScene extends Phaser.Scene {
     this.sky.setFillStyle(color, this.sky.fillAlpha);
     this.tweens.add({ targets: this.sky, fillAlpha: alpha, duration: 1500 });
     const kinds = [...new Set(WAVES[w.wave])];
-    const width = Math.max(420, kinds.length * 92 + 60);
+    const count = kinds.length + 1; // the boss comes last, as a dark shape
+    const width = Math.max(420, count * 92 + 60);
     const box = this.add.container(640, 200, [
       panel(this, 0, 0, width, 210),
       label(this, 0, -68, TEXT.wave(w.wave + 1, w.waveCount), 42, '#356953'),
       ...kinds.map((k, i) => {
-        const img = this.add.image((i - (kinds.length - 1) / 2) * 92, 88, k).setOrigin(0.5, 1);
+        const img = this.add.image((i - (count - 1) / 2) * 92, 88, k).setOrigin(0.5, 1);
         return img.setScale(Math.min(84 / img.width, 116 / img.height));
       }),
+      this.add.image(((count - 1) / 2) * 92, 88, BOSS_ORDER[w.wave]).setOrigin(0.5, 1).setTintMode(Phaser.TintModes.FILL).setTint(COLOR.outline).setDisplaySize(92, 88),
+      label(this, ((count - 1) / 2) * 92, 50, '?', 44, '#ffffff'),
     ]).setDepth(HUD + 20).setScale(0);
     this.tweens.add({ targets: box, scale: 1, duration: 300, ease: 'Back.out' });
     this.tweens.add({ targets: box, scale: 0, delay: 2300, duration: 200, onComplete: () => box.destroy() });
+  }
+
+  private announceBoss(kind: BossKind) {
+    const box = this.add.container(640, 205, [
+      panel(this, 0, 0, 640, 230, 0xfff3cf), this.add.image(-205, 8, kind).setScale(0.44),
+      label(this, 100, -66, TEXT.bossComes, 27, '#d9622b'), label(this, 100, -10, TEXT.bosses[kind], 44, '#356953'),
+      label(this, 100, 48, TEXT.bossHints[kind], 22).setWordWrapWidth(380),
+    ]).setDepth(HUD + 20).setScale(0);
+    this.tweens.add({ targets: box, scale: 1, duration: 300, ease: 'Back.out' });
+    this.tweens.add({ targets: box, scale: 0, delay: 2700, duration: 200, onComplete: () => box.destroy() });
   }
 
   private help() {
@@ -429,7 +493,7 @@ export class GameScene extends Phaser.Scene {
     const auto = this.world.mode.autoFire;
     const lines = touch
       ? [label(this, 230, 600, TEXT.moveHelpTouch, 26), ...(auto ? [] : [label(this, 1050, 600, TEXT.shootHelpTouch, 26)])]
-      : [label(this, 640, 618, TEXT.helpKeys[this.world.difficulty], 24)];
+      : [label(this, 640, 602, TEXT.helpKeys[this.world.difficulty], 24)];
     for (const l of lines) {
       l.setStroke('#ffffff', 8).setDepth(HUD + 10);
       this.tweens.add({ targets: l, alpha: 0, delay: 8000, duration: 600, onComplete: () => l.destroy() });

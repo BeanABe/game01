@@ -3,6 +3,8 @@
 
 export type Difficulty = 'easy' | 'challenge';
 export type EnemyKind = 'dog' | 'cat' | 'thief' | 'dizzy' | 'thug' | 'alien' | 'zombie';
+export type BossKind = 'slime' | 'trash' | 'pumpkin' | 'ufo' | 'robot';
+export type VisitorKind = EnemyKind | BossKind | 'jelly'; // jelly = the slime's little helpers
 export type WeaponId = 'blaster' | 'radish' | 'tomato' | 'bow' | 'bat' | 'marble' | 'bubble';
 export type BuildingId = 'house' | 'lamp' | 'sprinkler' | 'tower' | 'cannon';
 export type UpgradeId = 'weapon' | BuildingId; // "weapon" = the one in hand
@@ -31,10 +33,11 @@ export const KID = {
 } as const;
 
 export const COMPANION = {
-  fireRateFactor: 0.45,
-  followDistance: 2,
-  personalSpace: 1.2,
-  seekPickupRadius: 4.5,
+  fireRateFactor: 0.5,
+  personalSpace: 1.1,
+  seekCalm: 9, // how far it walks for a treat when nothing is urgent
+  seekBusy: 1.8,
+  post: { x: 4.6, y: 5.6 }, // where it waits when there is nothing to do
   milkCooldown: 20,
   milkHeal: 2,
 } as const;
@@ -83,7 +86,7 @@ export interface EnemyDef {
   speed: number;
   coins: number;
   /** ram: bump the fence; sneak: climb in, steal, run; hover: fly in and shoot slow rings */
-  style: 'ram' | 'sneak' | 'hover';
+  style: 'ram' | 'sneak' | 'hover' | 'boss';
   power: number; // fence hearts per bump, or coins a thief can carry
 }
 
@@ -96,6 +99,44 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   alien: { hits: { easy: 5, challenge: 9 }, speed: 1.1, coins: 5, style: 'hover', power: 0 },
   zombie: { hits: { easy: 5, challenge: 9 }, speed: 0.75, coins: 3, style: 'ram', power: 1 },
 };
+
+/** toss: things fall on marked spots; stomp: shakes the fence; charge: runs in a straight line;
+ *  rings: slowing rings all around; call: more visitors come */
+export type BossAct = 'toss' | 'stomp' | 'charge' | 'rings' | 'call';
+export interface BossDef extends EnemyDef {
+  size: number; // added to every hit and bump distance
+  acts: readonly BossAct[];
+  calls: readonly VisitorKind[];
+  throws: 'peel' | 'fish';
+}
+
+/** One boss closes each wave, in this order. */
+export const BOSSES: Record<BossKind, BossDef> = {
+  slime: { hits: { easy: 38, challenge: 28 }, speed: 1.5, coins: 5, style: 'ram', power: 1, size: 0.55, acts: [], calls: ['jelly', 'jelly'], throws: 'peel' },
+  trash: { hits: { easy: 75, challenge: 120 }, speed: 1.1, coins: 6, style: 'boss', power: 1, size: 0.5, acts: ['toss', 'toss', 'stomp'], calls: [], throws: 'peel' },
+  pumpkin: { hits: { easy: 160, challenge: 210 }, speed: 1.2, coins: 7, style: 'boss', power: 1, size: 0.55, acts: ['charge', 'charge', 'stomp'], calls: [], throws: 'peel' },
+  ufo: { hits: { easy: 210, challenge: 290 }, speed: 1.3, coins: 8, style: 'boss', power: 1, size: 0.6, acts: ['rings', 'call', 'stomp'], calls: ['dog', 'alien'], throws: 'peel' },
+  robot: { hits: { easy: 320, challenge: 460 }, speed: 1.2, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['toss', 'charge', 'stomp', 'call', 'toss'], calls: ['cat', 'cat'], throws: 'fish' },
+};
+export const BOSS_ORDER = Object.keys(BOSSES) as BossKind[];
+
+export const VISITORS: Record<VisitorKind, EnemyDef> = {
+  ...ENEMIES, ...BOSSES,
+  jelly: { hits: { easy: 2, challenge: 3 }, speed: 1.4, coins: 1, style: 'ram', power: 1 },
+};
+
+export const BOSS = {
+  enterDelay: 2.6, // time to read its name
+  mend: 2, // fence hearts mended just before it comes
+  ramInterval: 4.5, // the slime needs a breather between hops
+  helperRamInterval: 5, // the little jellies tire quickly
+  warn: 1.2, // seconds between the mark on the ground and the bang
+  pause: 1.6,
+  angryPace: 1.6, // moves come faster below half health
+  chargeSpeed: 6.5,
+  dizzyTime: 2.6, // after running into the fence
+  dizzyDamage: 1.5, // hits count more meanwhile
+} as const;
 
 export const ENEMY = {
   spawnDistance: 6.5,

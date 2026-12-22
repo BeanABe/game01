@@ -1,5 +1,5 @@
 // Author: Vu Le Minh
-import type { BuildingId, EnemyKind, WeaponId } from '../config/tuning';
+import type { BossAct, BossKind, BuildingId, VisitorKind, WeaponId } from '../config/tuning';
 
 export interface Vec { x: number; y: number }
 export type KidId = 'bean' | 'be';
@@ -24,13 +24,27 @@ export interface Kid {
   energy: number;
   cooldown: number;
   milkCooldown: number;
+  target: number; // the visitor the companion is after
+  switchIn: number;
 }
 
-export type EnemyState = 'approach' | 'ram' | 'climbIn' | 'prowl' | 'steal' | 'flee' | 'climbOut' | 'leave' | 'hover';
+export type EnemyState = 'approach' | 'ram' | 'climbIn' | 'prowl' | 'steal' | 'flee' | 'climbOut' | 'leave' | 'hover' | 'boss';
+
+export interface BossState {
+  act: BossAct | null; // the move being prepared or done
+  turn: number;
+  wind: number;
+  windTotal: number;
+  rest: number;
+  lane: Vec | null; // where a charge will end
+  helpers: number; // times it has called little ones
+}
 
 export interface Enemy {
   id: number;
-  kind: EnemyKind;
+  kind: VisitorKind;
+  size: number; // extra body radius of a boss
+  boss?: BossState;
   pos: Vec;
   hp: number;
   maxHp: number;
@@ -50,6 +64,8 @@ export interface Shot {
   id: number; look: ShotLook; pos: Vec; vel: Vec; life: number; damage: number;
   push: number; hitRadius: number; splash: number; stun: number; slow: number; bounce: number; hit: number[];
 }
+/** A marked spot on the ground where something lands when the timer runs out. */
+export interface Zone { id: number; pos: Vec; from: Vec; r: number; timer: number; total: number; look: 'peel' | 'fish' | 'stomp' }
 export interface Ring { id: number; pos: Vec; vel: Vec; life: number }
 
 export type ItemKind = 'coin' | 'milk' | 'energy' | 'wand' | 'gift' | 'weapon';
@@ -61,10 +77,14 @@ export type GameEvent =
   | { type: 'attack'; kid: KidId; weapon: WeaponId }
   | { type: 'hit'; pos: Vec; enemy: number; look: ShotLook }
   | { type: 'boom'; pos: Vec; look: ShotLook }
-  | { type: 'pop'; pos: Vec; kind: EnemyKind }
+  | { type: 'pop'; pos: Vec; kind: VisitorKind }
   | { type: 'ram'; pos: Vec; atGate: boolean }
   | { type: 'towerShot'; from: 'tower' | 'cannon' }
   | { type: 'sprinkle' | 'coin' | 'milk' | 'energy' | 'wand' | 'climb' | 'steal' | 'ring' | 'cleared' | 'timeout' | 'won' }
   | { type: 'bump' | 'rest' | 'rise' | 'heal' | 'slowed'; kid: KidId }
+  | { type: 'boss'; kind: BossKind }
+  | { type: 'crash'; pos: Vec }
+  | { type: 'splat'; pos: Vec; look: Zone['look'] }
+  | { type: 'call' }
   | { type: 'newWeapon'; weapon: WeaponId }
   | { type: 'levelUp'; what: WeaponId | BuildingId; gift: boolean };

@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 
 const OUT = process.argv[2] ?? 'playtest-shots';
 const ONLY = process.argv[3]; // e.g. "idle" runs just that check
-const SPEED = 5;
+const SPEED = 6;
 mkdirSync(OUT, { recursive: true });
 
 const server = await createServer({ server: { port: 0 }, logLevel: 'error' });
@@ -24,7 +24,7 @@ const read = (page) => page.evaluate(() => {
   const me = w.kids[w.hero];
   const near = (list) => [...list].sort((a, b) => Math.hypot(a.pos.x - me.pos.x, a.pos.y - me.pos.y) - Math.hypot(b.pos.x - me.pos.x, b.pos.y - me.pos.y))[0]?.pos;
   return {
-    active, phase: w.phase, wave: w.wave, coins: w.coins, fence: w.fence, me: me.pos, kinds: w.enemies.map((e) => e.kind),
+    active, phase: w.phase, wave: w.wave, coins: w.coins, fence: w.fence, me: me.pos, kinds: w.enemies.map((e) => e.kind), boss: w.boss?.kind, mine: me.weapon, helper: w.kids[w.hero === 'bean' ? 'be' : 'bean'].weapon, moves: w.boss?.boss.act || w.zones.length > 0,
     foe: near(w.enemies), treat: near(w.pickups), buildings: w.buildings, arsenal: w.arsenal, chosen: w.chosen,
     outfits: scene.setup.outfits, fps: game.loop.actualFps, paused: !!scene.pauseBox, shop: scene.shopOpen,
     can: ['weapon', 'house', 'lamp', 'sprinkler', 'tower', 'cannon'].filter((id) => w.canUpgrade(id)),
@@ -70,6 +70,7 @@ async function play(name, setup) {
   const cdp = touch ? await context.newCDPSession(page) : null;
   const touches = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
   const must = (ok, what) => { if (!ok) throw new Error(`${name}: ${what}`); };
+  let picked = 'blaster'; // the last weapon chosen by hand
   const until = async (test, ms = 8000) => {
     for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(50)) if (test(await read(page))) return;
     throw new Error(`${name}: waited too long; state ${JSON.stringify(await read(page))}`);
@@ -91,6 +92,8 @@ async function play(name, setup) {
   };
   const seen = new Set();
   const kinds = new Set();
+  const helper = new Set();
+  const bossShots = new Set();
   const fps = [];
   let timeouts = 0;
   let breaks = 0;
@@ -103,6 +106,9 @@ async function play(name, setup) {
     if (s.phase === 'playing') {
       for (const k of s.kinds) kinds.add(k);
       fps.push(s.fps);
+      helper.add(s.helper);
+      must(s.mine === s.chosen, `the weapon in hand changed by itself: ${s.mine} instead of ${s.chosen}`);
+      if (s.boss && !bossShots.has(s.boss) && (s.moves || s.boss === 'slime')) { bossShots.add(s.boss); await shot(`4-boss-${s.boss}`); }
       if (!seen.has(s.wave) && s.kinds.length >= 3) { seen.add(s.wave); await shot(`4-wave${s.wave + 1}`); }
       // Once in every game: open the upgrades in the middle of a wave.
       if (!midWave && !touch && s.can.length) {
@@ -121,6 +127,7 @@ async function play(name, setup) {
         midWave++;
         continue;
       }
+      must(s.chosen === picked, `a pickup changed the weapon from ${picked} to ${s.chosen}`);
       // Use the newest weapon that was found, picked from the bar.
       const owned = Object.keys(s.arsenal);
       if (owned.at(-1) !== s.chosen && !touch) {
@@ -129,6 +136,7 @@ async function play(name, setup) {
         if (i % 2) await tap(...slot(i));
         else await page.keyboard.press(String(i + 1));
         await until((n) => n.chosen === owned.at(-1) || n.phase !== 'playing');
+        picked = (await read(page)).chosen;
         continue;
       }
       const goal = s.treat ?? { x: 3.6, y: 6.4 };
@@ -173,8 +181,9 @@ async function play(name, setup) {
   }
   await letGo();
   must(breaks === 4, `saw ${breaks} upgrade screens instead of 4`);
-  must(kinds.size === 7, `met only ${[...kinds]}`);
+  must(kinds.size === 13, `met only ${[...kinds]}`);
   must(Object.keys(s.arsenal).length >= 5, `found only ${Object.keys(s.arsenal)}`);
+  must(helper.size >= 3, `the companion only used ${[...helper]}`);
   must(s.buildings.house > 0, 'the house was never upgraded');
   await page.waitForTimeout(900);
   await shot('6-win');

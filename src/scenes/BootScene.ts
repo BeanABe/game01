@@ -2,12 +2,12 @@
 import * as Phaser from 'phaser';
 import { DOLLS, DOLL_FRAME } from '../config/dolls';
 import { TEXT } from '../config/text';
-import { ENEMIES, WEAPON_IDS } from '../config/tuning';
+import { VISITORS, WEAPON_IDS } from '../config/tuning';
 import { label, makeTextures } from '../entities/look';
 
 const PICTURES = [
-  ...Object.keys(DOLLS), ...Object.keys(ENEMIES), ...WEAPON_IDS,
-  'house', 'lamp', 'sprinkler', 'tower', 'cannon', 'coin', 'milk', 'energy', 'wand', 'gift',
+  ...Object.keys(DOLLS), ...Object.keys(VISITORS), ...WEAPON_IDS,
+  'house', 'lamp', 'sprinkler', 'tower', 'cannon', 'peel', 'fish', 'coin', 'milk', 'energy', 'wand', 'gift',
 ];
 
 export class BootScene extends Phaser.Scene {
