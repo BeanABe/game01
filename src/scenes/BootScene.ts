@@ -8,7 +8,7 @@ import { label, makeTextures } from '../entities/look';
 const PICTURES = [
   ...Object.keys(DOLLS), ...Object.keys(VISITORS), ...WEAPON_IDS,
   ...FORM_IDS.flatMap((f) => [`parent-${f}`, `parent-${f}-arm`, `parent-${f}-leg-l`, `parent-${f}-leg-r`]), 'shuttlecock',
-  ...Object.keys(DECOR), 'water-balloon', 'house-snow', 'school', 'kiosk',
+  ...Object.keys(DECOR).flatMap((d) => [d, `${d}-snow`]), 'snowball', 'icicle', 'water-balloon', 'house-snow', 'school', 'kiosk',
   'house', 'lamp', 'sprinkler', 'tower', 'cannon', 'peel', 'fish', 'coin', 'milk', 'energy', 'wand', 'gift',
 ];
 

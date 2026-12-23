@@ -99,6 +99,7 @@ export function makeTextures(scene: Phaser.Scene) {
   draw('smoke', 40, 40, (g) => g.fillStyle(0x4d5a73).fillCircle(20, 20, 16).fillStyle(0x8fa0bd).fillCircle(15, 14, 5));
   draw('juice', 32, 32, (g) => g.fillStyle(0xd93a2b).fillCircle(16, 16, 13).fillStyle(0xff8a6b).fillCircle(12, 12, 4));
   draw('ring', 80, 48, (g) => g.lineStyle(7, 0x5a9e34).strokeEllipse(40, 24, 66, 34).lineStyle(3, 0xc9f59b).strokeEllipse(40, 24, 66, 34));
+  draw('ring-ice', 80, 48, (g) => g.lineStyle(8, 0x3f8fc4).strokeEllipse(40, 24, 66, 34).lineStyle(3, 0xe2f7ff).strokeEllipse(40, 24, 66, 34));
   draw('glow', 256, 256, (g) => { for (let r = 126; r > 0; r -= 6) g.fillStyle(0xffd978, 0.022).fillCircle(128, 128, r); });
   draw('fence-icon', 40, 40, (g) => {
     for (const x of [5, 16, 27]) {

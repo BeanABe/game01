@@ -1,7 +1,7 @@
 // Author: Vu Le Minh
 import { describe, expect, it } from 'vitest';
 import {
-  BONUS, BOSS, BOSSES, BOSS_KINDS, COST, ENEMIES, FORMS, FORM_IDS, GUARDIAN, HOUSE_HEARTS, ITEM, KID, MODES, OUTFITS, PATHS, PLACES, PLACE_IDS, SPECIAL, WAVES, WEAPONS, WEAPON_IDS, YARD,
+  BONUS, BOSS, BOSSES, COST, ENEMIES, FORMS, FORM_IDS, GUARDIAN, HOUSE_HEARTS, ITEM, KID, MODES, OUTFITS, PATHS, PLACES, PLACE_IDS, SPECIAL, WAVES, WEAPONS, WEAPON_IDS, YARD, castOf,
   type BossKind, type Difficulty, type EnemyKind, type FormId, type ParentId, type PathId, type PlaceId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../src/config/tuning';
 import { dist, keepInYard, nearest, towards } from '../src/logic/geometry';
@@ -103,7 +103,7 @@ describe('yard', () => {
 });
 
 describe('visitors', () => {
-  it.each(PLACE_IDS)('%s: at least three kinds in every wave, and all seven kinds appear', (place) => {
+  it.each(PLACE_IDS)('%s: at least three kinds in every wave, and its whole cast appears', (place) => {
     const { waves, bosses } = PLACES[place];
     expect(waves).toHaveLength(5);
     expect(new Set(bosses).size).toBe(5);
@@ -111,14 +111,14 @@ describe('visitors', () => {
       expect(new Set(wave).size).toBeGreaterThanOrEqual(3);
       for (let i = 1; i < wave.length; i++) expect(wave[i]).not.toBe(wave[i - 1]);
     }
-    expect(new Set(waves.flat()).size).toBe(KINDS.length);
+    expect(new Set(waves.flat()).size).toBe(place === 'snow' ? 6 : 7);
   });
 
   it.each(KINDS)('%s does its own thing and never breaks the wave', (kind) => {
     const w = quiet('challenge', 5); // nobody shoots by themselves
     w.coins = 20;
     w.fence.hearts = w.fence.max = 1000;
-    w.kids.bean.rest = w.kids.be.rest = kind === 'alien' ? 0 : 9999;
+    w.kids.bean.rest = w.kids.be.rest = ENEMIES[kind].style === 'hover' ? 0 : 9999;
     const e = w.addEnemy(kind);
     e.hp = 1e9;
     let rings = 0;
@@ -143,6 +143,34 @@ describe('visitors', () => {
     w.shots.push({ id: 999, look: 'blaster', pos: { ...thief.pos }, vel: { x: 0, y: 0 }, life: 1, damage: 99, push: 0, hitRadius: 1, splash: 0, stun: 0, slow: 0, bounce: 0, hit: [] });
     w.step(DT, {});
     expect(w.pickups.filter((p) => p.kind === 'coin')).toHaveLength(ENEMIES.thief.coins + 6);
+  });
+});
+
+describe('snowy day', () => {
+  const snowy = PLACES.snow;
+  it('has visitors and bosses of its own', () => {
+    const others = PLACE_IDS.filter((p) => p !== 'snow').flatMap(castOf);
+    expect(castOf('snow').filter((k) => others.includes(k))).toEqual([]);
+    expect(castOf('snow')).toHaveLength(11);
+    expect(snowy.bosses).toHaveLength(5);
+  });
+
+  it('the imp marks a spot, throws, then bumps the fence', () => {
+    const w = quiet('challenge', 5, { place: 'snow' });
+    w.fence.hearts = w.fence.max = 1000;
+    const e = w.addEnemy('imp');
+    e.hp = 1e9;
+    let [thrown, bumpsBefore, hearts] = [false, 0, 0];
+    for (let t = 0; t < 30 && w.fence.hearts === 1000; t += DT) {
+      w.kids.bean.hearts = w.kids.be.hearts = hearts = 4;
+      w.step(DT, { bean: IDLE, be: IDLE });
+      const kinds = w.takeEvents();
+      if (!thrown) bumpsBefore += kinds.filter((ev) => ev.type === 'ram').length;
+      thrown ||= w.zones.some((z) => z.look === 'snowball');
+      if (kinds.some((ev) => ev.type === 'splat')) expect(Math.min(w.kids.bean.hearts, w.kids.be.hearts)).toBe(hearts - 1); // they stood still
+    }
+    expect([thrown, bumpsBefore]).toEqual([true, 0]);
+    expect(w.fence.hearts).toBe(999);
   });
 });
 
@@ -312,9 +340,9 @@ describe('bosses', () => {
     expect(w.pickups.some((p) => p.kind === 'weapon')).toBe(true);
   });
 
-  it('slime splits into little ones twice', () => {
+  it.each(['slime', 'frostking'] as const)('%s splits into little ones twice', (kind) => {
     const w = quiet('easy');
-    const e = w.addEnemy('slime');
+    const e = w.addEnemy(kind);
     for (let t = 0; t < 60 && e.hp > 0; t += DT) { w.fence.hearts = 9; w.step(DT, { bean: { ...IDLE, move: { x: 0, y: 0 } } }); }
     expect([e.hp, e.boss!.helpers]).toEqual([0, 2]);
   });
@@ -619,7 +647,7 @@ describe('balance', () => {
     for (const r of runs) {
       expect(r.w.phase).toBe('won');
       expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(1);
-      expect(r.met.size).toBe(KINDS.length + BOSS_KINDS.length + 2); // and the little jellies and balloons
+      expect(r.met.size).toBe(castOf('garden').length + 1); // and the balloons
       expect(Object.keys(r.w.arsenal)).toHaveLength(WEAPON_IDS.length);
     }
   });

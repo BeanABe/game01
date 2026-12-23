@@ -62,6 +62,7 @@ export interface Enemy {
   slow: number;
   bubble: number; // seconds left inside a bubble
   loot: number;
+  turn: number; // bumps and throws so far
   /** What a parent's weapon did to this visitor. */
   fx: { kind: FormId; time: number; tick: number; burn: number } | null;
 }
@@ -84,7 +85,7 @@ export interface Shot {
   push: number; hitRadius: number; splash: number; stun: number; slow: number; bounce: number; hit: number[]; form?: FormId;
 }
 /** A marked spot on the ground where something lands when the timer runs out. */
-export interface Zone { id: number; pos: Vec; from: Vec; r: number; timer: number; total: number; look: 'peel' | 'fish' | 'stomp' | 'splash' /* our own water balloon */ }
+export interface Zone { id: number; pos: Vec; from: Vec; r: number; timer: number; total: number; look: 'peel' | 'fish' | 'snowball' | 'icicle' | 'stomp' | 'splash' /* our own water balloon */ }
 export interface Ring { id: number; pos: Vec; vel: Vec; life: number }
 
 export type ItemKind = 'coin' | 'milk' | 'energy' | 'wand' | 'gift' | 'weapon';

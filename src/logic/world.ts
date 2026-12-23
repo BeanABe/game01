@@ -266,9 +266,10 @@ export class World {
     let outward: Vec = { x: 0, y: 1 };
     const roll = this.random();
     const boss = kind in BOSSES ? BOSSES[kind as keyof typeof BOSSES] : null;
-    const rammer = VISITORS[kind].style === 'ram';
+    const def = VISITORS[kind];
+    const rammer = def.style === 'ram';
     if (boss) entry = { x: YARD.gate.x, y: N + (rammer ? 0.9 : 0) };
-    else if (rammer && (kind === 'dog' || kind === 'thug' || roll < 0.5)) {
+    else if (rammer && (def.gate || roll < 0.5)) {
       const lane = (this.nextId % 3) - 1; // three fit side by side at the gate
       entry = { x: YARD.gate.x + lane * 0.75, y: N + 0.65 };
     } else if (roll < (rammer ? 0.7 : 0.5)) {
@@ -277,11 +278,11 @@ export class World {
       entry = { x: N + (rammer ? 0.65 : 0), y: 1.8 + this.random() * 4.8 };
       outward = { x: 1, y: 0 };
     }
-    const hp = (boss ? BOSS_HITS[this.wave] : VISITORS[kind].hits)[this.difficulty] * this.softness;
+    const hp = (boss ? BOSS_HITS[this.wave] : def.hits)[this.difficulty] * this.softness;
     const enemy: Enemy = {
       id: this.nextId++, kind, hp, maxHp: hp, state: 'approach', timer: 0, age: this.random() * 6, entry, outward,
       pos: { x: entry.x + outward.x * ENEMY.spawnDistance, y: entry.y + outward.y * ENEMY.spawnDistance },
-      push: { x: 0, y: 0 }, stun: 0, slow: 0, bubble: 0, loot: 0, fx: null,
+      push: { x: 0, y: 0 }, stun: 0, slow: 0, bubble: 0, loot: 0, turn: 0, fx: null,
       size: boss?.size ?? 0,
       boss: boss ? { act: null, turn: 0, wind: 0, windTotal: 1, rest: 1, lane: null, helpers: 0 } : undefined,
     };
@@ -561,13 +562,14 @@ export class World {
 
   private hurt(e: Enemy, damage: number, push: Vec, look: Shot['look']) {
     if (e.hp <= 0) return;
+    const def = VISITORS[e.kind];
     e.hp -= damage * (e.boss && e.stun > 0 ? BOSS.dizzyDamage : 1);
-    const heavy = (e.boss ? 0.04 : e.kind === 'thug' ? 0.35 : 1) * this.place.push;
+    const heavy = (e.boss ? 0.04 : def.heavy ? 0.35 : 1) * this.place.push;
     e.push = { x: push.x * heavy, y: push.y * heavy };
     this.events.push({ type: 'hit', pos: { ...e.pos }, enemy: e.id, look });
-    if (e.kind === 'slime' && e.hp > 0 && e.hp < e.maxHp * (1 - (e.boss!.helpers + 1) / 3)) {
+    if (isBoss(e) && BOSSES[e.kind].splits && e.hp > 0 && e.hp < e.maxHp * (1 - (e.boss!.helpers + 1) / 3)) {
       e.boss!.helpers++;
-      for (const kind of BOSSES.slime.calls) this.split(kind, e);
+      for (const kind of BOSSES[e.kind].calls) this.split(kind, e);
     }
     if (e.hp > 1e-6) return;
     e.hp = 0;
@@ -576,7 +578,7 @@ export class World {
     if (!this.guardian && e.kind !== 'balloon') this.love = Math.min(1, this.love + GUARDIAN.perPop);
     this.poppedInWave++;
     this.events.push({ type: 'pop', pos: { ...e.pos }, kind: e.kind, look });
-    for (let i = 0; i < VISITORS[e.kind].coins + e.loot; i++) this.drop('coin', e.pos);
+    for (let i = 0; i < def.coins + e.loot; i++) this.drop('coin', e.pos);
     if (e.boss) {
       // The party is over: helpers leave, treats rain down.
       this.zones = [];
@@ -586,14 +588,15 @@ export class World {
       return;
     }
     if (this.random() < this.place.coins) this.drop('coin', e.pos);
-    if (e.kind === 'jelly' || e.kind === 'balloon') return;
-    if (e.kind === 'thug' || this.poppedInWave === ITEM.weaponAtPop) this.dropWeapon(e.pos);
+    if (e.kind === 'balloon') return;
+    if (def.heavy || this.poppedInWave === ITEM.weaponAtPop) this.dropWeapon(e.pos);
+    if (def.small) return;
     const luck = this.random();
     const c = ITEM.dropChance;
     if (luck < c.milk) this.drop('milk', e.pos);
     else if (luck < c.milk + c.energy) this.drop('energy', e.pos);
     else if (luck < c.milk + c.energy + c.gift) this.drop('gift', e.pos);
-    else if (luck < c.milk + c.energy + c.gift + c.wand * (e.kind === 'alien' ? 8 : 1)) this.drop('wand', e.pos);
+    else if (luck < c.milk + c.energy + c.gift + c.wand * (def.lucky ? 8 : 1)) this.drop('wand', e.pos);
   }
 
   /** Little ones hop out of a big one. */
@@ -666,7 +669,7 @@ export class World {
 
     switch (e.state) {
       case 'approach':
-        if (e.kind === 'dizzy') { // sways from side to side
+        if (def.sways) {
           const sway = Math.cos(e.age * 2.4) * 1.3 * dt;
           e.pos = { x: e.pos.x + e.outward.y * sway, y: e.pos.y + e.outward.x * sway };
         }
@@ -678,7 +681,8 @@ export class World {
         if (dist(e.pos, e.entry) > 0.3) { this.walk(e, e.entry, speed, dt); break; }
         e.timer -= dt * (e.slow > 0 ? 0.5 : 1);
         if (e.timer <= 0) {
-          e.timer = e.boss ? BOSS.ramInterval : e.kind === 'jelly' ? BOSS.helperRamInterval : ENEMY.ramInterval;
+          if (def.lobs && e.turn++ % 2 === 0 && this.lob(e)) { e.timer = ENEMY.ramInterval; break; }
+          e.timer = e.boss ? BOSS.ramInterval : def.small ? BOSS.helperRamInterval : ENEMY.ramInterval;
           const atGate = e.outward.y > 0 && Math.abs(e.entry.x - YARD.gate.x) < 1;
           this.hitFence(def.power, { x: Math.min(YARD.size, e.entry.x), y: Math.min(YARD.size, e.entry.y) }, atGate);
         }
@@ -744,6 +748,15 @@ export class World {
     }
     if (['prowl', 'steal', 'flee', 'hover', 'boss'].includes(e.state)) e.pos = keepInYard(e.pos);
     this.bumpKids(e);
+  }
+
+  /** A snowball over the fence, onto a marked spot next to the nearest kid. */
+  private lob(e: Enemy): boolean {
+    const kid = nearest(e.pos, [this.kids.bean, this.kids.be].filter((k) => k.rest === 0));
+    if (!kid) return false;
+    const { r, timer } = ENEMY.lob;
+    this.host.addZone({ pos: { ...kid.pos }, from: { ...e.pos }, r, timer: timer / this.mode.speed, look: 'snowball' });
+    return true;
   }
 
   private grab(e: Enemy, coins: number) {

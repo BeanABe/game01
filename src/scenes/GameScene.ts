@@ -241,7 +241,7 @@ export class GameScene extends Phaser.Scene {
 
     for (const r of w.rings) {
       let img = this.rings.get(r.id);
-      if (!img) this.rings.set(r.id, (img = this.add.image(0, 0, 'ring')));
+      if (!img) this.rings.set(r.id, (img = this.add.image(0, 0, this.setup.place === 'snow' ? 'ring-ice' : 'ring')));
       const p = toScreen(r.pos);
       img.setPosition(p.x, p.y - 34).setScale(0.6 + (1 - r.life / 2) * 0.4).setDepth(depthOf(r.pos) + 2);
     }
@@ -342,7 +342,8 @@ export class GameScene extends Phaser.Scene {
 
     bar(830, 36, 270);
     this.waveText = label(this, 790, 36, '', 26).setDepth(HUD + 1);
-    this.add.image(893, 35, 'zombie').setCrop(0, 0, 400, 105).setOrigin(0.5, 0.22).setScale(0.36).setDepth(HUD + 1);
+    const [face, cut, origin] = this.setup.place === 'snow' ? ['penguin', 112, 0.26] as const : ['zombie', 105, 0.22] as const;
+    this.add.image(893, 35, face).setCrop(0, 0, 400, cut).setOrigin(0.5, origin).setScale(0.36).setDepth(HUD + 1);
     this.leftText = label(this, 932, 36, '', 26).setDepth(HUD + 1);
 
     // The boss bar sits beside the roof, where nothing else happens.
@@ -599,6 +600,7 @@ export class GameScene extends Phaser.Scene {
           this.burst('drop', p.x, p.y - 12, 14, 95, 0.9, 500);
           break;
         }
+        if (e.look === 'snowball' || e.look === 'icicle') this.burst('snowflake', p.x, p.y - 10, 7, 70, 0.6, 550);
         if (e.look === 'stomp') sfx.stomp(); else sfx.splat();
         this.burst('cloud', p.x, p.y, e.look === 'stomp' ? 16 : 6, e.look === 'stomp' ? 150 : 50, 0.7, 500);
         if (e.look === 'stomp') this.cameras.main.shake(200, 0.005);

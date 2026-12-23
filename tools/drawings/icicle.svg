@@ -1,0 +1,6 @@
+<!-- Author: Vu Le Minh -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 130" width="70" height="130">
+<g stroke="#2f6f96" stroke-width="5" stroke-linejoin="round">
+<path d="M8 22L26 5L48 8L62 26L44 122Z" fill="#a9e0f7"/><path d="M26 5L30 32L44 122L8 22Z" fill="#dff5fd"/><path d="M8 22L30 32L62 26" fill="none"/><path d="M30 32L48 8" fill="none"/>
+</g>
+</svg>

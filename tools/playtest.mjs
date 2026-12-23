@@ -130,7 +130,7 @@ async function play(name, setup) {
       fps.push(s.fps);
       helper.add(s.helper);
       must(s.mine === s.chosen, `the weapon in hand changed by itself: ${s.mine} instead of ${s.chosen}`);
-      if (s.boss && !bossShots.has(s.boss) && (s.moves || s.boss === 'slime')) { bossShots.add(s.boss); await shot(`4-boss-${s.boss}`); }
+      if (s.boss && !bossShots.has(s.boss) && (s.moves || ['slime', 'frostking'].includes(s.boss))) { bossShots.add(s.boss); await shot(`4-boss-${s.boss}`); }
       if (!seen.has(s.wave) && s.kinds.length >= 3) { seen.add(s.wave); await shot(`4-wave${s.wave + 1}`); }
       // Once in every game: open the upgrades in the middle of a wave.
       if (!midWave && !touch && s.phase === 'playing' && s.can.length) {
@@ -219,7 +219,7 @@ async function play(name, setup) {
   must(new Set(said).size >= 8, `few voices: ${said}`);
   must(said.some((v) => /^(dad|mom)-hello/.test(v)), 'no parent spoke');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('phd-save')));
-  must(saved.stars[s.place].every((n, i) => n >= s.stars[i]) && Object.keys(saved.met).length === 13, `save ${JSON.stringify(saved)}`);
+  must(saved.stars[s.place].every((n, i) => n >= s.stars[i]) && Object.keys(saved.met).length === (s.place === 'snow' ? 11 : 13), `save ${JSON.stringify(saved)}`);
   must(s.buildings.house > 0, 'the house was never upgraded');
   await page.waitForTimeout(900);
   await shot('6-win');
@@ -237,6 +237,8 @@ async function play(name, setup) {
   await tap(640, 632);
   await page.waitForTimeout(300);
   await shot('8-album');
+  await tap(390, 52);
+  await shot('8-album-snow');
   await tap(640, 652);
   await context.close();
   fps.sort((x, y) => x - y);

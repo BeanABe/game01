@@ -12,10 +12,12 @@ const N = YARD.size;
 const GATE_HALF = 1.05;
 const SLOPE = ISO.halfH / ISO.halfW;
 type G = Phaser.GameObjects.Graphics;
+/** Decorations wear snow on a snowy day. */
+export const decorPicture = (id: DecorId, snowy: boolean) => (snowy ? `${id}-snow` : id);
 /** Decorations stand on the free lawn on both sides of the house. */
 const DECOR_SPOTS: Record<DecorId, { x: number; y: number; scale: number }> = {
-  gnome: { x: 262, y: 312, scale: 0.7 }, pond: { x: 118, y: 322, scale: 0.9 }, kennel: { x: 1095, y: 312, scale: 0.8 },
-  windmill: { x: 318, y: 262, scale: 0.55 }, snowman: { x: 985, y: 262, scale: 0.68 }, rocket: { x: 1215, y: 290, scale: 0.62 },
+  pond: { x: 104, y: 326, scale: 0.6 }, rocket: { x: 232, y: 292, scale: 0.55 }, kennel: { x: 330, y: 256, scale: 0.75 },
+  shrine: { x: 915, y: 262, scale: 0.55 }, lantern: { x: 1048, y: 296, scale: 0.33 }, sakura: { x: 1186, y: 330, scale: 0.54 },
 };
 
 export class YardView {
@@ -39,7 +41,7 @@ export class YardView {
     this.bush({ x: 6.9, y: 0.5 }, 0.8);
     for (const id of decor) {
       const at = DECOR_SPOTS[id];
-      scene.add.image(at.x, at.y, id).setOrigin(0.5, 1).setScale(at.scale).setDepth(1 + at.y / 100);
+      scene.add.image(at.x, at.y, decorPicture(id, place === 'snow')).setOrigin(0.5, 1).setScale(at.scale).setDepth(1 + at.y / 100);
     }
     this.setLevel(0);
   }

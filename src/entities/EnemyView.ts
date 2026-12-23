@@ -1,29 +1,42 @@
 // Author: Vu Le Minh
 import * as Phaser from 'phaser';
-import { BOSS, BOSSES, ENEMY, FORMS, type VisitorKind } from '../config/tuning';
+import { BOSS, BOSSES, ENEMY, FORMS, VISITORS, castOf, type VisitorKind } from '../config/tuning';
 import type { Enemy } from '../logic/types';
 import { SPARKS } from './effects';
 import { depthOf, toScreen } from './iso';
 
-/** scale, how far it rocks, how high it hops, steps per second, drawn facing right? */
-export const LOOK: Record<VisitorKind, { scale: number; rock: number; hop: number; pace: number; right: boolean }> = {
+/** scale, how far it rocks, how high it hops, steps per second, drawn facing right?
+ *  floats: height above the ground; rolls: tumbles over when it charges */
+export const LOOK: Record<VisitorKind, { scale: number; rock: number; hop: number; pace: number; right: boolean; floats?: number; rolls?: true }> = {
   dog: { scale: 0.56, rock: 0.07, hop: 7, pace: 13, right: true },
   cat: { scale: 0.52, rock: 0.05, hop: 4, pace: 11, right: true },
   thief: { scale: 0.48, rock: 0.08, hop: 4, pace: 8, right: true },
   dizzy: { scale: 0.48, rock: 0.24, hop: 3, pace: 5, right: false },
   thug: { scale: 0.54, rock: 0.07, hop: 3, pace: 6, right: true },
-  alien: { scale: 0.48, rock: 0.05, hop: 0, pace: 3, right: true },
+  alien: { scale: 0.48, rock: 0.05, hop: 0, pace: 3, right: true, floats: 22 },
   zombie: { scale: 0.48, rock: 0.1, hop: 2, pace: 5, right: false },
   jelly: { scale: 0.17, rock: 0.04, hop: 14, pace: 7, right: true },
   balloon: { scale: 0.6, rock: 0.08, hop: 6, pace: 3, right: true },
   slime: { scale: 0.46, rock: 0.03, hop: 22, pace: 5, right: true },
   trash: { scale: 0.46, rock: 0.07, hop: 5, pace: 7, right: true },
-  pumpkin: { scale: 0.46, rock: 0.09, hop: 7, pace: 7, right: true },
-  ufo: { scale: 0.5, rock: 0.05, hop: 0, pace: 2, right: true },
+  pumpkin: { scale: 0.46, rock: 0.09, hop: 7, pace: 7, right: true, rolls: true },
+  ufo: { scale: 0.5, rock: 0.05, hop: 0, pace: 2, right: true, floats: 46 },
   robot: { scale: 0.5, rock: 0.04, hop: 5, pace: 6, right: true },
+  frostling: { scale: 0.5, rock: 0.04, hop: 14, pace: 7, right: true },
+  imp: { scale: 0.52, rock: 0.09, hop: 9, pace: 10, right: true },
+  fox: { scale: 0.52, rock: 0.05, hop: 7, pace: 13, right: false },
+  penguin: { scale: 0.48, rock: 0.13, hop: 3, pace: 8, right: true },
+  spirit: { scale: 0.5, rock: 0.06, hop: 0, pace: 3, right: false, floats: 24 },
+  bear: { scale: 0.54, rock: 0.07, hop: 4, pace: 6, right: true },
+  frostking: { scale: 0.92, rock: 0.03, hop: 22, pace: 5, right: true },
+  snowman: { scale: 0.64, rock: 0.05, hop: 12, pace: 6, right: true },
+  yeti: { scale: 0.76, rock: 0.08, hop: 9, pace: 8, right: true, rolls: true },
+  golem: { scale: 0.72, rock: 0.05, hop: 4, pace: 5, right: true },
+  snowbot: { scale: 0.6, rock: 0.02, hop: 2, pace: 12, right: true },
 };
 
 const BALLOONS = [0xff7b7b, 0x6fc3f2, 0x8fdc6b, 0xf7cf55, 0xd59bf0];
+const PALE = new Set(castOf('snow')); // white fur turns blue all over with the usual tint
 const isBig = (kind: VisitorKind) => kind in BOSSES;
 
 export class EnemyView {
@@ -41,7 +54,7 @@ export class EnemyView {
   private lastX: number | null = null;
 
   constructor(scene: Phaser.Scene, private kind: VisitorKind) {
-    this.shadow = scene.add.image(0, 0, 'shadow').setScale(isBig(kind) ? 2.1 : kind === 'thug' ? 1.2 : 0.95);
+    this.shadow = scene.add.image(0, 0, 'shadow').setScale(isBig(kind) ? 2.1 : VISITORS[kind].heavy ? 1.2 : 0.95);
     this.body = scene.add.image(0, 0, kind).setOrigin(0.5, 0.97);
     this.loot = scene.add.image(0, 0, 'coin').setScale(0.32).setVisible(false);
     this.stars = scene.add.image(0, 0, 'spiral').setVisible(false);
@@ -69,10 +82,9 @@ export class EnemyView {
     const still = e.stun > 0 || e.state === 'steal';
     const step = still ? 0 : Math.sin(e.age * look.pace);
     let lift = Math.abs(step) * look.hop;
-    if (this.kind === 'ufo') lift = 46 + Math.sin(e.age * 2.5) * 8;
+    if (look.floats) lift = look.floats + Math.sin(e.age * 2.7) * 7;
     if (this.kind === 'balloon') lift = 38 + Math.sin(e.age * 3) * 8;
     if (e.bubble > 0) lift += 16 + Math.sin(e.age * 5) * 4 + Math.min(1, e.bubble * 2) * 8;
-    if (this.kind === 'alien') lift = 22 + Math.sin(e.age * 3) * 6; // floats
     if (e.state === 'climbIn' || e.state === 'climbOut') lift += Math.sin((e.timer / ENEMY.climbTime) * Math.PI) * 62;
     const lunge = e.state === 'ram' && e.timer < 0.25 && !still ? (0.25 - e.timer) * 60 : 0;
     const depth = depthOf(e.pos);
@@ -86,10 +98,10 @@ export class EnemyView {
         if (wound > 0.8) { wide *= 1.12; tall *= 0.85; }
       } else if (b.act === 'charge') {
         if (b.wind > 0) { wide *= 1 + wound * 0.12; tall *= 1 - wound * 0.14; turn = Math.sin(e.age * 40) * 0.03; } // crouches and shivers
-        else turn = this.kind === 'pumpkin' ? this.body.rotation + (this.left ? -1 : 1) * dt * 14 : (this.left ? -0.25 : 0.25);
+        else turn = look.rolls ? this.body.rotation + (this.left ? -1 : 1) * dt * 14 : (this.left ? -0.25 : 0.25);
       }
     }
-    if (e.state === 'ram' && this.kind === 'slime' && !still) {
+    if (e.state === 'ram' && b && !still) {
       const t = 1 - Math.min(1, e.timer / 0.7);
       lift += Math.sin(t * Math.PI) * 60;
     }
@@ -112,7 +124,7 @@ export class EnemyView {
     if (fx === 'ice') this.body.setTint(0x9fdcff);
     else if (fx === 'laser') this.body.setTint(Math.sin(e.age * 40) > 0 ? 0x5fe9f5 : 0xc8fbff);
     else if (fx === 'fire') this.body.setTint(Math.sin(e.age * 20) > 0 ? 0xff9a6b : 0xffcf9a);
-    else if (this.flash > 0) this.body.setTint(0x9fdcff);
+    else if (this.flash > 0) this.body.setTint(PALE.has(this.kind) ? 0xd9f0ff : 0x9fdcff);
     else if (e.slow > 0) this.body.setTint(0xd8c8ff);
     else if (b && e.hp < e.maxHp / 2 && Math.sin(e.age * 7) > 0) this.body.setTint(0xffc2b0); // angry
     else if (this.kind === 'balloon') this.body.setTint(BALLOONS[e.id % BALLOONS.length]);
@@ -136,7 +148,7 @@ export class EnemyView {
     this.stars.setVisible(e.stun > 0 || e.slow > 0).setPosition(p.x, top - 4).setRotation(Math.sin(e.age * 6) * 0.3).setDepth(depth + 0.1);
     this.bar.clear();
     if (e.hp < e.maxHp && e.hp > 0 && !b) { // a boss has its own big bar
-      const w = this.kind === 'thug' ? 64 : 44;
+      const w = VISITORS[this.kind].heavy ? 64 : 44;
       this.bar.setDepth(depth + 0.1).fillStyle(0x4a3528).fillRoundedRect(p.x - w / 2 - 2, top - 14, w + 4, 10, 5);
       this.bar.fillStyle(0x7ed957).fillRoundedRect(p.x - w / 2, top - 12, Math.max(6, (w * e.hp) / e.maxHp), 6, 3);
     }

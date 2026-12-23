@@ -2,8 +2,9 @@
 // Every gameplay number lives here. Distances are in yard tiles, times in seconds.
 
 export type Difficulty = 'easy' | 'challenge';
-export type EnemyKind = 'dog' | 'cat' | 'thief' | 'dizzy' | 'thug' | 'alien' | 'zombie';
-export type BossKind = 'slime' | 'trash' | 'pumpkin' | 'ufo' | 'robot';
+export type EnemyKind = 'dog' | 'cat' | 'thief' | 'dizzy' | 'thug' | 'alien' | 'zombie'
+  | 'frostling' | 'imp' | 'fox' | 'penguin' | 'spirit' | 'bear'; // these six live in the snow
+export type BossKind = 'slime' | 'trash' | 'pumpkin' | 'ufo' | 'robot' | 'frostking' | 'snowman' | 'yeti' | 'golem' | 'snowbot';
 export type VisitorKind = EnemyKind | BossKind | 'jelly' | 'balloon'; // jelly = the slime's little helpers; balloon = bonus round
 export type WeaponId = 'blaster' | 'radish' | 'tomato' | 'bow' | 'bat' | 'marble' | 'bubble';
 export type BuildingId = 'house' | 'lamp' | 'sprinkler' | 'tower' | 'cannon';
@@ -95,16 +96,28 @@ export interface EnemyDef {
   /** ram: bump the fence; sneak: climb in, steal, run; hover: fly in and shoot slow rings */
   style: 'ram' | 'sneak' | 'hover' | 'boss' | 'drift';
   power: number; // fence hearts per bump, or coins a thief can carry
+  gate?: true; // always goes for the gate
+  heavy?: true; // hard to push, always drops a weapon
+  small?: true; // tires quickly at the fence and drops nothing special
+  sways?: true; // walks in a zigzag
+  lobs?: true; // throws a snowball over the fence before every bump
+  lucky?: true; // often drops the magic wand
 }
 
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
-  dog: { hits: { easy: 3, challenge: 4 }, speed: 1.5, coins: 2, style: 'ram', power: 1 },
+  dog: { hits: { easy: 3, challenge: 4 }, speed: 1.5, coins: 2, style: 'ram', power: 1, gate: true },
   cat: { hits: { easy: 2, challenge: 4 }, speed: 1.9, coins: 2, style: 'sneak', power: 3 },
   thief: { hits: { easy: 4, challenge: 6 }, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
-  dizzy: { hits: { easy: 4, challenge: 7 }, speed: 1.1, coins: 3, style: 'ram', power: 1 },
-  thug: { hits: { easy: 10, challenge: 18 }, speed: 0.8, coins: 6, style: 'ram', power: 2 },
-  alien: { hits: { easy: 5, challenge: 9 }, speed: 1.1, coins: 5, style: 'hover', power: 0 },
+  dizzy: { hits: { easy: 4, challenge: 7 }, speed: 1.1, coins: 3, style: 'ram', power: 1, sways: true },
+  thug: { hits: { easy: 10, challenge: 18 }, speed: 0.8, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
+  alien: { hits: { easy: 5, challenge: 9 }, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
   zombie: { hits: { easy: 5, challenge: 9 }, speed: 0.75, coins: 3, style: 'ram', power: 1 },
+  frostling: { hits: { easy: 3, challenge: 4 }, speed: 1.3, coins: 2, style: 'ram', power: 1, small: true },
+  imp: { hits: { easy: 4, challenge: 6 }, speed: 1.3, coins: 3, style: 'ram', power: 1, lobs: true },
+  fox: { hits: { easy: 2, challenge: 4 }, speed: 2.1, coins: 2, style: 'sneak', power: 3, sways: true },
+  penguin: { hits: { easy: 4, challenge: 7 }, speed: 1.2, coins: 4, style: 'sneak', power: 6 },
+  spirit: { hits: { easy: 5, challenge: 9 }, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
+  bear: { hits: { easy: 10, challenge: 18 }, speed: 0.85, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
 };
 
 /** toss: things fall on marked spots; stomp: shakes the fence; charge: runs in a straight line;
@@ -114,7 +127,8 @@ export interface BossDef extends EnemyDef {
   size: number; // added to every hit and bump distance
   acts: readonly BossAct[];
   calls: readonly VisitorKind[];
-  throws: 'peel' | 'fish';
+  throws: 'peel' | 'fish' | 'snowball' | 'icicle';
+  splits?: true; // little ones hop out of it twice
 }
 
 /** Shots needed by whichever boss closes wave 1, 2, ... */
@@ -124,17 +138,22 @@ export const BOSS_HITS: readonly Record<Difficulty, number>[] = [
 
 /** Bosses share BOSS_HITS, so any of them can close any wave. */
 export const BOSSES: Record<BossKind, BossDef> = {
-  slime: { hits: BOSS_HITS[0], speed: 1.5, coins: 5, style: 'ram', power: 1, size: 0.55, acts: [], calls: ['jelly', 'jelly'], throws: 'peel' },
+  slime: { hits: BOSS_HITS[0], speed: 1.5, coins: 5, style: 'ram', power: 1, size: 0.55, acts: [], calls: ['jelly', 'jelly'], throws: 'peel', splits: true },
   trash: { hits: BOSS_HITS[0], speed: 1.1, coins: 6, style: 'boss', power: 1, size: 0.5, acts: ['toss', 'toss', 'stomp'], calls: [], throws: 'peel' },
   pumpkin: { hits: BOSS_HITS[0], speed: 1.2, coins: 7, style: 'boss', power: 1, size: 0.55, acts: ['charge', 'charge', 'stomp'], calls: [], throws: 'peel' },
   ufo: { hits: BOSS_HITS[0], speed: 1.3, coins: 8, style: 'boss', power: 1, size: 0.6, acts: ['rings', 'call', 'stomp'], calls: ['dog', 'alien'], throws: 'peel' },
   robot: { hits: BOSS_HITS[0], speed: 1.2, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['toss', 'charge', 'stomp', 'call', 'toss'], calls: ['cat', 'cat'], throws: 'fish' },
+  frostking: { hits: BOSS_HITS[0], speed: 1.5, coins: 5, style: 'ram', power: 1, size: 0.55, acts: [], calls: ['frostling', 'frostling'], throws: 'snowball', splits: true },
+  snowman: { hits: BOSS_HITS[0], speed: 1, coins: 6, style: 'boss', power: 1, size: 0.5, acts: ['toss', 'toss', 'stomp'], calls: [], throws: 'snowball' },
+  yeti: { hits: BOSS_HITS[0], speed: 1.4, coins: 7, style: 'boss', power: 1, size: 0.5, acts: ['charge', 'stomp', 'charge'], calls: [], throws: 'snowball' },
+  golem: { hits: BOSS_HITS[0], speed: 1, coins: 8, style: 'boss', power: 1, size: 0.6, acts: ['toss', 'rings', 'stomp'], calls: [], throws: 'icicle' },
+  snowbot: { hits: BOSS_HITS[0], speed: 1.2, coins: 10, style: 'boss', power: 1, size: 0.6, acts: ['rings', 'charge', 'toss', 'call', 'stomp'], calls: ['fox', 'frostling'], throws: 'snowball' },
 };
 export const BOSS_KINDS = Object.keys(BOSSES) as BossKind[];
 
 export const VISITORS: Record<VisitorKind, EnemyDef> = {
   ...ENEMIES, ...BOSSES,
-  jelly: { hits: { easy: 2, challenge: 3 }, speed: 1.4, coins: 1, style: 'ram', power: 1 },
+  jelly: { hits: { easy: 2, challenge: 3 }, speed: 1.4, coins: 1, style: 'ram', power: 1, small: true },
   balloon: { hits: { easy: 0.5, challenge: 0.5 }, speed: 1.7, coins: 2, style: 'drift', power: 0 },
 };
 
@@ -142,7 +161,7 @@ export const BOSS = {
   enterDelay: 2.6, // time to read its name
   mend: 2, // fence hearts mended just before it comes
   ramInterval: 4.5, // the slime needs a breather between hops
-  helperRamInterval: 5, // the little jellies tire quickly
+  helperRamInterval: 5, // little ones tire quickly
   warn: 1.2, // seconds between the mark on the ground and the bang
   pause: 1.6,
   angryPace: 1.6, // moves come faster below half health
@@ -160,6 +179,7 @@ export const ENEMY = {
   ringEvery: 3.2,
   ringSpeed: 2.6,
   ringRange: 5,
+  lob: { r: 0.7, timer: 1.4 }, // a small snowball
 } as const;
 
 export const ITEM = {
@@ -321,7 +341,7 @@ export interface Place {
   coins: number; // chance of an extra coin per visitor
 }
 
-const LETTERS: Record<string, EnemyKind> = { d: 'dog', c: 'cat', t: 'thief', y: 'dizzy', g: 'thug', a: 'alien', z: 'zombie' };
+const LETTERS: Record<string, EnemyKind> = { d: 'dog', c: 'cat', t: 'thief', y: 'dizzy', g: 'thug', a: 'alien', z: 'zombie', l: 'frostling', i: 'imp', f: 'fox', p: 'penguin', s: 'spirit', b: 'bear' };
 const list = (...waves: string[]) => waves.map((w) => [...w].map((l) => LETTERS[l]));
 
 export const PLACES: Record<PlaceId, Place> = {
@@ -333,7 +353,7 @@ export const PLACES: Record<PlaceId, Place> = {
     water: 1.3, foeSpeed: 1.08, push: 1, coins: 0,
   },
   snow: {
-    stars: 12, waves: list('dydzcyd', 'zdctzydc', 'gydazctz', 'zgdaztycz', 'zgtazycgdza'), bosses: ['slime', 'ufo', 'trash', 'pumpkin', 'robot'],
+    stars: 12, waves: list('lipfilp', 'iplsfilp', 'pilbfslp', 'sipblfsib', 'bipslfbispl'), bosses: ['frostking', 'snowman', 'yeti', 'golem', 'snowbot'],
     water: 1, foeSpeed: 0.9, push: 2.2, coins: 0,
   },
   school: {
@@ -345,8 +365,13 @@ export const PLACES: Record<PlaceId, Place> = {
     water: 1, foeSpeed: 1, push: 1, coins: 0.2,
   },
 };
+/** Everybody who can come to a place, bosses and their little helpers included. */
+export const castOf = (id: PlaceId): VisitorKind[] => {
+  const { waves, bosses } = PLACES[id];
+  return [...new Set<VisitorKind>([...waves.flat(), ...bosses.flatMap((b) => BOSSES[b].calls), ...bosses])];
+};
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
 
 /** Garden decorations and the total stars that bring them. */
-export const DECOR = { gnome: 3, pond: 9, kennel: 16, windmill: 25, snowman: 36, rocket: 50 } as const;
+export const DECOR = { sakura: 0, pond: 3, lantern: 6, shrine: 10, kennel: 25, rocket: 50 } as const;
 export type DecorId = keyof typeof DECOR;

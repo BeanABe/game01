@@ -43,15 +43,15 @@ A short game that children can play on a computer or tablet: stop visitors, coll
 |---|---|---|
 | Home Garden | 0 | The basic game |
 | Rainy Day | 5 | Water does 30% more damage, visitors are 8% faster |
-| Snowy Day | 12 | Visitors slide 2.2 times further when hit and walk 10% slower |
+| Snowy Day | 12 | Its own visitors and bosses; they slide 2.2 times further when hit and walk 10% slower |
 | School Yard | 20 | 40% chance of an extra coin from each visitor |
 | Evening Park | 30 | Mostly aliens and zombies, 20% chance of an extra coin |
 
-Six decorations arrive at 3, 9, 16, 25, 36 and 50 stars. There are 75 stars in all.
+The cherry tree stands in the yard from the start. The koi pond arrives at 3 stars, the stone lantern at 6, the fox shrine at 10, the dog house at 25 and the rocket at 50. Each has a second picture with snow on it. There are 75 stars in all.
 
 ## Bosses
 
-The order below is for the Home Garden. Other places shuffle the bosses, and Mega Cat Robot always comes last.
+The order below is for the Home Garden. Rainy Day, School Yard and Evening Park shuffle the bosses, and Mega Cat Robot always comes last.
 
 | Wave | Boss | Moves |
 |---|---|---|
@@ -60,6 +60,16 @@ The order below is for the Home Garden. Other places shuffle the bosses, and Meg
 | 3 | Grumpy Pumpkin | Charges across the yard, stomps |
 | 4 | Mother Ship | Sends slowing rings all around, calls visitors, stomps |
 | 5 | Mega Cat Robot | Throws fish, charges, stomps, calls cats |
+
+Snowy Day has its own five:
+
+| Wave | Boss | Moves |
+|---|---|---|
+| 1 | Frost King | Hops on the fence, splits into frosty slimes twice |
+| 2 | Grumpy Snowman | Throws snowballs, stomps |
+| 3 | Baby Yeti | Rolls across the yard, stomps |
+| 4 | Icicle Golem | Drops icicles, sends slowing rings all around, stomps |
+| 5 | Snow Blower Bot | Slowing rings, charge, snowballs, calls a fox and a frosty slime, stomps |
 
 ## Structure
 

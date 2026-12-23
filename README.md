@@ -1,6 +1,6 @@
 # Peaceful House Defense
 
-A gentle 2.5D house-defense game for kids and families. Bean and Be guard their yard against seven kinds of naughty visitors, from fence-bumping dogs to coin-stealing thieves and floating aliens. Nobody gets hurt: a soaked visitor pops into a puff of white smoke and drops coins.
+A gentle 2.5D house-defense game for kids and families. Bean and Be guard their yard against naughty visitors, from fence-bumping dogs to coin-stealing thieves and floating aliens. Nobody gets hurt: a soaked visitor pops into a puff of white smoke and drops coins.
 
 ## Play
 
@@ -32,6 +32,8 @@ Esc pauses the game. The kid you don't pick guards the yard alone: chasing thiev
 
 A big boss closes every wave: Jelly King, Trash Muncher, Grumpy Pumpkin, Mother Ship and Mega Cat Robot. Red marks on the grass show where the next move will land.
 
+Snowy Day has visitors of its own: Frosty Slime, Snowball Imp, Arctic Fox, Penguin Bandit, Frost Spirit and Polar Bear. The imp stops at the fence and throws snowballs at the kids, so step off the red mark. The bosses there are Frost King, Grumpy Snowman, Baby Yeti, Icicle Golem and Snow Blower Bot.
+
 Bean's special move drops water balloons on visitors, and Be's puts them in bubbles. When the two kids stand close together, both moves happen at once and the fence is mended.
 
 ## Mom and Dad
@@ -49,7 +51,7 @@ Popping visitors slowly fills the pink family meter, and it fills faster when th
 
 ## Stars
 
-A wave gives up to three stars: one for finishing it, one for a strong fence and one for using the special move. The game keeps the best result of every wave on the device. Stars open new places (5 for Rainy Day, 12 for Snowy Day, 20 for School Yard, 30 for Evening Park) and decorations for the yard. The Sticker Book on the first screen shows everyone met so far. After waves 2 and 4 there is a ten-second bonus round.
+A wave gives up to three stars: one for finishing it, one for a strong fence and one for using the special move. The game keeps the best result of every wave on the device. Stars open new places (5 for Rainy Day, 12 for Snowy Day, 20 for School Yard, 30 for Evening Park) and decorations for the yard: a koi pond, a stone lantern, a fox shrine, a dog house and a rocket. The cherry tree is there from the start, and on a snowy day all of them are covered in snow. The Sticker Book on the first screen shows everyone met so far, on one page for the garden and one for the snow. After waves 2 and 4 there is a ten-second bonus round.
 
 To open everything at once, add `?unlock=all` to the address.
 
@@ -72,7 +74,7 @@ npm run playtest    # plays full games in Google Chrome with keys, mouse and tou
 npm run build       # type-check, then build into dist/
 ```
 
-`tools/cut_assets.py`, `tools/cut_kids.py` and `tools/cut_parents.py` cut most pictures in `public/assets/` out of the original artwork, which is not in this repository. The bosses, the school, the ice-cream shop and the decorations are drawn in `tools/drawings/`; after changing one, run `node tools/render_drawings.mjs`.
+`tools/cut_assets.py`, `tools/cut_kids.py` and `tools/cut_parents.py` cut most pictures in `public/assets/` out of the original artwork, which is not in this repository. `tools/cut_snow.py` cleans the snow visitors, the pond, the lantern, the shrine and the cherry tree. The other bosses, the school, the ice-cream shop, the dog house and the rocket are drawn in `tools/drawings/`; after changing one, run `node tools/render_drawings.mjs`.
 
 ## Credits
 
