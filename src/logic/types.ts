@@ -72,6 +72,10 @@ export interface Guardian {
   enter: number; // seconds until landing
   time: number; // seconds left
   cooldown: number;
+  target: number; // the visitor being dealt with
+  met: number[]; // visitors already dealt with in this round
+  blows: number; // since the last change of target
+  turn: number; // from which side they come, as an angle
 }
 
 export type ShotLook = WeaponId | FormId | 'arrow' | 'giant' | 'smoke';

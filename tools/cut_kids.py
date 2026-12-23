@@ -107,6 +107,25 @@ def place(rgb, mask, dx, dy):
     return frame
 
 
+def with_thigh(rgb, part, top, height=110, take=26, line=(74, 53, 40)):
+    """Grow a leg upwards behind the clothes, so no gap opens at the hip when it swings.
+
+    The rows just under the cut can hold bits of the hem, so they are painted over as well.
+    """
+    row = top + take
+    xs = np.where(part[row:row + 6].any(0))[0]
+    x0, x1 = int(xs.min()), int(xs.max())
+    inner = rgb[row:row + 14, x0 + 12:x1 - 11][part[row:row + 14, x0 + 12:x1 - 11]]
+    im = Image.fromarray(rgb)
+    shape = Image.new("1", im.size)
+    box = (x0, row - height, x1, row + 40)
+    ImageDraw.Draw(shape).rounded_rectangle(box, (x1 - x0) // 2 - 1, fill=1)
+    ImageDraw.Draw(im).rounded_rectangle(box, (x1 - x0) // 2 - 1, fill=tuple(int(v) for v in np.median(inner, 0)), outline=line, width=8)
+    above = np.arange(rgb.shape[0])[:, None] < row
+    grown = np.where((above & np.asarray(shape))[..., None], np.asarray(im), rgb)
+    return grown, (part & ~above) | (above & np.asarray(shape))
+
+
 def draw_arm(sleeve, line, short):
     """An arm pointing right from a shoulder at (60, 60)."""
     im = Image.new("RGBA", FRAME)
@@ -176,6 +195,9 @@ def make(name):
     leg_line = (74, 53, 40)
     left_art = outlined(art, left, left | right, leg_line, 6)
     right_art = outlined(art, right, left | right, leg_line, 6)
+    cut_at = max(int(np.where(left)[0].min()), int(np.where(right)[0].min()))
+    left_art, left = with_thigh(left_art, left, cut_at)
+    right_art, right = with_thigh(right_art, right, cut_at)
 
     feet = np.where(left | right)
     dx = FEET[0] - (int(feet[1].min()) + int(feet[1].max())) // 2

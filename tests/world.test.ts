@@ -387,6 +387,42 @@ describe('building paths', () => {
   });
 });
 
+describe('moving helpers', () => {
+  it('works only for what is built, stays on the grass and keeps some room', () => {
+    const w = quiet();
+    expect(w.moveHelper('cannon', { x: 5, y: 6 })).toBe(false);
+    expect(w.hasHelpers).toBe(false);
+    w.buildings.cannon = w.buildings.tower = 1;
+    expect(w.moveHelper('cannon', { x: 5, y: 6 })).toBe(true);
+    expect(w.spots.cannon).toEqual({ x: 5, y: 6 });
+    expect(w.moveHelper('tower', { x: 5.2, y: 6 })).toBe(false); // the cannon stands there
+    w.moveHelper('tower', { x: 1, y: 1 }); // the house is there
+    expect(w.spots.tower.x >= YARD.house.x || w.spots.tower.y >= YARD.house.y).toBe(true);
+    w.moveHelper('tower', { x: 20, y: 3 });
+    expect(w.spots.tower.x).toBeLessThan(YARD.size);
+  });
+
+  it('a moved sprinkler sprays where it stands now', () => {
+    const w = quiet();
+    w.buildings.sprinkler = 1;
+    for (const k of [w.kids.bean, w.kids.be]) k.rest = 99;
+    const e = Object.assign(w.addEnemy('zombie'), { hp: 100, maxHp: 100, stun: 99, pos: { x: 7, y: 1 } });
+    for (let i = 0; i < 180; i++) w.step(DT, { bean: IDLE });
+    expect(e.hp).toBe(100);
+    w.moveHelper('sprinkler', { x: 6, y: 2 });
+    for (let i = 0; i < 180; i++) w.step(DT, { bean: IDLE });
+    expect(e.hp).toBeLessThan(100);
+  });
+
+  it('tower and cannon reach the gate and both fences from their first spots', () => {
+    const w = quiet();
+    w.buildings.tower = w.buildings.cannon = 1;
+    for (const p of [{ x: YARD.gate.x, y: YARD.size + 0.65 }, { x: 6.8, y: YARD.size + 0.65 }, { x: YARD.size + 0.65, y: 1.8 }]) {
+      for (const id of ['tower', 'cannon'] as const) expect(dist(w.spots[id], p)).toBeLessThan(w.reachOf(id));
+    }
+  });
+});
+
 describe('outfits', () => {
   it('give every kid five different helps', () => {
     for (const kid of ['bean', 'be']) expect(new Set([1, 2, 3, 4, 5].map((n) => OUTFITS[`${kid}-${n}`])).size).toBe(5);
@@ -505,6 +541,35 @@ describe('Mom and Dad', () => {
     expect(share).toBeLessThan(0.6);
   });
 
+  it.each(FORM_IDS.flatMap((f) => [1, 2, 3, 4].map((seed) => [f, seed] as const)))('%s keeps moving, runs out over the fence and visits everybody (%i)', (form, seed) => {
+    const w = quiet('challenge', seed);
+    const spots = [{ x: 1.5 + seed * 0.8, y: 8.6 }, { x: 4.5 + seed * 0.4, y: 6.6 - seed * 0.5 }, { x: 8.7, y: 1.5 + seed }];
+    const foes = spots.map(() => Object.assign(w.addEnemy('zombie'), { hp: 1000, maxHp: 1000 }));
+    w.love = 1;
+    w.call(FORMS[form].who);
+    Object.assign(w.guardian!, { form });
+    let walked = 0;
+    let still = 0;
+    let longest = 0;
+    let outside = false;
+    for (let i = 0; i < 7 * 60; i++) {
+      foes.forEach((e, k) => { e.pos = { ...spots[k] }; });
+      const before = { ...w.guardian!.pos };
+      w.step(DT, { bean: IDLE, be: IDLE });
+      if (!w.guardian) break;
+      const { pos } = w.guardian;
+      walked += dist(before, pos);
+      still = w.guardian.enter > 0 || dist(before, pos) > 1e-3 ? 0 : still + DT;
+      longest = Math.max(longest, still);
+      outside ||= pos.x > YARD.size || pos.y > YARD.size;
+      expect(pos.x < YARD.house.x - 0.01 && pos.y < YARD.house.y - 0.01).toBe(false); // never inside the house
+    }
+    expect(foes.every((e) => e.hp < 1000)).toBe(true);
+    expect(longest).toBeLessThan(1);
+    expect(walked).toBeGreaterThan(7);
+    expect(outside).toBe(true);
+  });
+
   it('can be called about once in every wave', () => {
     const w = new World('easy', 'bean', seeded(5));
     w.fence = { hearts: 999, max: 999 };
@@ -583,7 +648,7 @@ describe('balance', () => {
       expect(r.timeouts[0]).toBe(0);
       expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(4);
     }
-    const lazy = seeds.map((s) => playAll('challenge', s, () => HOLD_FIRE)); // stands still, holds Space
+    const lazy = seeds.map((s) => playAll('challenge', s, () => HOLD_FIRE)); // stands still, holds the fire key
     report('challenge standing still', lazy);
     for (const r of lazy) expect([r.w.phase, r.timeouts[0] <= 1]).toEqual(['won', true]);
   });

@@ -15,7 +15,29 @@ export class ShopScene extends Phaser.Scene {
 
   private rung = false;
 
-  create() { this.rung = false; this.render(); }
+  create({ again = false } = {}) {
+    this.rung = again; // the stars ring in only once
+    this.render();
+    const openedAt = performance.now();
+    this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
+      if (e.repeat || performance.now() - openedAt < 500) return; // the press that opened it does not close it
+      if (e.code === 'Space') this.leave();
+      if (e.code === 'KeyM' && this.host.world.hasHelpers) this.arrange();
+    });
+  }
+
+  private leave() {
+    sfx.tap();
+    this.scene.stop();
+    this.host.closeShop();
+  }
+
+  /** Off to the yard to carry the helpers around, then back here. */
+  private arrange() {
+    sfx.tap();
+    this.scene.stop();
+    this.host.arrange(true);
+  }
 
   private get host() { return this.scene.get('game') as GameScene; }
 
@@ -32,11 +54,8 @@ export class ShopScene extends Phaser.Scene {
     label(this, 1050, 66, String(w.coins), 36);
     (['weapon', ...BUILDINGS] as UpgradeId[]).forEach((id, i) => this.card(id, 310 + (i % 3) * 330, 244 + Math.floor(i / 3) * 236));
     if (between && this.host.unlocked) label(this, 985, 642, this.host.unlocked, 25, '#d9622b').setWordWrapWidth(330);
-    button(this, 640, 642, 320, 76, 0xcdeaa8, [label(this, 0, 0, between ? TEXT.next : TEXT.keepPlaying, 32)], () => {
-      sfx.tap();
-      this.scene.stop();
-      this.host.closeShop();
-    });
+    button(this, 640, 642, 320, 76, 0xcdeaa8, [label(this, 0, 0, between ? TEXT.next : TEXT.keepPlaying, 32)], () => this.leave());
+    if (w.hasHelpers) button(this, 292, 642, 300, 66, 0xffe08a, [label(this, 0, 0, this.host.touch ? TEXT.moveHelpersTouch : TEXT.moveHelpers, 25)], () => this.arrange());
   }
 
   /** Three goals, three stars. New ones ring in one after the other. */

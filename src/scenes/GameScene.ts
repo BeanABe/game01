@@ -8,13 +8,13 @@ import { say, type ParentLine } from '../audio/voice';
 import { PARENT_ART } from '../config/parents';
 import { TEXT } from '../config/text';
 import {
-  BONUS, COST, DECOR, FORMS, GUARDIAN, SPECIAL, WEAPON_IDS, YARD, type BonusKind, type BossKind, type BuildingId, type DecorId, type FormId, type ParentId, type UpgradeId, type VisitorKind, type WeaponId,
+  BONUS, COST, DECOR, FORMS, GUARDIAN, SPECIAL, WEAPON_IDS, type BonusKind, type BossKind, type BuildingId, type DecorId, type FormId, type ParentId, type SpotId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../config/tuning';
 import { BuildingsView } from '../entities/BuildingsView';
 import { beam, gong, isForm, sendOff, SPARKS, sweep, trail } from '../entities/effects';
 import { EnemyView, LOOK } from '../entities/EnemyView';
 import { GuardianView } from '../entities/GuardianView';
-import { depthOf, toScreen } from '../entities/iso';
+import { depthOf, toScreen, toTile } from '../entities/iso';
 import { KidView } from '../entities/KidView';
 import { button, COLOR, label, panel } from '../entities/look';
 import { addWeather, THEMES } from '../entities/themes';
@@ -83,7 +83,9 @@ export class GameScene extends Phaser.Scene {
   private parentHint!: Phaser.GameObjects.Text;
   private guardian: GuardianView | null = null;
   private lastLine: ParentLine | null = null;
-  private touch = false;
+  touch = false;
+  /** Set while the player carries helpers around; the world stands still. */
+  private moving: { box: Phaser.GameObjects.Container; held: SpotId | null; fromShop: boolean } | null = null;
   private nextShout = 0; // battle cries keep a little distance
 
   constructor() { super('game'); }
@@ -99,13 +101,14 @@ export class GameScene extends Phaser.Scene {
     this.specialTapped = false;
     this.parentTapped = undefined;
     this.guardian = null;
+    this.moving = null;
     this.nextShout = 0;
     this.touch = this.sys.game.device.input.touch && window.matchMedia('(pointer: coarse)').matches;
 
     this.world = new World(setup.difficulty, setup.hero, Math.random, { place: setup.place, outfits: setup.outfits });
     this.yard = new YardView(this, setup.place, (Object.keys(DECOR) as DecorId[]).filter(decorShown));
     addWeather(this, setup.place);
-    this.buildings = new BuildingsView(this);
+    this.buildings = new BuildingsView(this, this.world);
     this.controls = new Controls(this, !this.world.mode.autoFire);
     this.kids = {
       bean: new KidView(this, setup.outfits.bean, setup.hero === 'bean'),
@@ -131,16 +134,26 @@ export class GameScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.HIDDEN, pause);
     });
     this.input.on('pointerdown', unlockAudio);
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { if (this.moving) this.moving.held = this.buildings.at(p.worldX, p.worldY); });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => { if (this.moving?.held && p.isDown) this.world.moveHelper(this.moving.held, toTile(p.worldX, p.worldY)); });
+    this.input.on('pointerup', () => { if (this.moving) this.moving.held = null; });
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       unlockAudio();
+      if (!e.repeat && this.moving && ['Space', 'KeyM'].includes(e.code)) { this.stopMoving(); return; }
+      if (!e.repeat && e.code === 'Space') this.openShop();
+      if (!e.repeat && e.code === 'KeyM') this.arrange(false);
       const id = WEAPON_IDS[Number(e.key) - 1];
-      if (id && !this.pauseBox && !this.shopOpen) this.pickWeapon(id);
+      if (id && !this.pauseBox && !this.shopOpen && !this.moving) this.pickWeapon(id);
     });
     this.input.keyboard?.on('keydown-ESC', () => (this.pauseBox ? this.resumeGame() : this.pauseGame()));
   }
 
   update(_time: number, delta: number) {
-    if (this.pauseBox || this.shopOpen) return;
+    if (this.moving) {
+      this.buildings.update();
+      this.buildings.arrange(true, this.moving.held);
+    }
+    if (this.pauseBox || this.shopOpen || this.moving) return;
     const speed = import.meta.env.DEV ? ((window as unknown as { phd: { speed: number } }).phd?.speed ?? 1) : 1;
     let left = Math.min(delta / 1000, 0.1) * speed; // a long hiccup slows the game instead of skipping ahead
     const dt = left;
@@ -168,6 +181,30 @@ export class GameScene extends Phaser.Scene {
       this.world.nextWave();
       this.announceWave();
     }
+  }
+
+  /** The world waits while helpers are dragged to better places. */
+  arrange(fromShop: boolean) {
+    if (fromShop) this.shopOpen = false;
+    if (this.moving || this.pauseBox || this.shopOpen || !this.world.hasHelpers || !['playing', 'cleared'].includes(this.world.phase)) return;
+    this.controls.reset();
+    const words = label(this, 0, -30, TEXT.moveHint, 27);
+    const done = button(this, 0, 28, 200, 58, 0xcdeaa8, [label(this, 0, 0, TEXT.done, 28)], () => this.stopMoving());
+    const box = this.add.container(640, 640, [panel(this, 0, 0, 620, 140, COLOR.cream), words, done]).setDepth(HUD + 40);
+    this.controls.off = true;
+    this.moving = { box, held: null, fromShop };
+  }
+
+  private stopMoving() {
+    if (!this.moving) return;
+    const { box, fromShop } = this.moving;
+    sfx.tap();
+    box.destroy();
+    this.moving = null;
+    this.controls.off = false;
+    this.buildings.arrange(false, null);
+    this.controls.reset();
+    if (fromShop) this.openShop(true);
   }
 
   retry() {
@@ -265,7 +302,7 @@ export class GameScene extends Phaser.Scene {
 
   private muzzleOf(s: Shot, fallback: Vec): Vec {
     if (s.look === 'arrow' || s.look === 'giant' || s.look === 'smoke') {
-      const p = toScreen(YARD[s.look === 'smoke' ? 'cannon' : 'tower']);
+      const p = toScreen(this.world.spots[s.look === 'smoke' ? 'cannon' : 'tower']);
       return { x: p.x, y: p.y - (s.look === 'smoke' ? 62 : 100) };
     }
     if (s.form) return this.guardian?.tip() ?? fallback;
@@ -284,7 +321,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawBuildings() {
-    this.buildings.update(this.world.buildings, this.world.lampRadius, this.world.paths.lamp === 1);
+    this.buildings.update();
     this.yard.setLevel(this.world.buildings.house);
   }
 
@@ -324,7 +361,7 @@ export class GameScene extends Phaser.Scene {
     this.add.image(1010, 36, 'coin').setScale(0.42).setDepth(HUD + 1);
     this.coinText = label(this, 1064, 36, '0', 30).setStroke('#ffffff', 6).setDepth(HUD + 1);
     this.shopArrow = this.add.image(-68, 0, 'up').setScale(0.85);
-    this.shopButton = button(this, 1160, 102, 214, 58, 0xffe08a, [this.shopArrow, label(this, 18, 0, TEXT.shop, 27)], () => this.openShop());
+    this.shopButton = button(this, 1160, 102, 214, 58, 0xffe08a, [this.shopArrow, label(this, 18, this.touch ? 0 : -7, TEXT.shop, 27), ...(this.touch ? [] : [label(this, 18, 17, TEXT.shopKey, 15)])], () => this.openShop());
     this.shopButton.setDepth(HUD);
   }
 
@@ -748,28 +785,26 @@ export class GameScene extends Phaser.Scene {
   }
 
   private help() {
-    const { touch } = this;
+    if (!this.touch) return;
     const auto = this.world.mode.autoFire;
-    const lines = touch
-      ? [label(this, 230, 600, TEXT.moveHelpTouch, 26), ...(auto ? [] : [label(this, 1050, 540, TEXT.shootHelpTouch, 26)])]
-      : [label(this, 28, 622, TEXT.helpKeys[this.world.difficulty], 22).setOrigin(0, 0.5).setAlign('left')];
+    const lines = [label(this, 230, 600, TEXT.moveHelpTouch, 26), ...(auto ? [] : [label(this, 1050, 540, TEXT.shootHelpTouch, 26)])];
     for (const l of lines) {
       l.setStroke('#ffffff', 8).setDepth(HUD + 10);
       this.tweens.add({ targets: l, alpha: 0, delay: 8000, duration: 600, onComplete: () => l.destroy() });
     }
   }
 
-  private openShop() {
-    if (this.shopOpen || this.pauseBox || !['playing', 'cleared'].includes(this.world.phase)) return;
+  private openShop(again = false) {
+    if (this.shopOpen || this.pauseBox || this.moving || !['playing', 'cleared'].includes(this.world.phase)) return;
     sfx.tap();
     this.shopOpen = true;
     this.controls.reset();
-    this.scene.launch('shop');
+    this.scene.launch('shop', { again });
     this.scene.bringToTop('shop');
   }
 
   private pauseGame() {
-    if (this.pauseBox || this.shopOpen || !['playing', 'bonus'].includes(this.world.phase)) return;
+    if (this.pauseBox || this.shopOpen || this.moving || !['playing', 'bonus'].includes(this.world.phase)) return;
     pauseMusic(true);
     this.controls.reset();
     this.tweens.pauseAll();

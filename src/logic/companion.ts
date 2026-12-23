@@ -103,7 +103,7 @@ function houseBetween(from: Vec, to: Vec): boolean {
   return (left(from) && back(to)) || (back(from) && left(to));
 }
 
-function route(from: Vec, to: Vec): Vec {
+export function route(from: Vec, to: Vec): Vec {
   const { house } = YARD;
   if (houseBetween(from, to)) {
     const corner = { x: house.x + 0.5, y: house.y + 0.5 };

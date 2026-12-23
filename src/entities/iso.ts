@@ -9,6 +9,12 @@ export const toScreen = (p: Vec): Vec => ({
   y: ISO.y + (p.x + p.y) * ISO.halfH,
 });
 
+/** The yard tile under a point on the screen. */
+export function toTile(x: number, y: number): Vec {
+  const [a, b] = [(x - ISO.x) / ISO.halfW, (y - ISO.y) / ISO.halfH];
+  return { x: (a + b) / 2, y: (b - a) / 2 };
+}
+
 /** A direction on the screen as a unit direction on the ground (length capped at 1). */
 export function toGround(sx: number, sy: number): Vec {
   const x = sx / ISO.halfW / 2 + sy / ISO.halfH / 2;

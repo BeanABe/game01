@@ -15,12 +15,19 @@ export const YARD = {
   gate: { x: 2.3, y: 7.5 },
   house: { x: 3.5, y: 4.9 }, // the house fills the back corner from (0,0) to here
   porch: { x: 4, y: 3.4 }, // where thieves look for the piggy bank
+} as const;
+
+/** Where helpers stand at first. The player can carry them anywhere on the grass. */
+export const SPOTS = {
   lamp: { x: 0.8, y: 6.8 },
   lamp2: { x: 6.9, y: 6.9 },
   sprinkler: { x: 4.4, y: 6.7 },
   tower: { x: 6.7, y: 1.5 },
   cannon: { x: 6.6, y: 4.6 },
 } as const;
+export type SpotId = keyof typeof SPOTS;
+export const SPOT_OWNER = { lamp: 'lamp', lamp2: 'lamp', sprinkler: 'sprinkler', tower: 'tower', cannon: 'cannon' } as const satisfies Record<SpotId, BuildingId>;
+export const SPOT_GAP = 0.9; // room between two helpers
 
 export const KID = {
   speed: 3.3,
@@ -72,9 +79,9 @@ export const HIT_RADIUS = 0.6;
 
 export const TOWERS = {
   // One entry per level; level 0 = not built.
-  sprinkler: { radius: 2.8, damage: [0, 0.6, 1, 1.4], interval: [0, 1.4, 1.1, 0.8] },
-  tower: { range: 6, damage: [0, 2, 2.6, 3.2], interval: [0, 1.7, 1.3, 0.9] },
-  cannon: { range: 5.5, damage: [0, 2.5, 3.5, 5], interval: [0, 3, 2.6, 2.2], splash: 1.4 },
+  sprinkler: { radius: 3, damage: [0, 0.6, 1, 1.4], interval: [0, 1.4, 1.1, 0.8] },
+  tower: { range: 8, damage: [0, 2, 2.6, 3.2], interval: [0, 1.7, 1.3, 0.9] },
+  cannon: { range: 7.5, damage: [0, 2.5, 3.5, 5], interval: [0, 3, 2.6, 2.2], splash: 1.4 },
   lamp: { radius: [0, 2, 2.6, 3.2], slow: [1, 0.8, 0.7, 0.6], rangeBonus: 1.2 },
 } as const;
 
@@ -247,7 +254,10 @@ export const GUARDIAN = {
   perPop: 0.06,
   perSlip: 0.06, // every lost fence heart brings Mom and Dad closer
   enter: 0.8,
-  stay: 10,
+  stay: 7,
+  roam: 3.4, // how far beyond the fence they run
+  lowest: 14.6,
+  blows: 2, // then on to the next visitor
   idleClock: 0.3, // time passes slowly while there is nobody to chase
   power: [2.2, 3, 5, 6.5, 9], // per wave
   landRadius: 2.6, landPush: 7, landStun: 0.8,
@@ -261,6 +271,7 @@ export interface Form {
   every: number; // seconds between attacks
   power: number; // times GUARDIAN.power
   range: number;
+  near: number; // the distance they like to fight from
   speed: number; // how fast the parent runs
   push: number;
   stun: number;
@@ -273,12 +284,12 @@ export interface Form {
   bounce?: number;
 }
 export const FORMS: Record<FormId, Form> = {
-  shuttle: { who: 'dad', style: 'shot', every: 0.5, power: 0.8, range: 8, speed: 3, push: 7, stun: 1, bossStun: 0, slow: 0, time: 1, burn: 0, shotSpeed: 13, bounce: 2 },
-  sword: { who: 'dad', style: 'melee', every: 0.65, power: 0.8, range: 2, speed: 8, push: 3, stun: 1.2, bossStun: 0.2, slow: 0, time: 1.2, burn: 0 },
-  laser: { who: 'dad', style: 'beam', every: 0.3, power: 0.45, range: 8.5, speed: 3, push: 0.5, stun: 0, bossStun: 0, slow: 2.5, time: 2.5, burn: 0 },
-  pan: { who: 'mom', style: 'melee', every: 0.8, power: 0.95, range: 1.9, speed: 7, push: 1.5, stun: 1.6, bossStun: 0.4, slow: 0, time: 1.6, burn: 0 },
-  fire: { who: 'mom', style: 'shot', every: 0.75, power: 0.7, range: 7, speed: 3, push: 2, stun: 0, bossStun: 0, slow: 0, time: 3, burn: 0.12, shotSpeed: 8, splash: 1.3 },
-  ice: { who: 'mom', style: 'shot', every: 0.85, power: 0.9, range: 7, speed: 3, push: 0, stun: 2.6, bossStun: 0.5, slow: 3.5, time: 2.6, burn: 0, shotSpeed: 9, splash: 1.5 },
+  shuttle: { who: 'dad', style: 'shot', every: 0.5, power: 0.8, range: 8, near: 1.6, speed: 6, push: 7, stun: 1, bossStun: 0, slow: 0, time: 1, burn: 0, shotSpeed: 13, bounce: 2 },
+  sword: { who: 'dad', style: 'melee', every: 0.65, power: 0.8, range: 2, near: 1.1, speed: 9, push: 3, stun: 1.2, bossStun: 0.2, slow: 0, time: 1.2, burn: 0 },
+  laser: { who: 'dad', style: 'beam', every: 0.3, power: 0.45, range: 8.5, near: 1.8, speed: 5.5, push: 0.5, stun: 0, bossStun: 0, slow: 2.5, time: 2.5, burn: 0 },
+  pan: { who: 'mom', style: 'melee', every: 0.8, power: 0.95, range: 1.9, near: 1, speed: 8.5, push: 1.5, stun: 1.6, bossStun: 0.4, slow: 0, time: 1.6, burn: 0 },
+  fire: { who: 'mom', style: 'shot', every: 0.75, power: 0.7, range: 7, near: 1.7, speed: 5.5, push: 2, stun: 0, bossStun: 0, slow: 0, time: 3, burn: 0.12, shotSpeed: 8, splash: 1.3 },
+  ice: { who: 'mom', style: 'shot', every: 0.85, power: 0.9, range: 7, near: 1.5, speed: 5.5, push: 0, stun: 2.6, bossStun: 0.5, slow: 3.5, time: 2.6, burn: 0, shotSpeed: 9, splash: 1.5 },
 };
 export const FORM_IDS = Object.keys(FORMS) as FormId[];
 

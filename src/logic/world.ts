@@ -3,9 +3,9 @@
 // a scene calls step() every frame, draws the state and reacts to the events.
 import {
   BONUS, BOSS, BOSSES, BOSS_HITS, BREAK_REPAIR, COMPANION, COST, ENEMY, FORMS, FORM_IDS, GUARDIAN, HIT_RADIUS, HOUSE_HEARTS, ITEM, KID, MODES, OUTFITS, PATHS, PERK,
-  PLACES, RETRY, SPECIAL, STARS, TOWERS,
+  PLACES, RETRY, SPECIAL, SPOTS, SPOT_GAP, SPOT_OWNER, STARS, TOWERS,
   VISITORS, WEAPONS, WEAPON_IDS, YARD, weaponPower, isPath,
-  type BonusKind, type BuildingId, type Difficulty, type EnemyKind, type FormId, type Mode, type ParentId, type PathId, type Perk, type Place, type PlaceId, type UpgradeId, type VisitorKind, type WeaponId,
+  type BonusKind, type BuildingId, type Difficulty, type EnemyKind, type FormId, type Mode, type ParentId, type PathId, type Perk, type Place, type PlaceId, type SpotId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../config/tuning';
 import { isBoss, stepBoss, type BossHost } from './boss';
 import { pickWeapon, planCompanion, SWITCH_EVERY } from './companion';
@@ -34,6 +34,8 @@ export class World {
   popped = 0;
   freePicks = 0;
   buildings: Record<BuildingId, number> = { house: 0, lamp: 0, sprinkler: 0, tower: 0, cannon: 0 };
+  /** Where the helpers stand. */
+  spots: Record<SpotId, Vec> = structuredClone(SPOTS);
   /** Weapons found so far and their levels. */
   arsenal: Partial<Record<WeaponId, number>> = { blaster: 0 };
   chosen: WeaponId = 'blaster';
@@ -190,6 +192,25 @@ export class World {
       }
     } else this.arsenal[what as WeaponId]!++;
     this.events.push({ type: 'levelUp', what, gift });
+  }
+
+  get hasHelpers() { return Object.values(SPOT_OWNER).some((id) => this.buildings[id] > 0); }
+
+  /** Carry a helper to another spot on the grass, but not into the house or onto another helper. */
+  moveHelper(id: SpotId, to: Vec): boolean {
+    const p = keepInYard(to);
+    const taken = (Object.keys(this.spots) as SpotId[]).some((o) => o !== id && this.buildings[SPOT_OWNER[o]] > 0 && dist(this.spots[o], p) < SPOT_GAP);
+    if (taken || !this.buildings[SPOT_OWNER[id]]) return false;
+    this.spots[id] = p;
+    return true;
+  }
+
+  /** How far a helper reaches from where it stands. */
+  reachOf(id: SpotId): number {
+    const owner = SPOT_OWNER[id];
+    if (owner === 'lamp') return this.lampRadius;
+    if (owner === 'sprinkler') return TOWERS.sprinkler.radius * (this.paths.sprinkler === 0 ? PATHS.sprinkler.wide : 1);
+    return TOWERS[owner].range * (this.buildings.lamp ? TOWERS.lamp.rangeBonus : 1);
   }
 
   /** A gift box lifts the weapon in hand; coins once it is at the top. */
@@ -412,6 +433,7 @@ export class World {
     this.guardian = {
       who, form, aim, moving: false, pos: keepInYard({ x: hero.x + aim.x * 1.3, y: hero.y + aim.y * 1.3 }),
       enter: GUARDIAN.enter, time: GUARDIAN.stay, cooldown: 0.2,
+      target: 0, met: [], blows: 0, turn: 0,
     };
     this.events.push({ type: 'guardian', who, form });
     return true;
@@ -433,6 +455,7 @@ export class World {
 
   private readonly family: GuardianHost = ((w: World) => ({
     get enemies() { return w.enemies; },
+    get home() { const { pos } = w.kids[w.hero]; return { x: pos.x + 1, y: pos.y - 1 }; },
     get power() { return GUARDIAN.power[w.wave]; },
     emit: (e: GameEvent) => { w.events.push(e); },
     hurt: (e: Enemy, damage: number, push: Vec, form: FormId) => w.hurt(e, damage, push, form),
@@ -500,24 +523,23 @@ export class World {
     for (const k of ['sprinkler', 'tower', 'cannon'] as const) t[k] -= dt;
     const alive = this.enemies.filter((e) => e.hp > 0);
     if (sprinkler && t.sprinkler <= 0) {
-      const reach = TOWERS.sprinkler.radius * (this.paths.sprinkler === 0 ? PATHS.sprinkler.wide : 1);
-      const wet = alive.filter((e) => dist(e.pos, YARD.sprinkler) - e.size < reach);
+      const reach = this.reachOf('sprinkler');
+      const wet = alive.filter((e) => dist(e.pos, this.spots.sprinkler) - e.size < reach);
       if (wet.length) {
         t.sprinkler = TOWERS.sprinkler.interval[sprinkler];
         this.events.push({ type: 'sprinkle' });
         for (const e of wet) {
-          const away = towards(YARD.sprinkler, e.pos);
+          const away = towards(this.spots.sprinkler, e.pos);
           if (this.paths.sprinkler === 1) e.slow = Math.max(e.slow, PATHS.sprinkler.slow);
           this.hurt(e, TOWERS.sprinkler.damage[sprinkler] * this.place.water, { x: away.x * 2.5, y: away.y * 2.5 }, 'blaster');
         }
       }
     }
-    const reach = this.buildings.lamp ? TOWERS.lamp.rangeBonus : 1;
     for (const id of ['tower', 'cannon'] as const) {
       const level = id === 'tower' ? tower : cannon;
-      const range = TOWERS[id].range * reach;
+      const range = this.reachOf(id);
       if (!level || t[id] > 0) continue;
-      const near = alive.filter((e) => dist(e.pos, YARD[id]) <= range).sort((a, b) => dist(a.pos, YARD[id]) - dist(b.pos, YARD[id]));
+      const near = alive.filter((e) => dist(e.pos, this.spots[id]) <= range).sort((a, b) => dist(a.pos, this.spots[id]) - dist(b.pos, this.spots[id]));
       if (!near.length) continue;
       t[id] = TOWERS[id].interval[level];
       const isCannon = id === 'cannon';
@@ -525,7 +547,7 @@ export class World {
       const giant = !isCannon && path === 1;
       const count = !isCannon && path === 0 ? PATHS.tower.arrows : 1;
       for (let i = 0; i < count; i++) {
-        this.shoot(isCannon ? 'smoke' : giant ? 'giant' : 'arrow', YARD[id], towards(YARD[id], near[i % near.length].pos), {
+        this.shoot(isCannon ? 'smoke' : giant ? 'giant' : 'arrow', this.spots[id], towards(this.spots[id], near[i % near.length].pos), {
           damage: TOWERS[id].damage[level] * (giant ? PATHS.tower.giant : 1), speed: (isCannon ? 8 : 13) - i * 2, range: range + 0.5,
           push: isCannon ? 4 : giant ? 5 : 1.5, splash: isCannon ? TOWERS.cannon.splash * (path === 0 ? PATHS.cannon.wide : 1) : 0,
           stun: isCannon && path === 1 ? PATHS.cannon.stun : 0,
@@ -639,7 +661,7 @@ export class World {
 
     const def = VISITORS[e.kind];
     const lamp = this.buildings.lamp;
-    const lit = lamp > 0 && [YARD.lamp, YARD.lamp2].some((l) => dist(e.pos, l) < this.lampRadius);
+    const lit = lamp > 0 && [this.spots.lamp, this.spots.lamp2].some((l) => dist(e.pos, l) < this.lampRadius);
     const speed = def.speed * this.mode.speed * this.place.foeSpeed * (e.slow > 0 ? (e.boss ? 0.8 : 0.4) : 1) * (lit ? TOWERS.lamp.slow[lamp] : 1);
 
     switch (e.state) {
@@ -751,7 +773,7 @@ export class World {
     if (this.healTimer > 0) return;
     this.healTimer = PATHS.lamp.healEvery;
     for (const kid of [this.kids.bean, this.kids.be]) {
-      if ([YARD.lamp, YARD.lamp2].some((l) => dist(l, kid.pos) < this.lampRadius)) this.heal(kid, 1);
+      if ([this.spots.lamp, this.spots.lamp2].some((l) => dist(l, kid.pos) < this.lampRadius)) this.heal(kid, 1);
     }
   }
 

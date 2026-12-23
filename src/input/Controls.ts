@@ -14,10 +14,11 @@ export class Controls {
   private moveStick: Stick | null = null;
   private aimStick: Stick | null = null;
   private mouse: Phaser.Input.Pointer | null = null;
+  off = false; // true while a finger means something else, such as carrying a helper
 
   /** With manualAim off, dragging anywhere moves the kid. */
   constructor(private scene: Phaser.Scene, private manualAim: boolean) {
-    this.keys = (scene.input.keyboard?.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,E,Q,R') ?? {}) as Record<string, Phaser.Input.Keyboard.Key>;
+    this.keys = (scene.input.keyboard?.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,F,E,Q,R') ?? {}) as Record<string, Phaser.Input.Keyboard.Key>;
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer, over: unknown[]) => { if (!over.length) this.press(p); });
     scene.input.on('pointerup', (p: Phaser.Input.Pointer) => this.release(p));
     scene.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => this.release(p));
@@ -35,7 +36,7 @@ export class Controls {
     const move = { x: dir.x * push, y: dir.y * push };
 
     let aim: Vec | null = null;
-    let fire = down('SPACE');
+    let fire = down('F');
     const aimDrag = this.pull(this.aimStick);
     if (aimDrag) {
       fire = true;
@@ -57,6 +58,7 @@ export class Controls {
   }
 
   private press(p: Phaser.Input.Pointer) {
+    if (this.off) return;
     if (this.manualAim && !p.wasTouch) { this.mouse = p; return; }
     if (!this.manualAim || p.x < 640) this.moveStick ??= this.stick(p, 0x356953);
     else this.aimStick ??= this.stick(p, 0x5bb8ec);

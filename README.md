@@ -18,13 +18,15 @@ Pick a kid, dress both kids, choose a place, then choose Easy or Challenge. Each
 | | Easy | Challenge |
 |---|---|---|
 | Move | Arrow keys, WASD, or drag anywhere | Arrow keys, WASD, or drag on the left half |
-| Shoot | Automatic | Hold the mouse button, drag on the right half, or hold Space to aim at the nearest visitor |
+| Shoot | Automatic | Hold the mouse button, drag on the right half, or hold F to aim at the nearest visitor |
 | Change weapon | Keys 1 to 7, or tap the bar at the bottom | Same |
 | Special move | Key E, or tap the round button when it is full | Same |
 | Call Dad or Mom | Key Q or R, or tap a face when the pink ring is full | Same |
 | Upgrades | Cheaper, plus one free pick after a wave | Bought with coins |
 
-The yellow Upgrades button works at any time, also in the middle of a wave. It improves the weapon in hand, the house and its fence, two garden lamps, a sprinkler, an arrow tower and a smoke cannon. New weapons drop from visitors; walk over them to add them to the bar. The weapon in your hand changes only when you change it. The second level of a lamp, sprinkler, tower or cannon asks you to pick one of two directions.
+Space or the yellow Upgrades button opens the upgrades at any time, also in the middle of a wave. It improves the weapon in hand, the house and its fence, two garden lamps, a sprinkler, an arrow tower and a smoke cannon. New weapons drop from visitors; walk over them to add them to the bar. The weapon in your hand changes only when you change it. The second level of a lamp, sprinkler, tower or cannon asks you to pick one of two directions.
+
+Helpers can stand anywhere on the grass. Press M, or tap Move helpers in the upgrades, and drag them; a ring shows how far each one reaches. The game waits meanwhile.
 
 Esc pauses the game. The kid you don't pick guards the yard alone: chasing thieves, picking a fitting weapon, collecting coins and handing over milk.
 
@@ -34,7 +36,7 @@ Bean's special move drops water balloons on visitors, and Be's puts them in bubb
 
 ## Mom and Dad
 
-Popping visitors slowly fills the pink family meter, and it fills faster when the fence loses hearts. When it is full, call Dad or Mom. They drop into the yard as big as a boss, say a few kind words and help for about ten seconds. Their outfit is a surprise:
+Popping visitors slowly fills the pink family meter, and it fills faster when the fence loses hearts. When it is full, call Dad or Mom. They drop into the yard as big as a boss, say a few kind words and help for about seven seconds, running from visitor to visitor and jumping over the fence. Their outfit is a surprise:
 
 | | Weapon | What it does to visitors |
 |---|---|---|

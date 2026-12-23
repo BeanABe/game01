@@ -2,7 +2,7 @@
 
 Author: Vu Le Minh
 
-Each parent becomes two pictures: the body, and the arm (or hand) with the weapon,
+Each parent becomes four pictures: the body, two legs, and the arm (or hand) with the weapon,
 which turns around a joint in the game. Also writes src/config/parents.ts.
 
 Usage:  python tools/cut_parents.py [path/to/Origins]
@@ -53,6 +53,17 @@ FORMS = {
                      (2286, 1260), (2280, 1362), (2330, 1362), (2600, 900)],
                 patch=([(2374, 745), (2372, 812), (2410, 804), (2420, 770), (2420, 745)], (201, 207, 230), [(2372, 815), (2396, 810), (2412, 798), (2422, 772)])),
 }
+# Legs: outline of the left and of the right one, and the colour that continues behind the clothes.
+# Without a colour the legs are drawn in front of the body, because the cape hangs behind them.
+LEGS = {
+    "shuttle": ([(475, 1061), (614, 1089), (629, 1089), (629, 1409), (397, 1409), (397, 1061)], [(645, 1089), (767, 1056), (835, 1056), (835, 1409), (637, 1409)], (244, 170, 125)),
+    "sword": ([(1177, 1278), (1271, 1308), (1294, 1308), (1294, 1404), (1143, 1404), (1143, 1303)], [(1377, 1308), (1398, 1307), (1505, 1274), (1565, 1303), (1565, 1404), (1377, 1404)], (248, 248, 250)),
+    "laser": ([(1878, 939), (2090, 939), (2090, 1409), (1878, 1409)], [(2090, 939), (2317, 939), (2317, 1409), (2090, 1409)], (70, 76, 92)),
+    "pan": ([(417, 1092), (626, 1110), (626, 1398), (417, 1398)], [(631, 1110), (753, 1096), (824, 1096), (824, 1398), (631, 1398)], (52, 82, 122)),
+    "fire": ([(1188, 1050), (1299, 1066), (1339, 1037), (1339, 1148), (1321, 1169), (1321, 1388), (1137, 1388), (1137, 1125), (1188, 1125)], [(1339, 1037), (1432, 1066), (1486, 1044), (1486, 1125), (1515, 1132), (1515, 1388), (1327, 1388), (1327, 1158), (1339, 1148)], None),
+    "ice": ([(1941, 1081), (2095, 1102), (2095, 1388), (1899, 1388), (1899, 1117)], [(2100, 1102), (2244, 1085), (2285, 1117), (2285, 1388), (2100, 1388)], (55, 72, 100)),
+}
+CAPE = (150, 44, 54)
 SHUTTLECOCK = (850, 180, 1010, 350)
 OUTLINE = (52, 30, 28)
 
@@ -138,10 +149,39 @@ def cut(key, f):
         air = np.abs(rgb.astype(int) - rgb[4, 4].astype(int)).max(2) < 22
         arm_alpha[air & (yy < 430 - y0 + 0)] = 0.35
         arm_alpha *= arm
+    legs = []
+    *shapes, color = LEGS[key]
+    for side, points in zip("lr", shapes):
+        leg = biggest(solid & polygon(size, points, (x0, y0)))
+        leg_rgb = rgb.copy()
+        ys, xs = np.where(leg)
+        top = int(ys.min())
+        body &= ~leg
+        rows = np.where(leg[top + 30])[0]
+        a, b = int(rows.min()), int(rows.max())
+        pivot = ((a + b) // 2, top + 24)
+        if color:  # a round thigh hidden behind the clothes
+            im = Image.fromarray(leg_rgb)
+            shape = Image.new("1", size)
+            thigh = (a, top - 70, b, top + 60)
+            ImageDraw.Draw(shape).rounded_rectangle(thigh, (b - a) // 2 - 1, fill=1)
+            ImageDraw.Draw(im).rounded_rectangle(thigh, (b - a) // 2 - 1, fill=color, outline=OUTLINE, width=8)
+            add = np.asarray(shape) & (yy < top + 30) & ~leg
+            leg_rgb[add] = np.asarray(im)[add]
+            leg = leg | add
+        else:  # the cape shows where the leg was
+            low = 1160 - y0
+            hole = polygon(size, points, (x0, y0)) & solid & (yy < low)
+            body_rgb[hole] = CAPE
+            body |= hole
+        at, _ = save(leg_rgb, leg.astype(np.float32), f"parent-{key}-leg-{side}")
+        legs.append((pivot, at))
+    body = biggest(body)
     body_at, _ = save(body_rgb, body.astype(np.float32), f"parent-{key}")
     arm_at, arm_size = save(arm_rgb, arm_alpha, f"parent-{key}-arm")
     to = lambda p, at: [round((p[0] - x0 - at[0]) * SCALE, 1), round((p[1] - y0 - at[1]) * SCALE, 1)]  # noqa: E731
     return dict(feet=to(f["feet"], body_at), joint=to(f["pivot"], body_at), grip=to(f["pivot"], arm_at),
+                legs=[dict(hip=to((px + x0, py + y0), body_at), top=to((px + x0, py + y0), at)) for (px, py), at in legs], front=color is None,
                 tip=[round((f["tip"][i] - f["pivot"][i]) * SCALE, 1) for i in (0, 1)], behind="sleeve" in f)
 
 
@@ -152,6 +192,6 @@ if __name__ == "__main__":
     lines = ",\n".join(f"  {k}: {json.dumps(v)}" for k, v in found.items())
     (ROOT / "src/config/parents.ts").write_text(
         "// Author: Vu Le Minh\n// Written by tools/cut_parents.py. Pixels in the pictures: where the feet stand, where the arm\n"
-        "// joins the body, the same joint in the arm picture, and the weapon's tip measured from the joint.\n"
-        "export interface ParentArt { feet: number[]; joint: number[]; grip: number[]; tip: number[]; behind: boolean }\n"
+        "// joins the body, the same joint in the arm picture, the weapon's tip measured from the joint,\n// and each leg's hip in the body and in its own picture (front = drawn over the body).\n"
+        "export interface ParentArt { feet: number[]; joint: number[]; grip: number[]; tip: number[]; behind: boolean; legs: { hip: number[]; top: number[] }[]; front: boolean }\n"
         f"export const PARENT_ART = {{\n{lines},\n}} satisfies Record<string, ParentArt>;\n", encoding="utf-8", newline="\n")

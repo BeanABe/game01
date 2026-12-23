@@ -135,8 +135,9 @@ async function play(name, setup) {
       // Once in every game: open the upgrades in the middle of a wave.
       if (!midWave && !touch && s.phase === 'playing' && s.can.length) {
         await letGo();
-        await tap(1160, 102);
-        must((await read(page)).shop, 'the Upgrades button did not open the shop');
+        await page.keyboard.press('Space');
+        await page.waitForTimeout(GAP + 150);
+        must((await read(page)).shop, 'the Space key did not open the shop');
         await shot('4-shop-midwave');
         const now = await read(page);
         const pick = now.can[0];
@@ -144,7 +145,7 @@ async function play(name, setup) {
           await tap(...card(pick));
           must((await read(page)).coins < now.coins, 'buying mid-wave took no coins');
         }
-        await tap(640, 642);
+        await page.keyboard.press('Space');
         await until((n) => !n.shop);
         midWave++;
         continue;
@@ -340,6 +341,38 @@ async function parents() {
   console.log('parents: all six outfits work');
 }
 
+/** Carry a cannon with the mouse and with a finger, from the M key and from the shop. */
+async function helpers() {
+  for (const touch of [false, true]) {
+    const { page, tap, errors, context } = await open(touch);
+    await begin({ tap }, { hero: 'be', mode: 'challenge', wear: [1, 1] });
+    await page.waitForTimeout(500);
+    const spot = () => page.evaluate(() => { const w = window.phd.game.scene.getScene('game').world; return { ...w.spots.cannon, wave: w.kids.be.pos }; });
+    await page.evaluate(() => { const { world } = window.phd.game.scene.getScene('game'); Object.assign(world.buildings, { cannon: 1, tower: 1, lamp: 1 }); world.coins = 50; });
+    await page.waitForTimeout(500);
+    if (touch) { await tap(1160, 102); await tap(292, 642); } else await page.keyboard.press('m');
+    await page.waitForTimeout(300);
+    const [a, b] = [px(await spot()), px({ x: 3, y: 6 })];
+    const grab = { x: a.x, y: a.y - 30 };
+    if (touch) {
+      const cdp = await context.newCDPSession(page);
+      const send = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] });
+      await send('touchStart', grab); await page.waitForTimeout(60); await send('touchMove', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }); await page.waitForTimeout(60); await send('touchMove', b);
+      await page.waitForTimeout(120); await page.screenshot({ path: `${OUT}/helpers-touch.png` }); await send('touchEnd');
+    } else {
+      await page.mouse.move(grab.x, grab.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 });
+      await page.waitForTimeout(120); await page.screenshot({ path: `${OUT}/helpers-mouse.png` }); await page.mouse.up();
+    }
+    const now = await spot();
+    if (Math.hypot(now.x - 3, now.y - 6) > 0.3) throw new Error(`helpers: the cannon is at ${JSON.stringify(now)}`);
+    if (touch) { await tap(640, 668); await page.screenshot({ path: `${OUT}/helpers-shop.png` }); if (!(await read(page)).shop) throw new Error('helpers: did not return to the shop'); }
+    else { await page.keyboard.press('Space'); await page.waitForTimeout(200); if ((await read(page)).shop) throw new Error('helpers: Space opened the shop instead of finishing'); }
+    if (errors.length) throw new Error(`helpers: ${errors[0]}`);
+    await page.close();
+  }
+  console.log('helpers: moved by mouse and by touch');
+}
+
 const checks = {
   'easy-keys': (n) => play(n, { hero: 'be', mode: 'easy', touch: false, wear: [3, 4] }),
   'challenge-mouse': (n) => play(n, { hero: 'bean', mode: 'challenge', touch: false, wear: [2, 5], place: 'snow' }),
@@ -347,6 +380,7 @@ const checks = {
   idle,
   back: backButton,
   parents,
+  helpers,
   places,
 };
 const results = await Promise.allSettled(Object.entries(checks).filter(([n]) => !ONLY || n === ONLY).map(([n, run]) => run(n)));

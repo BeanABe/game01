@@ -84,10 +84,12 @@ export class KidView {
 
     if (resting) this.sit();
     else {
-      this.legL.setRotation(stride * 0.5).setY(this.joints.hip);
-      this.legR.setRotation(-stride * 0.5).setY(this.joints.hip);
-      this.upper.setY(-Math.abs(stride) * 7).setRotation(stride * 0.03);
-      this.cape.setRotation(stride * 0.08 - (kid.moving ? 0.12 : 0)).setY(this.joints.left.y - Math.abs(stride) * 7);
+      // Seen from the front: one foot steps out while the other one is lifted.
+      const step = kid.moving ? Math.cos(this.walk) : 0;
+      this.legL.setRotation(stride * (stride > 0 ? 0.36 : 0.2)).setY(this.joints.hip - Math.max(0, step) * 9);
+      this.legR.setRotation(-stride * (stride < 0 ? 0.36 : 0.2)).setY(this.joints.hip - Math.max(0, -step) * 9);
+      this.upper.setY(-Math.abs(stride) * 4).setRotation(stride * 0.03);
+      this.cape.setRotation(stride * 0.08 - (kid.moving ? 0.12 : 0)).setY(this.joints.left.y - Math.abs(stride) * 4);
       this.hold(kid, aim);
     }
     this.marker?.setPosition(p.x, p.y - 134 + Math.sin(performance.now() / 200) * 3).setDepth(depth + 0.2);

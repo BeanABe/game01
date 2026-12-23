@@ -2,7 +2,7 @@
 // Mom or Dad, as big as a boss: a body and a weapon arm that swings, plus a speech bubble.
 import * as Phaser from 'phaser';
 import { PARENT_ART } from '../config/parents';
-import { GUARDIAN, type FormId } from '../config/tuning';
+import { GUARDIAN, YARD, type FormId } from '../config/tuning';
 import type { Guardian, Vec } from '../logic/types';
 import { depthOf, toScreen } from './iso';
 import { COLOR, label } from './look';
@@ -20,6 +20,9 @@ export class GuardianView {
   private glow: Phaser.GameObjects.Image;
   private doll: Phaser.GameObjects.Container;
   private arm: Phaser.GameObjects.Image;
+  private legs: Phaser.GameObjects.Image[];
+  private walk = 0;
+  private hop = 0;
   private bubble: Phaser.GameObjects.Container | null = null;
   private bubbleLeft = 0;
   private age = 0;
@@ -33,7 +36,9 @@ export class GuardianView {
     const put = (img: Phaser.GameObjects.Image, [x, y]: number[]) => img.setOrigin(x / img.width, y / img.height);
     const body = put(scene.add.image(0, 0, `parent-${form}`), art.feet);
     this.arm = put(scene.add.image(art.joint[0] - art.feet[0], art.joint[1] - art.feet[1], `parent-${form}-arm`), art.grip);
-    this.doll = scene.add.container(0, 0, art.behind ? [this.arm, body] : [body, this.arm]);
+    this.legs = art.legs.map(({ hip, top }, i) => put(scene.add.image(hip[0] - art.feet[0], hip[1] - art.feet[1], `parent-${form}-leg-${i ? 'r' : 'l'}`), top));
+    const trunk = art.front ? [body, ...this.legs] : [...this.legs, body];
+    this.doll = scene.add.container(0, 0, art.behind ? [this.arm, ...trunk] : [...trunk, this.arm]);
     this.shadow = scene.add.image(0, 0, 'shadow').setDepth(20);
     this.glow = scene.add.image(0, 0, 'glow').setTint(GLOW[form]).setBlendMode(Phaser.BlendModes.ADD).setScale(1.5);
     this.weaponSide = art.tip[0] + art.joint[0] < art.feet[0] ? -1 : 1;
@@ -68,9 +73,16 @@ export class GuardianView {
     const drop = Math.max(0, g.enter) / GUARDIAN.enter;
     const to = toScreen({ x: g.pos.x + g.aim.x, y: g.pos.y + g.aim.y });
     if (Math.abs(to.x - p.x) > 8) this.flip = (to.x > p.x ? 1 : -1) * this.weaponSide;
-    const step = g.moving ? Math.sin(this.age * 13) : 0;
+    this.walk = g.moving ? this.walk + dt * 15 : 0;
+    const step = Math.sin(this.walk);
+    this.stepLegs(step, g.moving ? Math.cos(this.walk) : 0);
+    // Over the fence in one big jump.
+    const [fx, fy] = [Math.abs(g.pos.x - YARD.size), Math.abs(g.pos.y - YARD.size)];
+    const gap = Math.min(g.pos.y < YARD.size + 0.5 ? fx : 9, g.pos.x < YARD.size + 0.5 ? fy : 9);
+    const jump = gap < 0.6 ? Math.cos((gap / 0.6) * (Math.PI / 2)) * 80 : 0;
+    this.hop += (jump - this.hop) * Math.min(1, dt * 22);
     const breath = Math.sin(this.age * 3) * 0.012;
-    const lift = drop * drop * 520 + Math.abs(step) * 9;
+    const lift = drop * drop * 520 + Math.abs(step) * 5 + this.hop;
     const squash = drop === 0 ? Math.max(0, 0.18 - Math.max(0, this.age - GUARDIAN.enter)) : 0; // lands with bent knees
 
     this.swing += dt;
@@ -91,10 +103,20 @@ export class GuardianView {
     this.follow(dt);
   }
 
+  private stepLegs(stride: number, lift: number) {
+    const { legs, front } = PARENT_ART[this.form];
+    const k = front ? 0.55 : 1;
+    this.legs.forEach((leg, i) => {
+      const s = i ? -stride : stride;
+      leg.setRotation(s * (s > 0 ? 0.42 : 0.24) * k).setY(legs[i].hip[1] - PARENT_ART[this.form].feet[1] - Math.max(0, i ? -lift : lift) * (front ? 7 : 22));
+    });
+  }
+
   /** Waves goodbye and floats away; cleans up after itself. */
   leave(text: string) {
     this.doll.setAlpha(1);
     this.arm.setRotation(0);
+    this.stepLegs(0, 0);
     this.say(text, 9);
     const { scene } = this;
     scene.tweens.add({ targets: this.arm, rotation: 0.35 * this.weaponSide, duration: 170, yoyo: true, repeat: 3 });
