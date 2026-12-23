@@ -4,13 +4,16 @@ import * as Phaser from 'phaser';
 import { isOff, toggle, unlockAudio, type Channel } from '../audio/engine';
 import { pauseMusic, playSong } from '../audio/music';
 import { sfx } from '../audio/sfx';
-import { say } from '../audio/voice';
+import { say, type ParentLine } from '../audio/voice';
+import { PARENT_ART } from '../config/parents';
 import { TEXT } from '../config/text';
 import {
-  BONUS, COST, DECOR, SPECIAL, WEAPON_IDS, YARD, type BonusKind, type BossKind, type BuildingId, type DecorId, type UpgradeId, type WeaponId,
+  BONUS, COST, DECOR, FORMS, GUARDIAN, SPECIAL, WEAPON_IDS, YARD, type BonusKind, type BossKind, type BuildingId, type DecorId, type FormId, type ParentId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../config/tuning';
 import { BuildingsView } from '../entities/BuildingsView';
-import { EnemyView } from '../entities/EnemyView';
+import { beam, gong, isForm, sendOff, SPARKS, sweep, trail } from '../entities/effects';
+import { EnemyView, LOOK } from '../entities/EnemyView';
+import { GuardianView } from '../entities/GuardianView';
 import { depthOf, toScreen } from '../entities/iso';
 import { KidView } from '../entities/KidView';
 import { button, COLOR, label, panel } from '../entities/look';
@@ -28,11 +31,14 @@ const SLOT = 72;
 const SHOT_LOOK: Record<ShotLook, [string, number]> = {
   blaster: ['drop', 0.8], tomato: ['tomato', 0.2], bow: ['arrow', 0.8], marble: ['marble-ball', 0.75], bubble: ['bubble-ball', 0.7],
   arrow: ['arrow', 0.8], giant: ['arrow', 1.7], smoke: ['smoke', 0.7], bat: ['star', 0.5], radish: ['star', 0.5],
+  shuttle: ['shuttlecock', 0.95], fire: ['fireball', 0.95], ice: ['snowflake', 1.2], sword: ['petal', 0.6], laser: ['glint', 0.7], pan: ['star', 0.6],
 };
-const SPLASH: Partial<Record<ShotLook, string>> = { tomato: 'juice', bubble: 'bubble-ball', smoke: 'cloud', bat: 'star', radish: 'star', bow: 'star', arrow: 'star', giant: 'star', marble: 'star' };
+const SPLASH: Partial<Record<ShotLook, string>> = { tomato: 'juice', bubble: 'bubble-ball', smoke: 'cloud', bat: 'star', radish: 'star', bow: 'star', arrow: 'star', giant: 'star', marble: 'star', ...SPARKS };
 const ITEM_SCALE: Record<Exclude<ItemKind, 'weapon'>, number> = { coin: 0.38, milk: 0.42, energy: 0.44, wand: 0.5, gift: 0.46 };
 const MARBLES = [0xff6b6b, 0x5bb8ec, 0x7ed957, 0xf5c542];
 const SPECIAL_AT = { x: 1204, y: 628, r: 50 };
+const PARENT_AT: Record<ParentId, { x: number; key: string; face: FormId }> = { dad: { x: 950, key: 'Q', face: 'shuttle' }, mom: { x: 1054, key: 'R', face: 'pan' } };
+const PARENT_R = 42;
 
 interface Slot { box: Phaser.GameObjects.Container; back: Phaser.GameObjects.Graphics; icon: Phaser.GameObjects.Image; stars: Phaser.GameObjects.Image[]; fresh: Phaser.GameObjects.Text; state: string }
 
@@ -71,6 +77,12 @@ export class GameScene extends Phaser.Scene {
   private specialBox!: Phaser.GameObjects.Container;
   private specialRing!: Phaser.GameObjects.Graphics;
   private specialHint!: Phaser.GameObjects.Text;
+  private parentTapped: ParentId | undefined;
+  private parentRings = {} as Record<ParentId, Phaser.GameObjects.Graphics>;
+  private parentBoxes = {} as Record<ParentId, Phaser.GameObjects.Container>;
+  private parentHint!: Phaser.GameObjects.Text;
+  private guardian: GuardianView | null = null;
+  private lastLine: ParentLine | null = null;
   private touch = false;
   private nextShout = 0; // battle cries keep a little distance
 
@@ -85,6 +97,8 @@ export class GameScene extends Phaser.Scene {
     this.shopOpen = false;
     this.unlocked = '';
     this.specialTapped = false;
+    this.parentTapped = undefined;
+    this.guardian = null;
     this.nextShout = 0;
     this.touch = this.sys.game.device.input.touch && window.matchMedia('(pointer: coarse)').matches;
 
@@ -101,6 +115,7 @@ export class GameScene extends Phaser.Scene {
     this.hud();
     this.weaponBar();
     this.specialButton();
+    this.parentButtons();
     this.announceWave();
     this.help();
     playSong(setup.place);
@@ -132,6 +147,8 @@ export class GameScene extends Phaser.Scene {
     const input = this.controls.read(this.world.kids[this.world.hero].pos);
     if (this.specialTapped) input.special = true;
     this.specialTapped = false;
+    if (this.parentTapped) input.call = this.parentTapped;
+    this.parentTapped = undefined;
     while (left > 0) {
       const step = Math.min(left, 1 / 60);
       this.world.step(step, { [this.world.hero]: input });
@@ -139,6 +156,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.draw(dt);
     for (const e of this.world.takeEvents()) this.react(e);
+    if (!this.world.guardian && this.guardian) { this.guardian.destroy(); this.guardian = null; } // e.g. a Time Out
   }
 
   // ---- called by the overlay scenes
@@ -171,6 +189,7 @@ export class GameScene extends Phaser.Scene {
     const w = this.world;
     this.kids.bean.update(w.kids.bean, dt);
     this.kids.be.update(w.kids.be, dt);
+    if (w.guardian) (this.guardian ??= new GuardianView(this, w.guardian.form)).update(w.guardian, dt);
 
     for (const e of w.enemies) {
       let view = this.enemies.get(e.id);
@@ -236,7 +255,11 @@ export class GameScene extends Phaser.Scene {
     const k = Math.max(0, 1 - start.age / 0.14);
     img.setPosition(at.x + (start.from.x - at.x) * k, at.y + (start.from.y - at.y) * k).setDepth(depthOf(s.pos) + 3);
     const ahead = toScreen({ x: s.pos.x + s.vel.x * 0.01, y: s.pos.y + s.vel.y * 0.01 });
-    if (texture === 'arrow') img.setRotation(Math.atan2(ahead.y - p.y, ahead.x - p.x));
+    if (s.look === 'fire' || s.look === 'ice') { if (Math.random() < dt * 45) trail(this, s.look, img); }
+    const heading = Math.atan2(ahead.y - p.y, ahead.x - p.x);
+    if (s.look === 'fire') img.setRotation(heading);
+    else if (s.look === 'shuttle') img.setRotation(heading - Math.PI * 0.75); // cork first
+    else if (texture === 'arrow') img.setRotation(Math.atan2(ahead.y - p.y, ahead.x - p.x));
     else img.setRotation(start.age * 9);
   }
 
@@ -245,6 +268,7 @@ export class GameScene extends Phaser.Scene {
       const p = toScreen(YARD[s.look === 'smoke' ? 'cannon' : 'tower']);
       return { x: p.x, y: p.y - (s.look === 'smoke' ? 62 : 100) };
     }
+    if (s.form) return this.guardian?.tip() ?? fallback;
     const { bean, be } = this.world.kids;
     const owner = [bean, be].sort((a, b) => Math.hypot(a.pos.x - s.pos.x, a.pos.y - s.pos.y) - Math.hypot(b.pos.x - s.pos.x, b.pos.y - s.pos.y))[0];
     return owner ? this.kids[owner.id].muzzle(owner) : fallback;
@@ -347,6 +371,36 @@ export class GameScene extends Phaser.Scene {
     this.specialHint.setText(!ready || !w.enemies.length ? '' : near ? TEXT.specials.team : this.touch ? TEXT.specialReadyTouch : TEXT.specialReady);
   }
 
+  /** One meter, two faces: the player decides who comes. */
+  private parentButtons() {
+    for (const who of ['dad', 'mom'] as const) {
+      const { x, key, face } = PARENT_AT[who];
+      const ring = this.add.graphics();
+      const picture = this.add.image(0, 0, `parent-${face}`);
+      const [cx, cy, r] = [PARENT_ART[face].feet[0], 70, 72]; // the head in the picture
+      picture.setCrop(cx - r, 0, r * 2, 140).setOrigin(cx / picture.width, cy / picture.height).setScale(0.44);
+      const box = this.add.container(x, 640, [ring, picture]).setSize(PARENT_R * 2 + 12, PARENT_R * 2 + 12).setDepth(HUD).setInteractive({ useHandCursor: true });
+      if (!this.touch) box.add(label(this, 29, 31, key, 20).setStroke('#ffffff', 6));
+      box.on('pointerdown', () => { this.parentTapped = who; });
+      this.parentRings[who] = ring;
+      this.parentBoxes[who] = box;
+    }
+    this.parentHint = label(this, 1002, 578, TEXT.callParents, 23, '#c2447a').setStroke('#ffffff', 8).setDepth(HUD);
+  }
+
+  private drawParents() {
+    const { love, guardian, enemies } = this.world;
+    const ready = love >= 1 && !guardian;
+    for (const who of ['dad', 'mom'] as const) {
+      const here = guardian?.who === who;
+      const share = here ? Math.max(0, guardian!.time / GUARDIAN.stay) : love;
+      const g = this.parentRings[who].clear().fillStyle(COLOR.outline).fillCircle(0, 0, PARENT_R + 4).fillStyle(ready || here ? 0xffd3e2 : COLOR.cream).fillCircle(0, 0, PARENT_R);
+      if (share > 0 && (here || !guardian)) g.lineStyle(9, ready || here ? 0xe8588c : COLOR.pink).beginPath().arc(0, 0, PARENT_R - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(0.9999, share)).strokePath();
+      this.parentBoxes[who].setScale(ready ? 1.05 + Math.sin(this.time.now / 160) * 0.05 : 1).setAlpha(ready || here ? 1 : 0.8);
+    }
+    this.parentHint.setVisible(ready && enemies.length > 0);
+  }
+
   private drawHud() {
     const w = this.world;
     this.coinText.setText(String(w.coins));
@@ -380,6 +434,7 @@ export class GameScene extends Phaser.Scene {
       this.fillBar(share, share > 0.5 ? 0x7ed957 : 0xf28c28);
     }
     this.drawSpecial();
+    this.drawParents();
 
     for (const [id, s] of this.slots) {
       // A new weapon hops in the bar until the player tries it.
@@ -418,12 +473,14 @@ export class GameScene extends Phaser.Scene {
         sfx.hit(e.look);
         this.enemies.get(e.enemy)?.hit();
         const p = toScreen(e.pos);
-        this.burst(SPLASH[e.look] ?? 'drop', p.x, p.y - 44, 5, 34, 0.45, 300);
+        if (isForm(e.look)) this.burst(SPARKS[e.look], p.x, p.y - 56, e.look === 'laser' ? 4 : 7, 70, 0.7, 480);
+        else this.burst(SPLASH[e.look] ?? 'drop', p.x, p.y - 44, 5, 34, 0.45, 300);
         break;
       }
       case 'boom': {
         const p = toScreen(e.pos);
         if (e.look === 'smoke') sfx.boom();
+        if (isForm(e.look)) { this.burst(SPARKS[e.look], p.x, p.y - 40, 14, 120, 1, 600); break; }
         this.burst(e.look === 'smoke' ? 'cloud' : 'juice', p.x, p.y - 30, 11, 85, e.look === 'smoke' ? 0.9 : 0.6, 450);
         break;
       }
@@ -433,6 +490,7 @@ export class GameScene extends Phaser.Scene {
         if (this.world.phase === 'playing') say(Math.random() < 0.5 ? 'bean' : 'be', Math.random() < 0.5 ? 'pop1' : 'pop2', { chance: 0.25, rest: 2 });
         const p = toScreen(e.pos);
         const big = e.kind in TEXT.bosses;
+        if (isForm(e.look) && !big) { this.sendOff(e.kind, e.look, p, e.pos); break; }
         this.burst('cloud', p.x, p.y - 40, big ? 22 : 9, big ? 150 : 54, big ? 1.8 : 1, big ? 1100 : 650);
         this.burst('star', p.x, p.y - 44, big ? 16 : 5, big ? 230 : 90, big ? 1.1 : 0.6, big ? 1200 : 750);
         if (big) { sfx.clear(); playSong(this.setup.place); this.cameras.main.shake(300, 0.006); }
@@ -463,6 +521,26 @@ export class GameScene extends Phaser.Scene {
         playSong(this.world.wave === this.world.waveCount - 1 ? 'finalBoss' : 'boss');
         say(this.setup.hero, 'boss', { delay: 0.7, urgent: true });
         this.announceBoss(e.kind);
+        break;
+      case 'guardian': this.guardianShow(e.who); break;
+      case 'guardLand': {
+        const p = toScreen(e.pos);
+        sfx.stomp();
+        this.cameras.main.shake(180, 0.004);
+        this.burst('cloud', p.x, p.y, 14, 130, 0.8, 550);
+        this.burst('heart', p.x, p.y - 100, 8, 120, 0.7, 900);
+        const who = this.world.guardian?.who;
+        if (who && this.lastLine) {
+          this.guardian?.say(TEXT.parentLines[who][this.lastLine]);
+          say(who, this.lastLine, { urgent: true, delay: 0.5 });
+        }
+        break;
+      }
+      case 'guardAct': this.guardAct(e.form, e.from, e.to); break;
+      case 'guardBye':
+        this.guardian?.leave(TEXT.parentLines[e.who].bye);
+        this.guardian = null;
+        say(e.who, 'bye', { delay: 0.2 });
         break;
       case 'special': this.specialShow(e.kid, e.team); break;
       case 'bonus':
@@ -531,6 +609,46 @@ export class GameScene extends Phaser.Scene {
     if (this.time.now < this.nextShout) return;
     this.nextShout = this.time.now + 4000 + Math.random() * 3500;
     say(kid, (['attack1', 'attack2', 'attack3'] as const)[Math.floor(Math.random() * 3)]);
+  }
+
+  /** The kid calls, the parent drops in and says something kind, a different line than last time. */
+  private guardianShow(who: ParentId) {
+    sfx.parent();
+    say(this.setup.hero, who, { urgent: true });
+    const lines = (['hello1', 'hello2', 'hello3', 'hello4', 'hello5', 'hello6'] as const).filter((l) => l !== this.lastLine);
+    const line = lines[Math.floor(Math.random() * lines.length)];
+    this.lastLine = line;
+    this.guardian?.destroy();
+    this.guardian = new GuardianView(this, this.world.guardian!.form);
+    this.guardian.update(this.world.guardian!, 0);
+  }
+
+  private guardAct(form: FormId, from: Vec, to: Vec) {
+    const view = this.guardian;
+    if (!view) return;
+    view.attack();
+    sfx.guard(form);
+    const [a, b] = [toScreen(from), toScreen(to)];
+    const depth = depthOf(from) + 4;
+    if (form === 'sword' || form === 'pan') {
+      sweep(this, form, { x: a.x, y: a.y - 78 }, Math.atan2(b.y - a.y, b.x - a.x), depth);
+      if (form === 'pan') gong(this, { x: b.x, y: b.y - 40 }, depth);
+    } else if (FORMS[form].style === 'beam') {
+      const tip = view.tip();
+      // From the lamp through the target and on, as far as it reaches.
+      const [dx, dy] = [b.x - tip.x, b.y - 40 - tip.y];
+      const far = Math.max(1, (FORMS[form].range * 62) / (Math.hypot(dx, dy) || 1));
+      beam(this, tip, { x: tip.x + dx * far, y: tip.y + dy * far }, 597);
+      this.burst('glint', tip.x, tip.y, 3, 26, 0.6, 200);
+    }
+  }
+
+  private sendOff(kind: VisitorKind, form: FormId, p: Vec, at: Vec) {
+    const picture = this.add.image(p.x, p.y, kind).setOrigin(0.5, 0.97).setScale(LOOK[kind].scale).setDepth(depthOf(at));
+    sendOff(this, form, picture, (x, y) => {
+      this.burst(SPARKS[form], x, y, 12, 95, 0.9, 700);
+      this.burst('cloud', x, y, 6, 45, 0.8, 500);
+    });
   }
 
   private specialShow(kid: KidId, team: boolean) {
@@ -633,8 +751,8 @@ export class GameScene extends Phaser.Scene {
     const { touch } = this;
     const auto = this.world.mode.autoFire;
     const lines = touch
-      ? [label(this, 230, 600, TEXT.moveHelpTouch, 26), ...(auto ? [] : [label(this, 1050, 600, TEXT.shootHelpTouch, 26)])]
-      : [label(this, 640, 602, TEXT.helpKeys[this.world.difficulty], 24)];
+      ? [label(this, 230, 600, TEXT.moveHelpTouch, 26), ...(auto ? [] : [label(this, 1050, 540, TEXT.shootHelpTouch, 26)])]
+      : [label(this, 28, 622, TEXT.helpKeys[this.world.difficulty], 22).setOrigin(0, 0.5).setAlign('left')];
     for (const l of lines) {
       l.setStroke('#ffffff', 8).setDepth(HUD + 10);
       this.tweens.add({ targets: l, alpha: 0, delay: 8000, duration: 600, onComplete: () => l.destroy() });

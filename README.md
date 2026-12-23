@@ -21,6 +21,7 @@ Pick a kid, dress both kids, choose a place, then choose Easy or Challenge. Each
 | Shoot | Automatic | Hold the mouse button, drag on the right half, or hold Space to aim at the nearest visitor |
 | Change weapon | Keys 1 to 7, or tap the bar at the bottom | Same |
 | Special move | Key E, or tap the round button when it is full | Same |
+| Call Dad or Mom | Key Q or R, or tap a face when the pink ring is full | Same |
 | Upgrades | Cheaper, plus one free pick after a wave | Bought with coins |
 
 The yellow Upgrades button works at any time, also in the middle of a wave. It improves the weapon in hand, the house and its fence, two garden lamps, a sprinkler, an arrow tower and a smoke cannon. New weapons drop from visitors; walk over them to add them to the bar. The weapon in your hand changes only when you change it. The second level of a lamp, sprinkler, tower or cannon asks you to pick one of two directions.
@@ -30,6 +31,19 @@ Esc pauses the game. The kid you don't pick guards the yard alone: chasing thiev
 A big boss closes every wave: Jelly King, Trash Muncher, Grumpy Pumpkin, Mother Ship and Mega Cat Robot. Red marks on the grass show where the next move will land.
 
 Bean's special move drops water balloons on visitors, and Be's puts them in bubbles. When the two kids stand close together, both moves happen at once and the fence is mended.
+
+## Mom and Dad
+
+Popping visitors slowly fills the pink family meter, and it fills faster when the fence loses hearts. When it is full, call Dad or Mom. They drop into the yard as big as a boss, say a few kind words and help for about ten seconds. Their outfit is a surprise:
+
+| | Weapon | What it does to visitors |
+|---|---|---|
+| Dad | Badminton racket | Spins them; small ones fly over the fence |
+| Dad | Samurai sword | Petals swirl around them and they stop |
+| Dad | Laser flashlight | The beam goes through everyone in line, shrinks them and slows them |
+| Mom | Frying pan | Bong! Flat as a pancake |
+| Mom | Fire staff | They hop around with a hot seat |
+| Mom | Ice staff | Frozen in a block of ice |
 
 ## Stars
 
@@ -44,7 +58,7 @@ The note button mutes all sound. Music and voices have their own switches on the
 - `src/config/tuning.ts` has the hearts, speeds, weapons, visitors, waves and prices.
 - `src/config/text.ts` has all the on-screen words.
 - `src/audio/` makes the sound effects and music while the game runs. The tunes are written as notes in `music.ts`.
-- `tools/voices/` has the short Japanese shouts of the two kids. To use your own recordings, replace the mp3 files and run `npm run pack-voices`.
+- `tools/voices/` has the short Japanese shouts of the family. To use your own recordings, replace the mp3 files and run `npm run pack-voices`.
 - `src/logic/` holds the rules and never touches graphics, so tests can play whole games in milliseconds.
 - `src/entities/`, `src/scenes/` and `src/input/` draw the game and read the controls.
 
@@ -56,10 +70,10 @@ npm run playtest    # plays full games in Google Chrome with keys, mouse and tou
 npm run build       # type-check, then build into dist/
 ```
 
-`tools/cut_assets.py` and `tools/cut_kids.py` cut most pictures in `public/assets/` out of the original artwork, which is not in this repository. The bosses, the school, the ice-cream shop and the decorations are drawn in `tools/drawings/`; after changing one, run `node tools/render_drawings.mjs`.
+`tools/cut_assets.py`, `tools/cut_kids.py` and `tools/cut_parents.py` cut most pictures in `public/assets/` out of the original artwork, which is not in this repository. The bosses, the school, the ice-cream shop and the decorations are drawn in `tools/drawings/`; after changing one, run `node tools/render_drawings.mjs`.
 
 ## Credits
 
 Game and artwork: Vu Le Minh. Built with [Phaser](https://phaser.io) (MIT) and the [Fredoka](https://fonts.google.com/specimen/Fredoka) font (OFL 1.1).
 
-Voices: VOICEVOX:白上虎太郎 (Bean) and VOICEVOX:小夜 (Be), made with [VOICEVOX](https://voicevox.hiroshiba.jp). Anyone who reuses the clips must keep this credit and follow the terms of VOICEVOX and of each character.
+Voices: VOICEVOX:白上虎太郎 (Bean), VOICEVOX:小夜 (Be), VOICEVOX:玄野武宏 (Dad) and VOICEVOX:もち子(cv 明日葉よもぎ) (Mom), made with [VOICEVOX](https://voicevox.hiroshiba.jp). Anyone who reuses the clips must keep this credit and follow the terms of VOICEVOX and of each character.

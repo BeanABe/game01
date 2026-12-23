@@ -237,6 +237,51 @@ export const SPECIAL = {
   teamMend: 2,
 } as const;
 
+// ---- Mom and Dad
+
+export type ParentId = 'dad' | 'mom';
+/** Each parent comes in one of three outfits, picked by luck. The name is also the name of the weapon. */
+export type FormId = 'shuttle' | 'sword' | 'laser' | 'pan' | 'fire' | 'ice';
+export const GUARDIAN = {
+  fillTime: 110, // seconds for the family meter to fill by itself
+  perPop: 0.06,
+  perSlip: 0.06, // every lost fence heart brings Mom and Dad closer
+  enter: 0.8,
+  stay: 10,
+  idleClock: 0.3, // time passes slowly while there is nobody to chase
+  power: [2.2, 3, 5, 6.5, 9], // per wave
+  landRadius: 2.6, landPush: 7, landStun: 0.8,
+  beamWidth: 0.6,
+  burnEvery: 0.5,
+} as const;
+
+export interface Form {
+  who: ParentId;
+  style: 'shot' | 'melee' | 'beam';
+  every: number; // seconds between attacks
+  power: number; // times GUARDIAN.power
+  range: number;
+  speed: number; // how fast the parent runs
+  push: number;
+  stun: number;
+  bossStun: number;
+  slow: number;
+  time: number; // how long the effect shows
+  burn: number; // extra damage every burnEvery, times GUARDIAN.power
+  shotSpeed?: number;
+  splash?: number;
+  bounce?: number;
+}
+export const FORMS: Record<FormId, Form> = {
+  shuttle: { who: 'dad', style: 'shot', every: 0.5, power: 0.8, range: 8, speed: 3, push: 7, stun: 1, bossStun: 0, slow: 0, time: 1, burn: 0, shotSpeed: 13, bounce: 2 },
+  sword: { who: 'dad', style: 'melee', every: 0.65, power: 0.8, range: 2, speed: 8, push: 3, stun: 1.2, bossStun: 0.2, slow: 0, time: 1.2, burn: 0 },
+  laser: { who: 'dad', style: 'beam', every: 0.3, power: 0.45, range: 8.5, speed: 3, push: 0.5, stun: 0, bossStun: 0, slow: 2.5, time: 2.5, burn: 0 },
+  pan: { who: 'mom', style: 'melee', every: 0.8, power: 0.95, range: 1.9, speed: 7, push: 1.5, stun: 1.6, bossStun: 0.4, slow: 0, time: 1.6, burn: 0 },
+  fire: { who: 'mom', style: 'shot', every: 0.75, power: 0.7, range: 7, speed: 3, push: 2, stun: 0, bossStun: 0, slow: 0, time: 3, burn: 0.12, shotSpeed: 8, splash: 1.3 },
+  ice: { who: 'mom', style: 'shot', every: 0.85, power: 0.9, range: 7, speed: 3, push: 0, stun: 2.6, bossStun: 0.5, slow: 3.5, time: 2.6, burn: 0, shotSpeed: 9, splash: 1.5 },
+};
+export const FORM_IDS = Object.keys(FORMS) as FormId[];
+
 // ---- stars, treats between waves
 
 /** One star for finishing a wave, one for a strong fence, one for using the special move. */

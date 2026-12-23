@@ -115,6 +115,43 @@ export function makeTextures(scene: Phaser.Scene) {
     g.lineStyle(3, 0xf5c542);
     for (const x of [10, 30]) { g.strokeCircle(x, 12, 8).strokeCircle(x + 1, 12, 4); }
   });
+  draw('feather', 18, 34, (g) => g.fillStyle(0x7c8796).fillEllipse(9, 16, 15, 31).fillStyle(0xffffff).fillEllipse(9, 16, 11, 27).lineStyle(2, 0x9aa5b5).lineBetween(9, 5, 9, 33));
+  draw('petal', 26, 20, (g) => g.fillStyle(0xd9688a).fillEllipse(13, 10, 24, 17).fillStyle(0xffc4d6).fillEllipse(13, 10, 19, 12).fillStyle(0xffe6ee).fillEllipse(10, 8, 8, 4));
+  draw('glint', 36, 36, (g) => {
+    g.fillStyle(0x36cfe0).fillTriangle(18, 0, 23, 18, 13, 18).fillTriangle(18, 36, 23, 18, 13, 18).fillTriangle(0, 18, 18, 13, 18, 23).fillTriangle(36, 18, 18, 13, 18, 23);
+    g.fillStyle(0xffffff).fillCircle(18, 18, 5);
+  });
+  draw('flame', 40, 52, (g) => {
+    for (const [c, k] of [[0xd9481c, 1], [0xff8a2a, 0.82], [0xffd75a, 0.5]]) {
+      g.fillStyle(c).fillCircle(20, 51 - 19 * k, 18 * k).fillTriangle(20 - 17 * k, 48 - 22 * k, 20 + 17 * k, 48 - 22 * k, 20 + 4 * k, 51 - 51 * k);
+    }
+  });
+  draw('fireball', 72, 60, (g) => { // flies to the right
+    for (const [c, k] of [[0xd9481c, 1], [0xff8a2a, 0.8], [0xffe07a, 0.5]]) {
+      g.fillStyle(c).fillCircle(46, 30, 24 * k).fillTriangle(44, 30 - 23 * k, 44, 30 + 23 * k, 44 - 44 * k, 30 - 6 * k);
+    }
+    g.fillStyle(0xffffff, 0.9).fillCircle(50, 27, 6);
+  });
+  draw('snowflake', 44, 44, (g) => {
+    for (const [w, c] of [[8, 0x4f9fd0], [4, 0xf2fbff]]) {
+      g.lineStyle(w, c);
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        const at = (r: number, b = a) => [22 + Math.cos(b) * r, 22 + Math.sin(b) * r] as const;
+        g.lineBetween(22, 22, ...at(18)).lineBetween(...at(10), ...at(16, a + 0.42)).lineBetween(...at(10), ...at(16, a - 0.42));
+      }
+    }
+  });
+  draw('ice-block', 120, 140, (g) => {
+    const shape = [[16, 22], [48, 4], [92, 10], [114, 40], [116, 112], [98, 136], [20, 136], [4, 108], [6, 48]].map(([x, y]) => new Phaser.Math.Vector2(x, y));
+    g.fillStyle(0x9adcff, 0.55).fillPoints(shape, true).lineStyle(5, 0x4f9fd0).strokePoints(shape, true, true);
+    g.fillStyle(0xffffff, 0.6).fillTriangle(18, 28, 46, 12, 22, 74).fillTriangle(100, 60, 106, 104, 88, 122);
+    g.lineStyle(3, 0xffffff, 0.8).lineBetween(52, 12, 70, 44).lineBetween(70, 44, 60, 66).lineBetween(70, 44, 96, 50);
+  });
+  draw('slash', 150, 26, (g) => {
+    g.fillStyle(0xffd75a).fillTriangle(0, 13, 75, 2, 150, 13).fillTriangle(0, 13, 75, 24, 150, 13);
+    g.fillStyle(0xffffff).fillTriangle(8, 13, 75, 7, 142, 13).fillTriangle(8, 13, 75, 19, 142, 13);
+  });
   draw('flake', 12, 12, (g) => g.fillStyle(0xffffff).fillCircle(6, 6, 5));
   draw('rain', 6, 34, (g) => g.fillStyle(0xdff2ff, 0.8).fillRoundedRect(1, 0, 3, 34, 1.5));
   draw('leaf', 18, 12, (g) => g.fillStyle(0xf3a8bd).fillEllipse(9, 6, 16, 9));

@@ -1,6 +1,6 @@
 // Author: Vu Le Minh
 // Every sound effect, synthesised on the spot, so the game ships no effect files.
-import type { VisitorKind, WeaponId } from '../config/tuning';
+import type { FormId, VisitorKind, WeaponId } from '../config/tuning';
 import type { ShotLook } from '../logic/types';
 import { audio, cry, noise, tone } from './engine';
 
@@ -41,6 +41,21 @@ const HIT: Record<ShotLook, () => void> = {
   arrow: plop,
   giant: () => { plop(); tone(170, 70, 0.2, 0.25, { type: 'triangle' }); },
   smoke: () => noise(600, 150, 0.2, 0.25, 'lowpass'),
+  shuttle: () => { tone(1250, 480, 0.05, 0.16, { type: 'square' }); noise(2600, 900, 0.07, 0.3); }, // pok
+  sword: () => { tone(2600, 3400, 0.18, 0.07, { type: 'triangle' }); noise(5200, 2400, 0.09, 0.22); }, // shing
+  laser: () => { tone(1900, 700, 0.09, 0.05, { type: 'square' }); noise(6000, 3500, 0.06, 0.1); }, // bzzt
+  pan: () => { for (const [f, v] of [[620, 0.26], [1010, 0.16], [1630, 0.1]]) tone(f, f * 0.98, 0.7, v, { type: 'triangle' }); noise(2200, 600, 0.05, 0.4); }, // bong
+  fire: () => { noise(700, 1900, 0.2, 0.28); tone(170, 90, 0.15, 0.14); }, // whoof
+  ice: () => { [2093, 2637, 3136, 2349].forEach((f, i) => tone(f, f, 0.16, 0.06, { type: 'triangle', ...later(i * 0.035) })); noise(6500, 4000, 0.1, 0.12); }, // tinkle
+};
+/** What Mom and Dad's weapons sound like when they are used. */
+const GUARD: Record<FormId, () => void> = {
+  shuttle: () => { noise(700, 2800, 0.12, 0.3); tone(900, 1500, 0.05, 0.1, later(0.06)); },
+  sword: () => { noise(1200, 6000, 0.2, 0.4); tone(1400, 2900, 0.16, 0.05, { type: 'triangle' }); },
+  laser: () => { tone(1500, 500, 0.24, 0.07, { type: 'square', vibrato: 60 }); tone(750, 250, 0.24, 0.08); },
+  pan: () => noise(300, 1400, 0.22, 0.45),
+  fire: () => { noise(350, 1600, 0.4, 0.45); tone(130, 260, 0.3, 0.12); },
+  ice: () => { noise(3000, 7000, 0.35, 0.2); tone(1200, 2400, 0.25, 0.06, { type: 'triangle' }); },
 };
 const CRY: Record<VisitorKind, () => void> = {
   dog: () => { cry([[0, 420], [0.05, 720], [0.12, 380]], 1300, 0.5); setTimeout(() => cry([[0, 480], [0.05, 820], [0.13, 400]], 1500, 0.45), 150); },
@@ -63,6 +78,8 @@ export const sfx = {
   attack: (w: WeaponId) => once(`a-${w}`, 0.05, ATTACK[w]),
   hit: (look: ShotLook) => once(`h-${look}`, 0.06, HIT[look]),
   pop: (kind: VisitorKind) => { tone(200, 700, 0.12, 0.12); noise(1200, 300, 0.18, 0.2, 'lowpass'); once(`p-${kind}`, 0.15, CRY[kind]); },
+  guard: (form: FormId) => once(`g-${form}`, 0.1, GUARD[form]),
+  parent: () => { tune([392, 523, 659, 784, 1047], 0.09, 0.14); noise(300, 5000, 0.7, 0.16); }, // help is on the way
   tower: (id: 'tower' | 'cannon') => (id === 'tower'
     ? once('tower', 0.08, () => { tone(260, 130, 0.14, 0.1, { type: 'triangle' }); noise(1500, 3500, 0.08, 0.07); })
     : once('cannon', 0.1, () => { tone(130, 45, 0.3, 0.3, { type: 'triangle' }); noise(700, 120, 0.25, 0.4, 'lowpass'); })),

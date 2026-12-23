@@ -64,6 +64,18 @@ export const TEXT = {
   specials: { bean: 'Water Balloons!', be: 'Bubble Party!', team: 'Together!' },
   specialReady: 'Ready! Press E',
   specialReadyTouch: 'Ready! Tap here',
+  callParents: 'Call Mom or Dad!',
+  /** Said out loud in Japanese at the same time: keep the order of tools/make_voices.py. */
+  parentLines: {
+    dad: {
+      hello1: "Don't worry, Dad is here!", hello2: 'Hey, monsters! Watch out!', hello3: 'Leave it to Dad!',
+      hello4: "Don't pick on my kids!", hello5: 'You two did so well!', hello6: "Let's protect our home!", bye: "It's up to you now!",
+    },
+    mom: {
+      hello1: "Don't worry, Mom is here!", hello2: 'No more tricks, monsters!', hello3: 'Leave it to Mom!',
+      hello4: 'Hands off my children!', hello5: 'You are both so brave!', hello6: "Let's do our best together!", bye: "I'm always by your side!",
+    },
+  },
   bonus: { coins: 'Coin Rain!', balloons: 'Balloon Pop!' },
   bonusHints: { coins: 'Run and catch the coins!', balloons: 'Shoot the balloons!' },
   music: 'Music', voices: 'Voices', on: 'on', off: 'off',
@@ -88,10 +100,13 @@ export const TEXT = {
   home: 'Home',
   paused: 'Paused',
   resume: 'Tap to play',
-  helpKeys: { easy: 'Move: arrow keys or WASD     Weapons: 1 to 7     Special: E', challenge: 'Move: WASD     Shoot: hold the mouse button or Space     Weapons: 1 to 7     Special: E' },
+  helpKeys: {
+    easy: 'Move: arrow keys or WASD\nWeapons: 1 to 7\nSpecial move: E\nCall Dad: Q   Call Mom: R',
+    challenge: 'Move: WASD\nShoot: mouse button or Space\nWeapons: 1 to 7\nSpecial move: E\nCall Dad: Q   Call Mom: R',
+  },
   moveHelpTouch: 'Drag here to move',
   shootHelpTouch: 'Drag here to shoot',
   starsOf: (n: number, all: number) => `${n} / ${all}`,
-  credits: 'Voices: VOICEVOX:白上虎太郎, VOICEVOX:小夜',
+  credits: 'Voices: VOICEVOX:白上虎太郎, VOICEVOX:小夜, VOICEVOX:玄野武宏, VOICEVOX:もち子(cv 明日葉よもぎ)',
   loading: 'Loading...',
 } as const;

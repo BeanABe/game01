@@ -25,7 +25,7 @@ const read = (page) => page.evaluate(() => {
   const near = (list) => [...list].sort((a, b) => Math.hypot(a.pos.x - me.pos.x, a.pos.y - me.pos.y) - Math.hypot(b.pos.x - me.pos.x, b.pos.y - me.pos.y))[0]?.pos;
   return {
     active, phase: w.phase, wave: w.wave, coins: w.coins, fence: w.fence, me: me.pos, kinds: w.enemies.map((e) => e.kind), boss: w.boss?.kind, mine: me.weapon, helper: w.kids[w.hero === 'bean' ? 'be' : 'bean'].weapon, moves: w.boss?.boss.act || w.zones.length > 0,
-    charge: me.charge, foes: w.enemies.length, stars: w.stars, needs: ['lamp', 'sprinkler', 'tower', 'cannon'].filter((id) => w.needsPath(id)), paths: w.paths, place: scene.setup.place, bonus: w.bonus?.kind,
+    charge: me.charge, love: w.love, parent: w.guardian?.form, landed: w.guardian?.enter <= 0, foes: w.enemies.length, stars: w.stars, needs: ['lamp', 'sprinkler', 'tower', 'cannon'].filter((id) => w.needsPath(id)), paths: w.paths, place: scene.setup.place, bonus: w.bonus?.kind,
     foe: near(w.enemies), treat: near(w.pickups), buildings: w.buildings, arsenal: w.arsenal, chosen: w.chosen,
     outfits: scene.setup.outfits, fps: game.loop.actualFps, paused: !!scene.pauseBox, shop: scene.shopOpen,
     can: ['weapon', 'house', 'lamp', 'sprinkler', 'tower', 'cannon'].filter((id) => w.canUpgrade(id)),
@@ -102,6 +102,8 @@ async function play(name, setup) {
   const fps = [];
   const bonuses = new Set();
   let specials = 0;
+  const parents = new Set();
+  let calls = 0;
   let timeouts = 0;
   let breaks = 0;
   let midWave = 0;
@@ -113,11 +115,18 @@ async function play(name, setup) {
     if (s.phase === 'playing' || s.phase === 'bonus') {
       for (const k of s.kinds) if (k !== 'balloon') kinds.add(k);
       if (s.bonus && !bonuses.has(s.bonus) && (s.treat || s.foe)) { bonuses.add(s.bonus); await page.waitForTimeout(150); await shot(`4-bonus-${s.bonus}`); }
-      if (s.charge >= 1 && s.foes >= 2) {
+      if (s.charge >= 1 && (s.foes >= 2 || s.boss)) {
         if (touch) await tap(1204, 628);
         else await page.keyboard.press('e', { delay: 40 });
         if ((await read(page)).charge < 0.9) { specials++; if (specials < 4) await shot(`4-special${specials}`); }
       }
+      if (s.love >= 1 && s.foes >= 1 && !s.parent && s.phase === 'playing') {
+        const who = calls % 2 ? 'mom' : 'dad';
+        if (touch) await tap(who === 'dad' ? 950 : 1054, 640);
+        else await page.keyboard.press(who === 'dad' ? 'q' : 'r', { delay: 40 });
+        if ((await read(page)).love < 0.9) calls++;
+      }
+      if (s.parent && s.landed && !parents.has(s.parent)) { parents.add(s.parent); await shot(`4-parent-${s.parent}`); }
       fps.push(s.fps);
       helper.add(s.helper);
       must(s.mine === s.chosen, `the weapon in hand changed by itself: ${s.mine} instead of ${s.chosen}`);
@@ -202,10 +211,12 @@ async function play(name, setup) {
   must(Object.keys(s.arsenal).length >= 5, `found only ${Object.keys(s.arsenal)}`);
   must(helper.size >= 3, `the companion only used ${[...helper]}`);
   must(bonuses.size === 2, `bonus rounds seen: ${[...bonuses]}`);
+  must(calls >= 2, `Mom and Dad came only ${calls} times`);
   must(specials >= 2, `only ${specials} special moves`);
   must(s.stars.length === 5 && s.stars.every((n) => n >= 1), `stars ${s.stars}`);
   const said = await page.evaluate(async () => (await import('/src/audio/voice.ts')).spoken);
   must(new Set(said).size >= 8, `few voices: ${said}`);
+  must(said.some((v) => /^(dad|mom)-hello/.test(v)), 'no parent spoke');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('phd-save')));
   must(saved.stars[s.place].every((n, i) => n >= s.stars[i]) && Object.keys(saved.met).length === 13, `save ${JSON.stringify(saved)}`);
   must(s.buildings.house > 0, 'the house was never upgraded');
@@ -228,7 +239,7 @@ async function play(name, setup) {
   await tap(640, 652);
   await context.close();
   fps.sort((x, y) => x - y);
-  console.log(`${name}: won, coins left ${s.coins}, fence ${s.fence.hearts}/${s.fence.max}, timeouts ${timeouts}, buildings ${JSON.stringify(s.buildings)}, weapons ${JSON.stringify(s.arsenal)}, median fps ${fps[fps.length >> 1]?.toFixed(0)}, stars ${s.stars}, specials ${specials}, voice lines ${said.length} (${new Set(said).size} different), errors ${errors.length}`);
+  console.log(`${name}: won, coins left ${s.coins}, fence ${s.fence.hearts}/${s.fence.max}, timeouts ${timeouts}, buildings ${JSON.stringify(s.buildings)}, weapons ${JSON.stringify(s.arsenal)}, median fps ${fps[fps.length >> 1]?.toFixed(0)}, stars ${s.stars}, specials ${specials}, parents ${calls} (${[...parents]}), voice lines ${said.length} (${new Set(said).size} different), errors ${errors.length}`);
   must(!errors.length, errors.slice(0, 5).join(' | '));
 }
 
@@ -292,12 +303,50 @@ async function places() {
   console.log('places: all five open');
 }
 
+/** Each of the six outfits at work, on small visitors and on a boss, in three pictures each. */
+async function parents() {
+  await Promise.all(['shuttle', 'sword', 'laser', 'pan', 'fire', 'ice'].map(async (form, n) => {
+    const { page, tap, errors } = await open(false, '?unlock=all');
+    await begin({ tap }, { hero: n % 2 ? 'be' : 'bean', mode: 'easy', wear: [1, 1], place: PLACES[n % 5] });
+    await page.waitForTimeout(2800);
+    const stage = (kinds) => page.evaluate(([f, list]) => {
+      const { world } = window.phd.game.scene.getScene('game');
+      Object.assign(world, { queue: [], bossTimer: 0, enemies: [], guardian: null, love: 1 });
+      list.forEach((kind, i) => {
+        const e = world.addEnemy(kind);
+        Object.assign(e, { hp: 14, maxHp: 14, pos: { x: 6.2 - i * 1.3, y: 5.4 + i * 0.9 } });
+        if (e.boss) Object.assign(e, { hp: 200, maxHp: 200, state: 'boss' });
+      });
+      const who = ['shuttle', 'sword', 'laser'].includes(f) ? 'dad' : 'mom';
+      const luck = world.random;
+      world.lastForm = {};
+      world.random = () => ({ shuttle: 0, sword: 0.4, laser: 0.7, pan: 0, fire: 0.4, ice: 0.7 })[f];
+      world.call(who);
+      world.random = luck;
+    }, [form, kinds]);
+    await stage(['zombie', 'thief', 'thug']);
+    for (const [i, wait] of [450, 900, 800, 700, 800].entries()) { await page.waitForTimeout(wait); await page.screenshot({ path: `${OUT}/parent-${form}-${i + 1}.png` }); }
+    if ((await read(page)).parent !== form) throw new Error(`parents: ${form} did not come`);
+    await page.waitForTimeout(500);
+    await stage(['trash']);
+    await page.waitForTimeout(2600);
+    await page.screenshot({ path: `${OUT}/parent-${form}-boss.png` });
+    await page.waitForFunction(() => !window.phd.game.scene.getScene('game').world.guardian, null, { timeout: 25000 });
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${OUT}/parent-${form}-bye.png` });
+    if (errors.length) throw new Error(`parents: ${errors[0]}`);
+    await page.close();
+  }));
+  console.log('parents: all six outfits work');
+}
+
 const checks = {
   'easy-keys': (n) => play(n, { hero: 'be', mode: 'easy', touch: false, wear: [3, 4] }),
   'challenge-mouse': (n) => play(n, { hero: 'bean', mode: 'challenge', touch: false, wear: [2, 5], place: 'snow' }),
   'easy-touch': (n) => play(n, { hero: 'be', mode: 'easy', touch: true, wear: [2, 3], place: 'park' }),
   idle,
   back: backButton,
+  parents,
   places,
 };
 const results = await Promise.allSettled(Object.entries(checks).filter(([n]) => !ONLY || n === ONLY).map(([n, run]) => run(n)));

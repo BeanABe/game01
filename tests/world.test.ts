@@ -1,8 +1,8 @@
 // Author: Vu Le Minh
 import { describe, expect, it } from 'vitest';
 import {
-  BONUS, BOSS, BOSSES, BOSS_KINDS, COST, ENEMIES, HOUSE_HEARTS, ITEM, KID, MODES, OUTFITS, PATHS, PLACES, PLACE_IDS, SPECIAL, WAVES, WEAPONS, WEAPON_IDS, YARD,
-  type BossKind, type Difficulty, type EnemyKind, type PathId, type PlaceId, type UpgradeId, type VisitorKind, type WeaponId,
+  BONUS, BOSS, BOSSES, BOSS_KINDS, COST, ENEMIES, FORMS, FORM_IDS, GUARDIAN, HOUSE_HEARTS, ITEM, KID, MODES, OUTFITS, PATHS, PLACES, PLACE_IDS, SPECIAL, WAVES, WEAPONS, WEAPON_IDS, YARD,
+  type BossKind, type Difficulty, type EnemyKind, type FormId, type ParentId, type PathId, type PlaceId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../src/config/tuning';
 import { dist, keepInYard, nearest, towards } from '../src/logic/geometry';
 import type { Enemy, KidInput } from '../src/logic/types';
@@ -430,6 +430,92 @@ describe('special moves', () => {
     const { w, foes } = ready('bean', false);
     expect(foes.every((e) => e.bubble > 0 && e.hp < e.maxHp)).toBe(true);
     expect(w.fence.hearts).toBe(1 + SPECIAL.teamMend);
+  });
+});
+
+describe('Mom and Dad', () => {
+  const run = (w: World, seconds: number) => { for (let i = 0; i < seconds * 60; i++) w.step(DT, { bean: IDLE, be: IDLE }); };
+  /** A parent in a chosen outfit, with one sturdy visitor in the yard. */
+  function helped(form: FormId, kind: VisitorKind = 'zombie', hp = 1000) {
+    const w = quiet('challenge');
+    const e = w.addEnemy(kind);
+    Object.assign(e, { hp, maxHp: hp, pos: { x: 5.5, y: 6 }, entry: { x: 5.5, y: 7.4 }, state: 'approach' });
+    w.love = 1;
+    expect(w.call(FORMS[form].who)).toBe(true);
+    w.guardian!.form = form;
+    return { w, e };
+  }
+
+  it('come only when the meter is full and somebody is there', () => {
+    const w = quiet();
+    w.love = 1;
+    expect(w.call('mom')).toBe(false);
+    expect(w.love).toBe(1); // not wasted
+    w.addEnemy('dog');
+    w.love = 0.9;
+    expect(w.call('mom')).toBe(false);
+    w.love = 1;
+    w.step(DT, { bean: { ...IDLE, call: 'mom' }, be: IDLE });
+    expect(w.guardian?.who).toBe('mom');
+    expect(w.love).toBe(0);
+    expect(w.call('dad')).toBe(false); // one at a time
+  });
+
+  it('never wear the same outfit twice in a row, and wear all three', () => {
+    for (const who of ['dad', 'mom'] as ParentId[]) {
+      const w = quiet();
+      w.addEnemy('dog');
+      const worn: FormId[] = [];
+      for (let i = 0; i < 40; i++) { w.guardian = null; w.love = 1; w.call(who); worn.push(w.guardian!.form); }
+      expect(worn.every((f, i) => FORMS[f].who === who && f !== worn[i - 1])).toBe(true);
+      expect(new Set(worn).size).toBe(3);
+    }
+  });
+
+  it.each(FORM_IDS)('%s hurts visitors and bosses and leaves its mark', (form) => {
+    for (const kind of ['zombie', 'trash'] as const) {
+      const { w, e } = helped(form, kind);
+      const seen = new Set<string>();
+      for (let i = 0; i < 6 * 60; i++) { w.step(DT, { bean: IDLE, be: IDLE }); if (e.fx) seen.add(e.fx.kind); }
+      expect([...seen]).toEqual([form]);
+      expect(e.maxHp - e.hp).toBeGreaterThan(GUARDIAN.power[0] * 3);
+    }
+  });
+
+  it('go home after a while, with a goodbye, and the meter starts again', () => {
+    const { w } = helped('laser');
+    run(w, GUARDIAN.enter + GUARDIAN.stay + 0.2);
+    expect(w.guardian).toBeNull();
+    expect(w.takeEvents().filter((e) => e.type === 'guardBye')).toHaveLength(1);
+    expect(w.love).toBeLessThan(0.1);
+  });
+
+  it.each(FORM_IDS)('%s is a big help against a boss but does not win alone', (form) => {
+    const w = quiet('easy');
+    w.fence = { hearts: 99, max: 99 };
+    const boss = w.addEnemy('trash');
+    Object.assign(boss, { pos: { x: 5.5, y: 6 }, state: 'boss' });
+    for (const k of [w.kids.bean, w.kids.be]) k.rest = 99; // only the parent works
+    w.love = 1;
+    w.call(FORMS[form].who);
+    w.guardian!.form = form;
+    run(w, GUARDIAN.enter + GUARDIAN.stay + 1);
+    const share = 1 - boss.hp / boss.maxHp;
+    expect(share).toBeGreaterThan(0.2);
+    expect(share).toBeLessThan(0.6);
+  });
+
+  it('can be called about once in every wave', () => {
+    const w = new World('easy', 'bean', seeded(5));
+    w.fence = { hearts: 999, max: 999 };
+    let calls = 0;
+    for (let i = 0; i < 60 * 1500 && w.phase !== 'won'; i++) {
+      w.step(DT, { bean: { ...IDLE, call: 'dad' } });
+      calls += w.takeEvents().filter((e) => e.type === 'guardian').length;
+      if (w.phase === 'cleared') w.nextWave();
+    }
+    expect(calls).toBeGreaterThanOrEqual(3);
+    expect(calls).toBeLessThanOrEqual(12);
   });
 });
 

@@ -1,11 +1,12 @@
 // Author: Vu Le Minh
 import * as Phaser from 'phaser';
-import { BOSS, BOSSES, ENEMY, type VisitorKind } from '../config/tuning';
+import { BOSS, BOSSES, ENEMY, FORMS, type VisitorKind } from '../config/tuning';
 import type { Enemy } from '../logic/types';
+import { SPARKS } from './effects';
 import { depthOf, toScreen } from './iso';
 
 /** scale, how far it rocks, how high it hops, steps per second, drawn facing right? */
-const LOOK: Record<VisitorKind, { scale: number; rock: number; hop: number; pace: number; right: boolean }> = {
+export const LOOK: Record<VisitorKind, { scale: number; rock: number; hop: number; pace: number; right: boolean }> = {
   dog: { scale: 0.56, rock: 0.07, hop: 7, pace: 13, right: true },
   cat: { scale: 0.52, rock: 0.05, hop: 4, pace: 11, right: true },
   thief: { scale: 0.48, rock: 0.08, hop: 4, pace: 8, right: true },
@@ -33,6 +34,8 @@ export class EnemyView {
   private bar: Phaser.GameObjects.Graphics;
   private lane: Phaser.GameObjects.Graphics;
   private bubble: Phaser.GameObjects.Image;
+  private ice: Phaser.GameObjects.Image;
+  private bits: Phaser.GameObjects.Image[]; // flames, petals and so on around the body
   private flash = 0;
   private left: boolean;
   private lastX: number | null = null;
@@ -45,8 +48,12 @@ export class EnemyView {
     this.bar = scene.add.graphics();
     this.lane = scene.add.graphics().setDepth(21);
     this.bubble = scene.add.image(0, 0, 'bubble-ball').setVisible(false);
+    this.ice = scene.add.image(0, 0, 'ice-block').setOrigin(0.5, 1).setVisible(false);
+    this.bits = [0, 1, 2].map(() => scene.add.image(0, 0, 'flame').setVisible(false));
     this.left = false;
   }
+
+  get faceLeft() { return this.left; }
 
   hit() { this.flash = 0.14; }
 
@@ -87,6 +94,14 @@ export class EnemyView {
       lift += Math.sin(t * Math.PI) * 60;
     }
     this.drawLane(e, p);
+    const fx = e.fx?.kind;
+    if (fx) { // what Mom or Dad's weapon does to it, softer on a boss
+      const k = Math.min(1, e.fx!.time * 4, (FORMS[fx].time - e.fx!.time) * 8 + 0.3) * (b ? 0.4 : 1);
+      if (fx === 'laser') { wide *= 1 - 0.45 * k; tall *= 1 - 0.45 * k; turn += Math.sin(e.age * 50) * 0.05; }
+      if (fx === 'pan') { wide *= 1 + 0.4 * k; tall *= 1 - 0.58 * k; lift = 0; }
+      if (fx === 'shuttle') turn += Math.sin(e.age * 16) * 0.35 * k;
+      if (fx === 'fire') { lift += Math.abs(Math.sin(e.age * 13)) * 20 * k; turn += Math.sin(e.age * 26) * 0.08; }
+    }
     const y = p.y - lift - lunge * 0.5;
 
     this.shadow.setPosition(p.x, p.y).setDepth(20);
@@ -94,7 +109,10 @@ export class EnemyView {
       .setFlipX(this.left === look.right)
       .setRotation(turn + (this.flash > 0 ? (b ? 0.03 : 0.16) * (this.left ? -1 : 1) : 0))
       .setScale(look.scale * wide, look.scale * tall);
-    if (this.flash > 0) this.body.setTint(0x9fdcff);
+    if (fx === 'ice') this.body.setTint(0x9fdcff);
+    else if (fx === 'laser') this.body.setTint(Math.sin(e.age * 40) > 0 ? 0x5fe9f5 : 0xc8fbff);
+    else if (fx === 'fire') this.body.setTint(Math.sin(e.age * 20) > 0 ? 0xff9a6b : 0xffcf9a);
+    else if (this.flash > 0) this.body.setTint(0x9fdcff);
     else if (e.slow > 0) this.body.setTint(0xd8c8ff);
     else if (b && e.hp < e.maxHp / 2 && Math.sin(e.age * 7) > 0) this.body.setTint(0xffc2b0); // angry
     else if (this.kind === 'balloon') this.body.setTint(BALLOONS[e.id % BALLOONS.length]);
@@ -102,6 +120,17 @@ export class EnemyView {
 
     const top = y - this.body.displayHeight;
     const round = Math.max(this.body.displayWidth, this.body.displayHeight) * 1.25;
+    this.ice.setVisible(fx === 'ice').setPosition(p.x, y + 8).setDepth(depth + 0.06).setAlpha(b ? 0.6 : 0.85)
+      .setDisplaySize(this.body.displayWidth * 1.15, this.body.displayHeight * 1.12);
+    this.bits.forEach((bit, i) => {
+      bit.setVisible(!!fx && fx !== 'ice' && fx !== 'pan');
+      if (!bit.visible) return;
+      const a = e.age * (fx === 'fire' ? 0 : 4) + (i * Math.PI * 2) / 3;
+      const [w, h] = [this.body.displayWidth, this.body.displayHeight];
+      bit.setTexture(SPARKS[fx!]).setDepth(depth + 0.07);
+      if (fx === 'fire') bit.setOrigin(0.5, 1).setPosition(p.x + (i - 1) * w * 0.27, top + h * (0.13 + 0.06 * (i % 2))).setScale((b ? 1.25 : 0.7) * (0.85 + Math.sin(e.age * 17 + i * 2) * 0.2)).setRotation(Math.sin(e.age * 9 + i) * 0.15);
+      else bit.setOrigin(0.5).setPosition(p.x + Math.cos(a) * w * 0.55, top + h * 0.4 + Math.sin(a) * h * 0.18).setScale(b ? 1 : 0.7).setRotation(a);
+    });
     this.bubble.setVisible(e.bubble > 0).setPosition(p.x, y - this.body.displayHeight * 0.48).setDisplaySize(round, round).setDepth(depth + 0.05);
     this.loot.setVisible(e.loot > 0).setPosition(p.x, top - 16).setDepth(depth + 0.1);
     this.stars.setVisible(e.stun > 0 || e.slow > 0).setPosition(p.x, top - 4).setRotation(Math.sin(e.age * 6) * 0.3).setDepth(depth + 0.1);
@@ -128,6 +157,6 @@ export class EnemyView {
   }
 
   destroy() {
-    for (const o of [this.shadow, this.body, this.loot, this.stars, this.bar, this.lane, this.bubble]) o.destroy();
+    for (const o of [this.shadow, this.body, this.loot, this.stars, this.bar, this.lane, this.bubble, this.ice, ...this.bits]) o.destroy();
   }
 }

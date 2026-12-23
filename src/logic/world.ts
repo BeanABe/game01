@@ -2,15 +2,16 @@
 // The whole game as plain data and rules. No graphics, sound or timers in here:
 // a scene calls step() every frame, draws the state and reacts to the events.
 import {
-  BONUS, BOSS, BOSSES, BOSS_HITS, BREAK_REPAIR, COMPANION, COST, ENEMY, HIT_RADIUS, HOUSE_HEARTS, ITEM, KID, MODES, OUTFITS, PATHS, PERK,
+  BONUS, BOSS, BOSSES, BOSS_HITS, BREAK_REPAIR, COMPANION, COST, ENEMY, FORMS, FORM_IDS, GUARDIAN, HIT_RADIUS, HOUSE_HEARTS, ITEM, KID, MODES, OUTFITS, PATHS, PERK,
   PLACES, RETRY, SPECIAL, STARS, TOWERS,
   VISITORS, WEAPONS, WEAPON_IDS, YARD, weaponPower, isPath,
-  type BonusKind, type BuildingId, type Difficulty, type EnemyKind, type Mode, type PathId, type Perk, type Place, type PlaceId, type UpgradeId, type VisitorKind, type WeaponId,
+  type BonusKind, type BuildingId, type Difficulty, type EnemyKind, type FormId, type Mode, type ParentId, type PathId, type Perk, type Place, type PlaceId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../config/tuning';
 import { isBoss, stepBoss, type BossHost } from './boss';
 import { pickWeapon, planCompanion, SWITCH_EVERY } from './companion';
+import { afflict, stepGuardian, type GuardianHost } from './guardian';
 import { dist, keepInYard, nearest, towards } from './geometry';
-import type { Enemy, GameEvent, Kid, KidId, KidInput, Phase, Pickup, Ring, Shot, Vec, Zone } from './types';
+import type { Enemy, GameEvent, Guardian, Kid, KidId, KidInput, Phase, Pickup, Ring, Shot, Vec, Zone } from './types';
 
 export const BUILDINGS: readonly BuildingId[] = ['house', 'lamp', 'sprinkler', 'tower', 'cannon'];
 const CLEAR_DELAY = 1.2;
@@ -39,6 +40,9 @@ export class World {
   /** Direction picked for a building: 0 or 1. */
   paths: Partial<Record<PathId, 0 | 1>> = {};
   bonus: { kind: BonusKind; time: number } | null = null;
+  /** The family meter, 0..1. Full = Mom or Dad can be called. It is kept from wave to wave. */
+  love = 0;
+  guardian: Guardian | null = null;
   goals = { fence: false, special: false }; // which stars the last wave gave
   stars: number[] = []; // earned in each wave of this game
 
@@ -50,6 +54,7 @@ export class World {
   private softness = 1;
   private slips = 0; // fence hearts lost in this wave
   private usedSpecial = false;
+  private lastForm: Partial<Record<ParentId, FormId>> = {};
   private tries = 0;
   private bonusTimer = 0;
   private healTimer = 0;
@@ -115,6 +120,7 @@ export class World {
     this.slips = 0;
     this.usedSpecial = false;
     this.bonus = null;
+    this.guardian = null;
     const charge = { bean: this.kids.bean.charge, be: this.kids.be.charge };
     this.kids = { bean: this.newKid('bean'), be: this.newKid('be') };
     for (const id of ['bean', 'be'] as const) this.kids[id].charge = charge[id];
@@ -199,11 +205,14 @@ export class World {
     if (this.phase === 'bonus') { this.stepBonus(dt, inputs); return; }
     if (this.phase !== 'playing') return;
     this.spawn(dt);
+    const call = inputs[this.hero]?.call;
+    if (call) this.call(call);
+    this.stepParents(dt);
     for (const kid of [this.kids.bean, this.kids.be]) this.stepKid(kid, dt, inputs[kid.id]);
     this.stepTowers(dt);
     this.stepLamp(dt);
     this.stepShots(dt);
-    for (const e of this.enemies) this.stepEnemy(e, dt);
+    for (const e of this.enemies) { this.stepEffect(e, dt); this.stepEnemy(e, dt); }
     this.stepRings(dt);
     this.stepZones(dt);
     this.stepPickups(dt);
@@ -251,7 +260,7 @@ export class World {
     const enemy: Enemy = {
       id: this.nextId++, kind, hp, maxHp: hp, state: 'approach', timer: 0, age: this.random() * 6, entry, outward,
       pos: { x: entry.x + outward.x * ENEMY.spawnDistance, y: entry.y + outward.y * ENEMY.spawnDistance },
-      push: { x: 0, y: 0 }, stun: 0, slow: 0, bubble: 0, loot: 0,
+      push: { x: 0, y: 0 }, stun: 0, slow: 0, bubble: 0, loot: 0, fx: null,
       size: boss?.size ?? 0,
       boss: boss ? { act: null, turn: 0, wind: 0, windTotal: 1, rest: 1, lane: null, helpers: 0 } : undefined,
     };
@@ -388,14 +397,71 @@ export class World {
     }
   }
 
+  // ---- Mom and Dad
+
+  /** Ask a parent for help. Which outfit they wear is a surprise, but never the same twice in a row. */
+  call(who: ParentId): boolean {
+    const foes = this.enemies.filter((e) => e.hp > 0);
+    if (this.phase !== 'playing' || this.love < 1 || this.guardian || !foes.length) return false; // never wasted
+    const forms = FORM_IDS.filter((f) => FORMS[f].who === who && f !== this.lastForm[who]);
+    const form = forms[Math.min(forms.length - 1, Math.floor(this.random() * forms.length))];
+    this.lastForm[who] = form;
+    this.love = 0;
+    const hero = this.kids[this.hero].pos;
+    const aim = towards(hero, nearestFoe(hero, foes)!.pos);
+    this.guardian = {
+      who, form, aim, moving: false, pos: keepInYard({ x: hero.x + aim.x * 1.3, y: hero.y + aim.y * 1.3 }),
+      enter: GUARDIAN.enter, time: GUARDIAN.stay, cooldown: 0.2,
+    };
+    this.events.push({ type: 'guardian', who, form });
+    return true;
+  }
+
+  private stepParents(dt: number) {
+    const g = this.guardian;
+    if (!g) { this.love = Math.min(1, this.love + dt / GUARDIAN.fillTime); return; }
+    stepGuardian(g, this.family, dt);
+    if (g.time <= 0) this.sendHome();
+  }
+
+  private sendHome() {
+    if (!this.guardian) return;
+    const { who, form } = this.guardian;
+    this.guardian = null;
+    this.events.push({ type: 'guardBye', who, form });
+  }
+
+  private readonly family: GuardianHost = ((w: World) => ({
+    get enemies() { return w.enemies; },
+    get power() { return GUARDIAN.power[w.wave]; },
+    emit: (e: GameEvent) => { w.events.push(e); },
+    hurt: (e: Enemy, damage: number, push: Vec, form: FormId) => w.hurt(e, damage, push, form),
+    shoot: (from: Vec, dir: Vec, form: FormId, damage: number) => {
+      const f = FORMS[form];
+      w.shoot(form, from, dir, { damage, speed: f.shotSpeed!, range: f.range + 1, push: f.push, splash: f.splash, bounce: f.bounce, hitRadius: 0.8, form });
+    },
+  }))(this);
+
+  /** Hot visitors keep losing a little strength. */
+  private stepEffect(e: Enemy, dt: number) {
+    const { fx } = e;
+    if (!fx || e.hp <= 0) return;
+    fx.time -= dt;
+    if (fx.burn > 0 && (fx.tick -= dt) <= 0) {
+      fx.tick += GUARDIAN.burnEvery;
+      this.hurt(e, fx.burn, { x: 0, y: 0 }, fx.kind);
+    }
+    if (fx.time <= 0) e.fx = null;
+  }
+
   private shoot(look: Shot['look'], from: Vec, dir: Vec, o: {
     damage: number; speed: number; range: number; push: number;
-    hitRadius?: number; splash?: number; stun?: number; slow?: number; bounce?: number;
+    hitRadius?: number; splash?: number; stun?: number; slow?: number; bounce?: number; form?: FormId;
   }) {
     this.shots.push({
       id: this.nextId++, look, pos: { ...from }, vel: { x: dir.x * o.speed, y: dir.y * o.speed },
       life: o.range / o.speed, damage: o.damage, push: o.push, hitRadius: o.hitRadius ?? HIT_RADIUS,
-      splash: o.splash ?? 0, stun: o.stun ?? 0, slow: o.slow ?? 0, bounce: o.bounce ?? 0, hit: [],
+      splash: o.splash ?? 0, stun: o.stun ?? 0, slow: o.slow ?? 0, bounce: o.bounce ?? 0, hit: [], form: o.form,
     });
   }
 
@@ -413,6 +479,7 @@ export class World {
       for (const e of wet) {
         if (!e.boss) e.stun = Math.max(e.stun, s.stun); // bosses shrug this off
         e.slow = Math.max(e.slow, s.slow);
+        if (s.form) afflict(e, s.form, GUARDIAN.power[this.wave]);
         this.hurt(e, s.damage, push, s.look);
       }
       const next = s.bounce > 0 ? nearest(enemy.pos, open.filter((e) => e !== enemy && e.hp > 0), 3.5) : null;
@@ -484,8 +551,9 @@ export class World {
     e.hp = 0;
     this.popped++;
     for (const k of [this.kids.bean, this.kids.be]) if (e.kind !== 'balloon') k.charge = Math.min(1, k.charge + SPECIAL.perPop);
+    if (!this.guardian && e.kind !== 'balloon') this.love = Math.min(1, this.love + GUARDIAN.perPop);
     this.poppedInWave++;
-    this.events.push({ type: 'pop', pos: { ...e.pos }, kind: e.kind });
+    this.events.push({ type: 'pop', pos: { ...e.pos }, kind: e.kind, look });
     for (let i = 0; i < VISITORS[e.kind].coins + e.loot; i++) this.drop('coin', e.pos);
     if (e.boss) {
       // The party is over: helpers leave, treats rain down.
@@ -539,6 +607,7 @@ export class World {
   private hitFence(power: number, pos: Vec, atGate: boolean) {
     this.fence.hearts = Math.max(0, this.fence.hearts - power);
     this.slips += power;
+    if (!this.guardian) this.love = Math.min(1, this.love + power * GUARDIAN.perSlip);
     this.events.push({ type: 'ram', pos, atGate });
   }
 
@@ -838,6 +907,7 @@ export class World {
     if (this.remaining > 0) return;
     this.clearTimer -= dt;
     if (this.clearTimer > 0) return;
+    this.sendHome();
     const left = this.pickups; // nothing is left behind
     this.pickups = [];
     for (const p of left) this.collect(p, this.kids[this.hero]);

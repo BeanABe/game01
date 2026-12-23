@@ -2,11 +2,12 @@
 import * as Phaser from 'phaser';
 import { DOLLS, DOLL_FRAME } from '../config/dolls';
 import { TEXT } from '../config/text';
-import { DECOR, VISITORS, WEAPON_IDS } from '../config/tuning';
+import { DECOR, FORM_IDS, VISITORS, WEAPON_IDS } from '../config/tuning';
 import { label, makeTextures } from '../entities/look';
 
 const PICTURES = [
   ...Object.keys(DOLLS), ...Object.keys(VISITORS), ...WEAPON_IDS,
+  ...FORM_IDS.flatMap((f) => [`parent-${f}`, `parent-${f}-arm`]), 'shuttlecock',
   ...Object.keys(DECOR), 'water-balloon', 'house-snow', 'school', 'kiosk',
   'house', 'lamp', 'sprinkler', 'tower', 'cannon', 'peel', 'fish', 'coin', 'milk', 'energy', 'wand', 'gift',
 ];

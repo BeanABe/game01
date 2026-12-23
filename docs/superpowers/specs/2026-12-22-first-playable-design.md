@@ -1,11 +1,11 @@
-# Peaceful House Defense: design of version 0.4
+# Peaceful House Defense: design of version 0.5
 
 Author: Vu Le Minh
 Date: 2026-12-22
 
 ## Goal
 
-A short game that children can play on a computer or tablet: stop visitors, collect coins, upgrade, repeat. Version 0.2 answers the first play session, which asked for outfits, natural weapon poses, more kinds of visitors, a smaller yard, upgrades and weapon drops, and a better place for the fence hearts. Version 0.3 adds bosses and a companion that acts alone, and leaves the choice of weapon to the player. Version 0.4 gives coins and stars more to do, and adds special moves, outfit perks, five places, bonus rounds, music and voices.
+A short game that children can play on a computer or tablet: stop visitors, collect coins, upgrade, repeat. Version 0.2 answers the first play session, which asked for outfits, natural weapon poses, more kinds of visitors, a smaller yard, upgrades and weapon drops, and a better place for the fence hearts. Version 0.3 adds bosses and a companion that acts alone, and leaves the choice of weapon to the player. Version 0.4 gives coins and stars more to do, and adds special moves, outfit perks, five places, bonus rounds, music and voices. Version 0.5 lets the kids call Mom or Dad.
 
 ## Rules
 
@@ -16,6 +16,7 @@ A short game that children can play on a computer or tablet: stop visitors, coll
 - The third visitor popped in each wave drops a new weapon, and so does the boss. A pickup never changes the weapon in the player's hand. Other drops are milk, an energy drink, a magic wand that dazzles everyone, and a gift with a random upgrade.
 - A special move fills up over 42 seconds, faster with every popped visitor. Bean drops six water balloons, Be puts nearby visitors in bubbles. Within 2.2 tiles of each other the kids do both and mend two fence hearts.
 - The second level of a lamp, sprinkler, tower or cannon asks for one of two directions, kept for the rest of the game.
+- The pink family meter fills by itself in 110 seconds, by 6% per popped visitor and by 6% per lost fence heart, and is kept from wave to wave. When it is full the player calls Dad or Mom, who arrives as big as a boss, says one of six lines and fights for ten seconds in one of three outfits, never the same twice in a row. Alone, a parent takes 20% to 60% of the first boss's strength. Every weapon has its own effect on visitors and its own way of sending them off.
 - A wave gives one star for finishing, one for a strong fence (no Time Out, and at most one heart lost in Easy or two in Challenge) and one for using the special move. The best result per wave and place is saved on the device.
 - Coin Rain follows wave 2 and Balloon Pop follows wave 4. Each lasts ten seconds and nothing can go wrong in it.
 - The upgrade screen opens after waves 1 to 4 and whenever the player taps Upgrades. Each house level adds three fence hearts and changes how the fence and garden look.
