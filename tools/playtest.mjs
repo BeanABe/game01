@@ -448,6 +448,99 @@ async function backButton() {
   console.log('back: credits open and close, title steps work in both directions');
 }
 
+/** The seven groups: what they do, how a hit looks, the hint in the bar, and the pictures outside the fight. */
+async function groups() {
+  const { context, page, tap, errors } = await open(false, '?unlock=all');
+  await begin({ page, tap }, { hero: 'bean', wear: [1, 1], place: 'rain' });
+  const must = (ok, what) => { if (!ok) throw new Error(`groups: ${what}`); };
+  const shot = (tag) => page.screenshot({ path: `${OUT}/groups-${tag}.png` });
+  await page.waitForTimeout(2900);
+  /** Sets the yard for one picture: who stands where, and what Bean holds. */
+  const stage = (list, weapon, me = { x: 5, y: 6 }) => page.evaluate(([list, weapon, me]) => {
+    const { world } = window.phd.game.scene.getScene('game');
+    Object.assign(world, { queue: [], bossTimer: 0, enemies: [], zones: [], pickups: [], shots: [], phase: 'playing' });
+    for (const id of ['blaster', 'tomato', 'bat', 'marble', 'bow', 'bubble', 'radish']) world.arsenal[id] = 0;
+    world.kids.be.rest = 99;
+    Object.assign(world.kids.bean, { pos: me, grace: 99, cooldown: 0, hearts: 4 });
+    world.choose(weapon);
+    for (const [kind, more] of list) { const e = world.addEnemy(kind); Object.assign(e, { hp: 60, maxHp: 60 }, more); }
+  }, [list, weapon, me]);
+  const wait = async (test, what, ms = 9000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(8)) if (await page.evaluate(test)) return;
+    throw new Error(`groups: waited too long for ${what}`);
+  };
+  const first = (state) => `window.phd.game.scene.getScene('game').world.enemies[0]?.state === '${state}'`;
+  const hint = () => page.evaluate(() => window.phd.game.scene.getScene('game').hint);
+
+  // Everybody at once, to compare sizes.
+  const still = { state: 'steal', timer: 99 };
+  await stage([['umibozu', { ...still, pos: { x: 6.6, y: 2.2 } }], ['kasa', { ...still, pos: { x: 6.6, y: 3.4 } }], ['rainboy', { ...still, pos: { x: 6.6, y: 4.6 } }], ['kappa', { ...still, pos: { x: 6.6, y: 5.8 } }],
+    ['amabie', { ...still, pos: { x: 5.2, y: 6.8 } }], ['toad', { ...still, pos: { x: 3.9, y: 6.8 } }], ['shizuku', { ...still, pos: { x: 2.8, y: 6.8 } }], ['shizuku', { ...still, pos: { x: 2.2, y: 6.8 } }], ['shizuku', { ...still, pos: { x: 1.6, y: 6.8 } }]], 'blaster', { x: 4.2, y: 5.4 });
+  await page.waitForTimeout(500);
+  await shot('all');
+
+  await stage([['kasa', { state: 'climbIn', timer: 0.4, pos: { x: 6, y: 7.5 }, entry: { x: 6, y: 7.5 }, outward: { x: 0, y: 1 } }]], 'blaster');
+  await page.waitForTimeout(150); await shot('jumper-1-leap');
+  await wait(first('crouch'), 'a crouch'); await page.waitForTimeout(380); await shot('jumper-2-crouch');
+  await wait(first('pounce'), 'a pounce'); await page.waitForTimeout(60); await shot('jumper-3-pounce');
+  must((await hint()) === 'bat', `the hint for a jumper inside is ${await hint()}`);
+
+  await stage([['toad', { state: 'throw', timer: 0.6, pos: { x: 5, y: 10 }, entry: { x: 5, y: 10 }, outward: { x: 0, y: 1 } }]], 'blaster');
+  await page.waitForTimeout(480); await shot('thrower-1-swing');
+  await wait(`window.phd.game.scene.getScene('game').world.zones.length > 0`, 'a throw'); await page.waitForTimeout(450); await shot('thrower-2-flight');
+  await wait(`window.phd.game.scene.getScene('game').hint === 'bow'`, 'the hint for a thrower', 3000);
+  await shot('hint-bow');
+
+  // One hit of every kind: good, bad, from too near, and the bat with a thief.
+  const strike = async (tag, kind, weapon, more, me, delay = 90) => {
+    await stage([[kind, { ...still, ...more }]], weapon, me);
+    await page.waitForTimeout(250);
+    await page.keyboard.down('f');
+    await wait(`(() => { const e = window.phd.game.scene.getScene('game').world.enemies[0]; return e && e.hp < 60; })()`, tag);
+    await page.keyboard.up('f');
+    await page.waitForTimeout(delay);
+    await shot(tag);
+  };
+  await strike('hit-good', 'umibozu', 'radish', { pos: { x: 6.4, y: 6 } });
+  await strike('hit-bad', 'umibozu', 'bat', { pos: { x: 6.4, y: 6 } });
+  await strike('hit-bow-near', 'amabie', 'bow', { pos: { x: 6, y: 6 } }, undefined, 200);
+  await strike('hit-bat-thief', 'kappa', 'bat', { pos: { x: 6, y: 6 }, loot: 5 }, undefined, 110);
+  must(await page.evaluate(() => window.phd.game.scene.getScene('game').world.pickups.length >= 5), 'the thief kept its coins');
+  await strike('bubble-thief', 'kappa', 'bubble', { pos: { x: 6.8, y: 5 } }, undefined, 500);
+
+  // The bar stays quiet when the right weapon is in hand, and during a boss fight.
+  await stage([['umibozu', { state: 'ram', timer: 3, pos: { x: 2.3, y: 8.15 }, entry: { x: 2.3, y: 8.15 }, outward: { x: 0, y: 1 } }]], 'blaster', { x: 2.3, y: 6 });
+  await wait(`window.phd.game.scene.getScene('game').hint === 'radish'`, 'the hint for a giant', 3000);
+  await tap(...slot(6));
+  must((await hint()) === null, 'the hint stays after the change');
+  await page.evaluate(() => { const { world } = window.phd.game.scene.getScene('game'); world.choose('blaster'); world.enemies = []; world.addEnemy('trash'); });
+  await page.waitForTimeout(600);
+  must((await hint()) === null, 'a hint during a boss fight');
+
+  // The card of a wave, the upgrades and the Sticker Book.
+  await page.evaluate(() => { const scene = window.phd.game.scene.getScene('game'); scene.world.enemies = []; scene.world.startWave(4); scene.announceWave(); });
+  await page.waitForTimeout(900);
+  await shot('wave-card');
+  await page.waitForTimeout(1800);
+  await page.evaluate(() => { window.phd.game.scene.getScene('game').world.choose('bubble'); });
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(700);
+  await shot('upgrades');
+  await page.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem('phd-save') ?? '{}');
+    localStorage.setItem('phd-save', JSON.stringify({ ...save, met: Object.fromEntries(['umibozu', 'namazu', 'kasa', 'rainboy', 'kappa', 'terubozu', 'toad', 'shizuku'].map((k) => [k, 3])) }));
+  });
+  await page.reload();
+  await enter(page, tap);
+  await tap(640, 632);
+  await page.waitForTimeout(300);
+  await tap(191, 52);
+  await shot('album');
+  must(!errors.length, errors[0]);
+  await context.close();
+  console.log('groups: crouch, pounce, throw, hits and hints are right');
+}
+
 /** Every place opens with ?unlock=all; its first and last wave are photographed. */
 async function places() {
   await Promise.all(PLACES.map(async (place) => {
@@ -682,6 +775,7 @@ const checks = {
   parents: parents(['dad', 'mom']),
   teachers: parents(['sir', 'miss']),
   helpers,
+  groups,
   places,
   cards,
 };

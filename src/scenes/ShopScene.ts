@@ -107,7 +107,7 @@ export class ShopScene extends Phaser.Scene {
     const name = isWeapon ? TEXT.weapons[w.chosen] : TEXT.buildings[id];
     const path = isPath(id) ? w.paths[id] : undefined;
     const icon = fit(this.add.image(-96, -6, this.picture(id, level, path)), 112, 150);
-    const hint = isPath(id) && path !== undefined ? TEXT.paths[id][path].name : TEXT.hints[id];
+    const hint = isPath(id) && path !== undefined ? TEXT.paths[id][path].name : isWeapon ? TEXT.weaponHints[w.chosen] : TEXT.hints[id];
     const parts: Phaser.GameObjects.GameObject[] = [
       icon, label(this, 54, -78, name, name.length > 13 ? 21 : 25), label(this, 54, -48, hint, 18),
     ];

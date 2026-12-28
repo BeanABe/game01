@@ -4,6 +4,7 @@ import * as Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { TEXT } from '../config/text';
 import { BOSSES, castOf, DECOR, RARITIES, type BossKind, type DecorId, type PlaceId, type VisitorKind } from '../config/tuning';
+import { tipFor } from '../logic/fit';
 import { decorModel } from '../config/models';
 import { button, COLOR, fit, label, panel } from '../entities/look';
 import { CARD_IDS } from '../cards';
@@ -103,7 +104,12 @@ export class AlbumScene extends Phaser.Scene {
     if (!times) img.setTintMode(Phaser.TintModes.FILL).setTint(0xb7ada0);
     const name = kind in TEXT.bosses ? TEXT.bosses[kind as BossKind] : TEXT.visitors[kind as keyof typeof TEXT.visitors];
     label(this, x, y + 42, times ? name : TEXT.notMet, 17);
-    if (times) label(this, x, y + 62, TEXT.metTimes(times), 15, '#356953');
+    if (!times) return;
+    label(this, x, y + 62, TEXT.metTimes(times), 15, '#356953');
+    const tip = tipFor(kind);
+    if (!tip) return;
+    this.add.circle(x + 58, y - 56, 20, 0xffe08a).setStrokeStyle(3, COLOR.outline);
+    fit(this.add.image(x + 58, y - 56, tip), 28, 27);
   }
 
   private decoration(id: DecorId, x: number, y: number) {

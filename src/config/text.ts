@@ -58,6 +58,11 @@ export const TEXT = {
     blaster: 'Water Blaster', radish: 'Giant Radish', tomato: 'Tomato', bow: 'Plunger Bow',
     bat: 'Baseball Bat', marble: 'Marble Blaster', bubble: 'Bubble Blaster',
   },
+  /** What each weapon is good for, in the upgrades. */
+  weaponHints: {
+    blaster: 'Works on everybody', tomato: 'Beats little groups', bat: 'Best in the yard', marble: 'Beats jumpers',
+    bow: 'Beats flyers', bubble: 'Holds thieves', radish: 'Beats giants',
+  },
   buildings: { house: 'House', lamp: 'Garden Lamp', sprinkler: 'Sprinkler', tower: 'Arrow Tower', cannon: 'Smoke Cannon' },
   /** The two directions a building can grow in. */
   paths: {
@@ -78,7 +83,7 @@ export const TEXT = {
   bonusHints: { coins: 'Run and catch the coins!', balloons: 'Shoot the balloons!' },
   music: 'Music', voices: 'Voices', on: 'on', off: 'off',
   hints: {
-    weapon: 'Hits harder', house: 'Stronger fence', lamp: 'Slows visitors',
+    house: 'Stronger fence', lamp: 'Slows visitors',
     sprinkler: 'Sprays by itself', tower: 'Shoots far', cannon: 'Big smoke puffs',
   },
   bosses: { slime: 'Jelly King', trash: 'Trash Muncher', pumpkin: 'Grumpy Pumpkin', ufo: 'Mother Ship', robot: 'Mega Cat Robot',

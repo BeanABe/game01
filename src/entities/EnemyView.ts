@@ -2,8 +2,9 @@
 // One visitor: which movement it shows in every situation, and the marks around it.
 import * as Phaser from 'phaser';
 import { visitorModel } from '../config/models';
-import { BOSS, BOSSES, ENEMY, FORMS, VISITORS, type VisitorKind } from '../config/tuning';
-import type { Enemy, Vec } from '../logic/types';
+import { BOSS, BOSSES, FIT, FORMS, THROWER, VISITORS, type VisitorKind } from '../config/tuning';
+import type { Enemy, EnemyState, Vec } from '../logic/types';
+import { climbTime } from '../logic/visitors';
 import { Actor, turnOf, type Move } from '../three/Actor';
 import { boxOf } from '../three/models';
 import type { Stage } from '../three/Stage';
@@ -17,9 +18,12 @@ const SIZE: Partial<Record<VisitorKind, number>> = {
   slime: 1.15, frostking: 1.15, ufo: 1.15, snowman: 1.05, yeti: 1.15, golem: 1.1, snowbot: 1.05, robot: 1.1, trash: 1.2, pumpkin: 1.15, bellmecha: 1.15, cakeking: 1.05, aquadragon: 1.1,
   nurikabe: 1.3, azuki: 1.3, moonface: 1.3, karakasa: 1.25, kodama: 1.35, yatai: 1.25, andon: 1,
 };
-export const sizeOf = (kind: VisitorKind) => SIZE[kind] ?? 1.4;
+const WINDUP = 0.35; // seconds of a thrower's swing before the throw
+const SMALL = 0.7; // visitors who come in threes
+export const sizeOf = (kind: VisitorKind) => (SIZE[kind] ?? 1.4) * (VISITORS[kind].trio ? SMALL : 1);
 /** How fast the legs go for one tile per second. */
 const PACE = 0.95;
+const PRESS = 0.26;
 
 export class EnemyView {
   private actor: Actor;
@@ -43,6 +47,11 @@ export class EnemyView {
   private lastTimer = 0;
   private lastAct: string | null = null;
   private spin = 0;
+  private pressed = 0; // seconds left of lying flat after a hit that fits
+  private state: EnemyState | null = null;
+  private whole = 1; // how long the current state lasts
+  /** Called with every step of a giant. */
+  onStep?: () => void;
 
   constructor(scene: Phaser.Scene, private stage: Stage, private kind: VisitorKind, id: number) {
     const name = visitorModel(kind, id);
@@ -70,8 +79,11 @@ export class EnemyView {
     this.actor.squash(4);
   }
 
-  hit() {
+  /** `fit` is the factor of the weapon: a good hit squashes it flat, a bad one hardly shows. */
+  hit(fit = 1) {
+    if (fit < 1) { this.flash = 0.04; return; }
     this.flash = 0.12;
+    if (fit >= FIT.good) this.pressed = PRESS;
     this.actor.squash(isBig(this.kind) ? 1.4 : 7);
     if (this.calm > 0 || this.blow > 0 || isBig(this.kind)) return;
     this.jolt = 0.3;
@@ -80,7 +92,7 @@ export class EnemyView {
   }
 
   update(e: Enemy, dt: number) {
-    for (const k of ['flash', 'jolt', 'calm', 'blow', 'roaring'] as const) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['flash', 'jolt', 'calm', 'blow', 'roaring', 'pressed'] as const) this[k] = Math.max(0, this[k] - dt);
     if (this.last && dt > 0) {
       const step = { x: e.pos.x - this.last.x, y: e.pos.y - this.last.y };
       const v = Math.hypot(step.x, step.y) / dt;
@@ -89,20 +101,24 @@ export class EnemyView {
     } else if (!this.last) this.heading = turnOf({ x: -e.outward.x, y: -e.outward.y });
     this.last = { ...e.pos };
 
+    if (e.state !== this.state) { this.state = e.state; this.whole = Math.max(0.05, e.timer); }
     const b = e.boss;
+    const giant = VISITORS[this.kind].group === 'giant';
     const still = e.stun > 0;
     const fx = e.fx?.kind;
     const { actor } = this;
     let lift = this.kind === 'balloon' ? 0.55 + Math.sin(e.age * 3) * 0.1 : 0;
     if (e.bubble > 0) lift += 0.25 + Math.sin(e.age * 5) * 0.06 + Math.min(1, e.bubble * 2) * 0.12;
-    if (e.state === 'climbIn' || e.state === 'climbOut') lift += Math.sin((e.timer / ENEMY.climbTime) * Math.PI) * 0.95;
+    if (e.state === 'climbIn' || e.state === 'climbOut') lift += Math.sin((e.timer / climbTime(VISITORS[this.kind])) * Math.PI) * (VISITORS[this.kind].style === 'jump' ? 1.35 : 0.95);
+    if (e.state === 'pounce') lift += Math.sin((e.timer / this.whole) * Math.PI) * 0.55;
+    if (e.state === 'flung') lift += Math.sin((e.timer / this.whole) * Math.PI) * 2.3;
     let [wide, tall, lean] = [1, 1, 0];
     let goal = this.heading;
     let push = 0;
 
     // ---- the movement for what it is doing
     let move: Move = { name: 'walk', pace: Phaser.Math.Clamp((this.speed / this.size) * PACE, 0.7, 2.6) };
-    if (['steal', 'hover', 'drift'].includes(e.state) || this.speed < 0.12) move = { name: 'idle' };
+    if (['steal', 'hover', 'drift', 'crouch', 'throw'].includes(e.state) || this.speed < 0.12) move = { name: 'idle' };
     if (e.state === 'ram') {
       goal = turnOf({ x: -e.outward.x, y: -e.outward.y });
       // The timer jumps up at every bump: that is the moment to hit.
@@ -116,7 +132,29 @@ export class EnemyView {
       lean = wind * Math.sin(e.age * 46) * 0.03;
       if (b && !still) lift += Math.sin((1 - Math.min(1, e.timer / 0.7)) * Math.PI) * 0.9;
     }
+    if (e.aim && (e.state === 'crouch' || e.state === 'pounce')) {
+      goal = turnOf({ x: e.aim.x - e.pos.x, y: e.aim.y - e.pos.y });
+      if (e.state === 'pounce') { move = { name: actor.can('jump') ? 'jump' : 'walk', pace: 2.2, blend: 30 }; wide *= 0.9; tall *= 1.12; }
+      else { // low on the ground, shivering more and more
+        const wind = 1 - e.timer / this.whole;
+        wide *= 1 + 0.2 * wind;
+        tall *= 1 - 0.34 * wind;
+        lean = Math.sin(e.age * 55) * 0.06 * wind;
+      }
+    }
+    if (e.state === 'throw') {
+      goal = turnOf({ x: -e.outward.x, y: -e.outward.y });
+      // The arm swings a little before the thing leaves the hand.
+      if (e.timer < WINDUP && this.lastTimer >= WINDUP && e.hush === 0 && !still) { this.blow = WINDUP * 2; actor.restart('attack', WINDUP * 2); }
+      if (e.timer > THROWER.every - 0.2 && !still) push = 0.12;
+    }
+    if (e.state === 'flung') { this.spin += dt * 16; move = { name: 'hurt', blend: 30 }; }
     this.lastTimer = e.timer;
+    if (this.pressed > 0) {
+      const k = Math.sin((this.pressed / PRESS) * Math.PI) * (b ? 0.25 : giant ? 0.5 : 1);
+      wide *= 1 + 0.38 * k;
+      tall *= 1 - 0.52 * k;
+    }
     if (b) {
       if (b.act !== this.lastAct && b.act) {
         if (b.act === 'stomp') actor.restart('jump', b.windTotal * 1.05);
@@ -150,7 +188,7 @@ export class EnemyView {
       const step = actor.phase('walk');
       lift += Math.abs(Math.sin(step * Math.PI * 2)) * 0.05 * this.size;
       lean += Math.sin(step * Math.PI * 2) * (b ? 0.045 : 0.06);
-      if (Math.floor(step * 2) !== this.steps) { this.steps = Math.floor(step * 2); if (b) this.stage.fx.spray('dust', { x: e.pos.x, y: 0.1, z: e.pos.y }, { count: 3, reach: 0.7, size: 0.3, time: 0.45, up: 0.2 }); }
+      if (Math.floor(step * 2) !== this.steps) { this.steps = Math.floor(step * 2); if (giant) this.onStep?.(); if (b || giant) this.stage.fx.spray('dust', { x: e.pos.x, y: 0.1, z: e.pos.y }, { count: 3, reach: 0.7, size: 0.3, time: 0.45, up: 0.2 }); }
     }
     if (e.slow > 0 && move.pace) move.pace *= 0.6;
     if (fx === 'ice' || fx === 'ruler') move = { ...move, pace: 0 };
@@ -164,7 +202,7 @@ export class EnemyView {
       if (fx === 'ruler') { wide *= 1 - 0.24 * k; tall *= 1 + 0.24 * k; } // stands up straight
       if (fx === 'chalk') lean += Math.sin(e.age * 38) * 0.05 * k;
       if (fx === 'fire') { lift += Math.abs(Math.sin(e.age * 13)) * 0.28 * k; lean += Math.sin(e.age * 26) * 0.08; }
-    } else this.spin = 0;
+    } else if (e.state !== 'flung') this.spin = 0;
 
     const { figure, look } = actor;
     actor.face(goal, dt, b ? 7 : 11);
@@ -225,7 +263,7 @@ export class EnemyView {
     const { x } = foot;
     const big = !!e.boss;
     loot.setVisible(e.loot > 0).setPosition(x, top - 16).setDepth(depth + 0.1);
-    stars.setVisible(e.stun > 0 || e.slow > 0).setPosition(x, top - 6).setRotation(Math.sin(e.age * 6) * 0.3).setDepth(depth + 0.1);
+    stars.setVisible(e.stun > 0 || e.slow > 0 || e.hush > 0).setPosition(x, top - 6).setRotation(Math.sin(e.age * 6) * 0.3).setDepth(depth + 0.1);
     bar.clear();
     if (e.hp < e.maxHp && e.hp > 0 && !big) { // a boss has its own big bar
       const long = VISITORS[kind].group === 'giant' ? 64 : 44;

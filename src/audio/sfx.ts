@@ -1,6 +1,6 @@
 // Author: Vu Le Minh
 // Every sound effect, synthesised on the spot, so the game ships no effect files.
-import type { FormId, Rarity, VisitorKind, WeaponId } from '../config/tuning';
+import { VISITORS, type FormId, type Rarity, type VisitorKind, type WeaponId } from '../config/tuning';
 import type { ShotLook } from '../logic/types';
 import { audio, cry, noise, tone } from './engine';
 import { fade, lastBlow, menace, omen, roar, snarl } from './monsters';
@@ -165,7 +165,15 @@ const CRY: Record<VisitorKind, () => void> = {
 export const sfx = {
   attack: (w: WeaponId) => once(`a-${w}`, 0.05, ATTACK[w]),
   hit: (look: ShotLook) => once(`h-${look}`, 0.06, HIT[look]),
-  pop: (kind: VisitorKind) => { tone(200, 700, 0.12, 0.12); noise(1200, 300, 0.18, 0.2, 'lowpass'); once(`p-${kind}`, 0.15, CRY[kind]); once('fade', 0.25, () => fade(kind)); },
+  /** On top of the hit: this weapon is just right. */
+  good: () => once('good', 0.09, () => { tone(880, 1760, 0.09, 0.13, { type: 'triangle' }); tone(1319, 2637, 0.1, 0.06, { type: 'triangle', ...later(0.04) }); }),
+  /** Instead of the hit: it hardly feels a thing. */
+  weak: () => once('weak', 0.09, () => { tone(150, 95, 0.1, 0.2, { type: 'triangle' }); noise(420, 160, 0.08, 0.3, 'lowpass'); }),
+  bounce: () => once('bounce', 0.09, () => { tone(300, 860, 0.13, 0.15, { type: 'triangle' }); tone(620, 380, 0.16, 0.08, { type: 'triangle', ...later(0.12) }); }), // boing
+  step: () => once('step', 0.3, () => { tone(78, 38, 0.16, 0.2, { type: 'triangle' }); noise(260, 90, 0.1, 0.16, 'lowpass'); }), // a giant
+  crouch: () => once('crouch', 0.2, () => { for (let i = 0; i < 4; i++) tone(240 + i * 45, 300 + i * 45, 0.05, 0.08, { type: 'square', ...later(i * 0.12) }); }), // prrrt
+  whoosh: () => once('whoosh', 0.1, () => { noise(600, 3800, 0.22, 0.36); tone(320, 900, 0.16, 0.07); }),
+  pop: (kind: VisitorKind) => { if (VISITORS[kind].trio) tone(700, 1700, 0.1, 0.12); /* squeak */ tone(200, 700, 0.12, 0.12); noise(1200, 300, 0.18, 0.2, 'lowpass'); once(`p-${kind}`, 0.15, CRY[kind]); once('fade', 0.25, () => fade(kind)); },
   menace: (kind: VisitorKind) => once('menace', 1.2, () => menace(kind)),
   snarl: (kind: VisitorKind) => once('snarl', 0.5, () => snarl(kind)),
   roar,

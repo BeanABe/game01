@@ -8,7 +8,7 @@ import { lengthOf, say, type ParentLine } from '../audio/voice';
 import { FACE_OF, visitorModel, weaponModel } from '../config/models';
 import { TEXT } from '../config/text';
 import {
-  BONUS, COST, DECOR, FORMS, GUARDIAN, helpersOf, SPECIAL, WEAPON_IDS, type BonusKind, type BossKind, type BuildingId, type DecorId, type FormId, type ParentId, type PlaceId, type SpotId, type UpgradeId, type VisitorKind, type WeaponId,
+  BONUS, COST, DECOR, FIT, FORMS, GUARDIAN, helpersOf, SPECIAL, WEAPON_IDS, type BonusKind, type BossKind, type BuildingId, type DecorId, type FormId, type ParentId, type PlaceId, type SpotId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../config/tuning';
 import { BuildingsView } from '../entities/BuildingsView';
 import { EnemyView, sizeOf } from '../entities/EnemyView';
@@ -21,6 +21,8 @@ import { addWeather, THEMES } from '../entities/themes';
 import { ZoneView } from '../entities/ZoneView';
 import { YardView } from '../entities/YardView';
 import { Controls } from '../input/Controls';
+import { hintFor, tipFor } from '../logic/fit';
+import { nearest, towards } from '../logic/geometry';
 import type { GameEvent, ItemKind, KidId, Shot, ShotLook, Vec } from '../logic/types';
 import { World } from '../logic/world';
 import { turnOf } from '../three/Actor';
@@ -61,7 +63,8 @@ const PARENT_KEYS = ['Q', 'R'];
 const FACES: Partial<Record<PlaceId, string>> = { rain: 'kappa', snow: 'penguin', school: 'notebook', sweets: 'donut', park: 'chochin' }; // next to the number of visitors
 const PARENT_R = 42;
 
-interface Slot { box: Phaser.GameObjects.Container; back: Phaser.GameObjects.Graphics; icon: Phaser.GameObjects.Image; stars: Phaser.GameObjects.Image[]; fresh: Phaser.GameObjects.Text; state: string }
+const HINT_EVERY = 1500; // the hint in the weapon bar stays at least this long
+interface Slot { box: Phaser.GameObjects.Container; ring: Phaser.GameObjects.Graphics; back: Phaser.GameObjects.Graphics; icon: Phaser.GameObjects.Image; stars: Phaser.GameObjects.Image[]; fresh: Phaser.GameObjects.Text; state: string }
 
 export class GameScene extends Phaser.Scene {
   world!: World;
@@ -91,6 +94,9 @@ export class GameScene extends Phaser.Scene {
   private fenceHearts: Phaser.GameObjects.Image[] = [];
   private fencePanel!: Phaser.GameObjects.Graphics;
   private slots = new Map<WeaponId, Slot>();
+  private hint: WeaponId | null = null; // the weapon that would work better right now
+  private hintUntil = 0;
+  private bounced = new Set<{ thing: Thing; from: Vec; way: Vec; age: number }>(); // arrows that did not stick
   private coinText!: Phaser.GameObjects.Text;
   private waveText!: Phaser.GameObjects.Text;
   private leftText!: Phaser.GameObjects.Text;
@@ -127,7 +133,9 @@ export class GameScene extends Phaser.Scene {
 
   create(setup: GameSetup) {
     this.setup = setup;
-    for (const m of [this.goodbyes, this.enemies, this.shots, this.shotStart, this.zones, this.untried, this.pickups, this.slots]) m.clear();
+    for (const m of [this.goodbyes, this.enemies, this.shots, this.shotStart, this.zones, this.untried, this.pickups, this.slots, this.bounced]) m.clear();
+    this.hint = null;
+    this.hintUntil = 0;
     this.kidHearts = [];
     this.fenceHearts = [];
     this.pauseBox = null;
@@ -348,6 +356,7 @@ export class GameScene extends Phaser.Scene {
     for (const e of w.enemies) {
       let view = this.enemies.get(e.id);
       if (!view) this.enemies.set(e.id, (view = new EnemyView(this, this.stage, e.kind, e.id)));
+      view.onStep ??= sfx.step;
       view.update(e, held && e.boss ? real : dt);
     }
     prune(this.enemies, w.enemies);
@@ -362,6 +371,13 @@ export class GameScene extends Phaser.Scene {
     // Not this.shots: water, marbles, bubbles and smoke balls are drawn without a model of their own.
     const flying = new Set(w.shots.map((s) => s.id));
     for (const id of this.shotStart.keys()) if (!flying.has(id)) this.shotStart.delete(id);
+
+    for (const b of this.bounced) {
+      b.age += dt;
+      const t = b.age / 0.55;
+      b.thing.put({ x: b.from.x + b.way.x * t * 1.3, y: b.from.y + b.way.y * t * 1.3 }, 0.1 + FLY * (1 - t) + Math.sin(t * Math.PI) * 0.8, turnOf(b.way), b.age * 17);
+      if (t >= 1) { b.thing.destroy(); this.bounced.delete(b); }
+    }
 
     for (const r of w.rings) {
       const size = 0.42 + (1 - r.life / 2) * 0.24;
@@ -552,15 +568,17 @@ export class GameScene extends Phaser.Scene {
   private weaponBar() {
     const x0 = 640 - ((WEAPON_IDS.length - 1) * SLOT) / 2;
     WEAPON_IDS.forEach((id, i) => {
+      const ring = this.add.graphics().fillStyle(0xffe27a, 0.45).fillRoundedRect(-44, -44, 88, 90, 26).fillStyle(0xffc42e).fillRoundedRect(-38, -38, 76, 78, 20);
+      ring.fillStyle(COLOR.outline).fillTriangle(-17, -72, 17, -72, 0, -47).fillStyle(0xffd23e).fillTriangle(-10, -68, 10, -68, 0, -53).setVisible(false);
       const back = this.add.graphics();
       const icon = fit(this.add.image(0, -3, id), 48, 42);
       const stars = [0, 1, 2].map((k) => this.add.image((k - 1) * 14, 24, 'star').setScale(0.34));
       const number = label(this, -22, -21, String(i + 1), 14);
       const fresh = label(this, 0, -46, 'NEW', 17, '#d9622b').setStroke('#ffffff', 6).setVisible(false);
-      const box = this.add.container(x0 + i * SLOT, 676, [back, icon, ...stars, number, fresh]).setSize(SLOT, 72).setInteractive({ useHandCursor: true });
+      const box = this.add.container(x0 + i * SLOT, 676, [ring, back, icon, ...stars, number, fresh]).setSize(SLOT, 72).setInteractive({ useHandCursor: true });
       this.hudAt.bottom.add(box);
       box.on('pointerdown', () => this.pickWeapon(id));
-      this.slots.set(id, { box, back, icon, stars, fresh, state: '' });
+      this.slots.set(id, { box, ring, back, icon, stars, fresh, state: '' });
     });
   }
 
@@ -687,11 +705,15 @@ export class GameScene extends Phaser.Scene {
     this.drawSpecial();
     this.drawParents();
 
+    this.think();
     for (const [id, s] of this.slots) {
+      const better = this.hint === id;
+      if (better && !s.ring.visible) this.hudAt.bottom.bringToTop(s.box);
+      s.ring.setVisible(better).setAlpha(0.8 + Math.sin(this.time.now / 170) * 0.2);
       // A new weapon hops in the bar until the player tries it.
       const isNew = this.untried.has(id);
       s.fresh.setVisible(isNew);
-      s.box.setY(676 - (isNew ? Math.abs(Math.sin(this.time.now / 220)) * 7 : 0));
+      s.box.setY(676 - (isNew || better ? Math.abs(Math.sin(this.time.now / 220)) * 7 : 0));
       const level = w.arsenal[id];
       const state = `${level}/${w.chosen === id}`;
       if (state === s.state) continue;
@@ -705,6 +727,19 @@ export class GameScene extends Phaser.Scene {
       s.stars.forEach((st, i) => st.setVisible(level !== undefined && i < level));
       s.box.setScale(chosen ? 1.1 : 1);
     }
+  }
+
+  /** Which weapon would be better against the nearest visitor? The answer stays for a while, so the bar does not flicker. */
+  private think() {
+    const w = this.world;
+    const me = w.kids[w.hero];
+    const foe = w.boss || w.phase !== 'playing' ? null : nearest(me.pos, w.enemies.filter((e) => e.hp > 0 && e.state !== 'leave'));
+    const hint = foe && hintFor(foe, Math.hypot(foe.pos.x - me.pos.x, foe.pos.y - me.pos.y), w.chosen, Object.keys(w.arsenal) as WeaponId[]);
+    if (hint === this.hint) return;
+    if (this.hint === w.chosen || w.boss) this.hint = null; // done, or no time for hints
+    if (this.time.now < this.hintUntil) return;
+    this.hint = hint;
+    this.hintUntil = this.time.now + HINT_EVERY;
   }
 
   private fillBar(share: number, color: number) {
@@ -722,9 +757,16 @@ export class GameScene extends Phaser.Scene {
         this.shout(e.kid);
         break;
       case 'hit': {
-        sfx.hit(e.look);
-        this.enemies.get(e.enemy)?.hit();
+        this.enemies.get(e.enemy)?.hit(e.fit);
         const p = lift(e.pos, isForm(e.look) ? 0.85 : 0.65);
+        if (e.fit < 1) { this.badHit(e.pos, p, e.look, e.fit); break; }
+        sfx.hit(e.look);
+        if (e.fit >= FIT.good) {
+          sfx.good();
+          this.burst('star', p, 12, 1.5, 1.35, 0.6);
+          this.stage.fx.ring(p, 1.1, 0xffc83a, 0.3);
+          this.stage.fx.flash(p, 2.6, 0xffd978, 0.2);
+        }
         if (isForm(e.look)) {
           this.burst(SPARKS[e.look], p, e.look === 'laser' ? 4 : 8, 0.95, 1, 0.5);
           const color = ({ laser: 0x4fe3ef, pan: 0xffd978, fire: 0xff8a3a, ice: 0x8fd8ff, slugger: 0xffd978, ruler: 0xfff0b0 } as Partial<Record<FormId, number>>)[e.look];
@@ -790,6 +832,13 @@ export class GameScene extends Phaser.Scene {
       case 'energy': sfx.milk(); break;
       case 'wand': sfx.upgrade(); break;
       case 'climb': sfx.jump(); break;
+      case 'crouch': sfx.crouch(); break;
+      case 'leap': case 'pounce': sfx.whoosh(); this.burst(DUST[this.setup.place] ?? 'dust', lift(e.pos, 0.1), 4, 0.5, 0.7, 0.35, 0.2); break;
+      case 'fling': case 'scatter':
+        sfx.whoosh();
+        this.burst('star', lift(e.pos, 0.6), 6, 1, 0.9, 0.45);
+        if (e.type === 'scatter') { sfx.coin(); this.burst('glint', lift(e.pos, 0.8), 8, 1.1, 0.9, 0.5); }
+        break;
       case 'steal': sfx.steal(); break;
       case 'ring': sfx.ring(); break;
       case 'boss': 
@@ -877,6 +926,15 @@ export class GameScene extends Phaser.Scene {
         this.scene.bringToTop('result');
         break;
     }
+  }
+
+  /** A small grey puff; an arrow shot from too near even comes back. */
+  private badHit(pos: Vec, p: Point, look: ShotLook, fit: number) {
+    this.burst('smoke', p, 2, 0.35, 0.45, 0.35, 0.3);
+    if (look !== 'bow' || fit >= FIT.bad) { sfx.weak(); return; }
+    sfx.bounce();
+    const kid = nearest(pos, [this.world.kids.bean, this.world.kids.be])!;
+    this.bounced.add({ thing: new Thing(this.stage, 'arrow', 1.7), from: { ...pos }, way: towards(pos, kid.pos), age: 0 });
   }
 
   private keep(stars: number) {
@@ -1020,12 +1078,18 @@ export class GameScene extends Phaser.Scene {
     const kinds = [...new Set(w.place.waves[w.wave])];
     const count = kinds.length + 1; // the boss comes last, as a dark shape
     const width = Math.max(420, count * 92 + 60);
+    const tips = kinds.map((k) => tipFor(k, Object.keys(w.arsenal) as WeaponId[])); // what works well, as far as it is found
+    const more = tips.some(Boolean) ? 52 : 0;
     const box = this.add.container(640, 200, [
-      panel(this, 0, 0, width, 210),
+      panel(this, 0, more / 2, width, 210 + more),
       label(this, 0, -68, TEXT.wave(w.wave + 1, w.waveCount), 42, '#356953'),
       ...kinds.map((k, i) => {
         const img = this.add.image((i - (count - 1) / 2) * 92, 88, k).setOrigin(0.5, 1);
         return img.setScale(Math.min(84 / img.width, 116 / img.height));
+      }),
+      ...tips.flatMap((id, i) => {
+        const x = (i - (count - 1) / 2) * 92;
+        return id ? [this.add.circle(x, 118, 24, 0xffe08a).setStrokeStyle(3, COLOR.outline), fit(this.add.image(x, 118, id), 34, 32)] : [];
       }),
       this.add.image(((count - 1) / 2) * 92, 88, w.bossKind).setOrigin(0.5, 1).setTintMode(Phaser.TintModes.FILL).setTint(COLOR.outline).setDisplaySize(92, 96),
       label(this, ((count - 1) / 2) * 92, 50, '?', 44, '#ffffff'),
