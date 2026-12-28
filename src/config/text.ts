@@ -74,33 +74,6 @@ export const TEXT = {
   specialReadyTouch: 'Ready! Tap here',
   callParents: 'Call Mom or Dad!',
   callTeachers: 'Call a teacher!',
-  /** Said out loud in Japanese at the same time: keep the order of tools/make_voices.py. */
-  parentLines: {
-    dad: {
-      shout1: 'HEY! Monsters, GET OUT!', shout2: "DON'T TOUCH my kids!", shout3: 'Now you face DAD!', shout4: "I WON'T let this go!",
-      act1: 'MOVE!', act2: 'GO HOME!', act3: 'Want MORE?!',
-      kids1: "Great work, you two! Dad's got your back!", kids2: "Don't give up! You can do it!", kids3: "Don't be scared! We fight together!",
-      bye: "It's up to you now! Trust yourselves!",
-    },
-    mom: {
-      shout1: 'HEY! Your tricks END here!', shout2: 'HANDS OFF my children!', shout3: 'Now you made Mom ANGRY!', shout4: 'Go home, RIGHT NOW!',
-      act1: 'OUT of my way!', act2: "I WON'T forgive you!", act3: 'Think about what you did!',
-      kids1: "It's all right! Mom is with you!", kids2: 'You two are amazing! Keep going!', kids3: "Don't give up! I know you can do it!",
-      bye: "I'm always by your side! Do your best!",
-    },
-    sir: {
-      shout1: 'HEY! This is a SCHOOL!', shout2: 'HANDS OFF my students!', shout3: 'Now you face the TEACHER!', shout4: 'Everybody, LINE UP!',
-      act1: 'MOVE!', act2: 'DOUBLE homework!', act3: 'Do it AGAIN!',
-      kids1: 'Great work, you two! Your teacher is here!', kids2: "Don't give up! You can do it!", kids3: 'Top marks! Keep it up!',
-      bye: 'The rest is yours! See you tomorrow!',
-    },
-    miss: {
-      shout1: "HEY! I WON'T allow mischief!", shout2: "DON'T TOUCH my students!", shout3: 'Now the teacher is ANGRY!', shout4: 'QUIET, please!',
-      act1: 'STAND UP!', act2: 'You FORGOT something!', act3: 'Think about what you did!',
-      kids1: "It's all right! Your teacher is with you!", kids2: 'You two are amazing! Top marks!', kids3: "Don't give up! Let's do our best together!",
-      bye: 'Very well done! I am cheering for you!',
-    },
-  },
   bonus: { coins: 'Coin Rain!', balloons: 'Balloon Pop!' },
   bonusHints: { coins: 'Run and catch the coins!', balloons: 'Shoot the balloons!' },
   music: 'Music', voices: 'Voices', on: 'on', off: 'off',

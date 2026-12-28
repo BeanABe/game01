@@ -49,7 +49,7 @@ BE = {
     'hi': ('こんにちは！いっしょに、あそぼうね！', SAYO, 1.08),
     'cheer': ('おにいちゃん、がんばって！', SAYO, 1.15), 'dad': ('パパー、きてー！', SAYO, 1.1), 'mom': ('ママー、きてー！', SAYO, 1.1), 'teacher': ('せんせー、きてー！', SAYO, 1.1),
 }
-# The same lines, in English, are in src/config/text.ts (parentLines). Keep the order.
+# The grown-ups only speak: the game shows no text with these lines.
 # shout: at the visitors, in anger. act: in the middle of the fight. kids: courage for Bean and Be.
 DAD = {
     'shout1': ('こらあーっ！かいぶつども、でていけえーっ！', DAD_ANGRY, 1.12), 'shout2': ('うちの子に、手をだすなあーっ！', DAD_ANGRY, 1.1),

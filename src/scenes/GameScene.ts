@@ -810,7 +810,7 @@ export class GameScene extends Phaser.Scene {
       }
       case 'guardAct': this.guardAct(e.form, e.from, e.to); break;
       case 'guardBye':
-        if (this.guardian) { this.guardian.leave(TEXT.parentLines[e.who].bye); this.goodbyes.add(this.guardian); }
+        if (this.guardian) { this.guardian.leave(); this.goodbyes.add(this.guardian); }
         this.guardian = null;
         say(e.who, 'bye', { urgent: true, delay: Math.max(0.2, this.quietAt - this.time.now / 1000) }); // after the last sentence
         break;
@@ -905,14 +905,13 @@ export class GameScene extends Phaser.Scene {
     this.guardian.update(g, 0);
   }
 
-  /** One of these lines, in a bubble and aloud, but never the same twice in a row. */
+  /** One of these lines aloud, but never the same twice in a row. */
   private parentSays(lines: ParentLine[], delay = 0) {
     const who = this.world.guardian?.who;
     if (!who || !this.guardian) return;
     const line = Phaser.Utils.Array.GetRandom(lines.filter((l) => l !== this.lastLine));
     this.lastLine = line;
     const time = lengthOf(who, line);
-    this.guardian.say(TEXT.parentLines[who][line], time + 0.3, !line.startsWith('kids'));
     say(who, line, { urgent: true, delay });
     this.quietAt = this.time.now / 1000 + delay + time + 0.15;
   }
