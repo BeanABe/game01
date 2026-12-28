@@ -206,6 +206,24 @@ describe('kids', () => {
   });
 });
 
+describe('shots that miss', () => {
+  const miss = (look: 'blaster' | 'tomato' | 'sword', foe: boolean) => {
+    const w = quiet();
+    pin(w, 'dog', foe ? 4.3 : 20, 4).hp = 1e9;
+    w.kids.be.rest = 99;
+    w.shots.push({ id: 999, look: look as 'blaster', from: { x: 4, y: 4 }, pos: { x: 4, y: 4 }, vel: { x: 4, y: 0 }, life: 0.3, damage: 1, push: 0, hitRadius: 0.4, splash: 0, stun: 0, slow: 0, bounce: 0, hit: [] });
+    const seen: string[] = [];
+    for (let t = 0; t < 0.6; t += DT) { w.step(DT, { bean: IDLE }); for (const ev of w.takeEvents()) if (ev.type === 'miss') seen.push(ev.look); }
+    return seen;
+  };
+  it('leave a mark if they are wet', () => {
+    expect(miss('blaster', false)).toEqual(['blaster']);
+    expect(miss('tomato', false)).toEqual(['tomato']);
+    expect(miss('sword', false)).toEqual([]);
+    expect(miss('blaster', true)).toEqual([]);
+  });
+});
+
 describe('bosses', () => {
   it('come alone, after everybody else, in every wave', () => {
     const w = quiet();
@@ -218,6 +236,30 @@ describe('bosses', () => {
     for (let t = 0; t < 6; t += DT) w.step(DT, { bean: IDLE });
     expect(w.boss?.kind).toBe(PLACES.garden.bosses[2]);
     expect(w.phase).toBe('playing');
+  });
+
+  it('are announced by a sign in front of the gate, and turn up right there', () => {
+    const w = quiet();
+    Object.assign(w, { bossTimer: BOSS.enterDelay });
+    expect(w.omen).toBeNull();
+    w.step(DT, { bean: IDLE });
+    const { at, kind, t: first } = w.omen!;
+    expect(at.y).toBeGreaterThan(YARD.size + 1);
+    let last = first;
+    while (w.omen) { expect(w.omen.t).toBeGreaterThanOrEqual(last); last = w.omen.t; w.step(DT, { bean: IDLE }); }
+    expect(last).toBeGreaterThan(0.98);
+    expect(w.boss!.kind).toBe(kind);
+    expect(dist(w.boss!.pos, at)).toBeLessThan(0.1);
+  });
+
+  it('blow rings that know who blew them', () => {
+    const w = quiet();
+    const e = w.addEnemy('tengu');
+    Object.assign(e, { state: 'boss', hp: 1e6, pos: { x: 5, y: 5 } });
+    const blown: string[] = [];
+    for (let t = 0; t < 8; t += DT) { w.step(DT, { bean: IDLE }); for (const ev of w.takeEvents()) if (ev.type === 'ring') { blown.push(ev.by); expect(w.rings.every((r) => r.by === 'tengu')).toBe(true); } }
+    expect(blown.length).toBeGreaterThan(5);
+    expect(new Set(blown)).toEqual(new Set(['tengu']));
   });
 
   it.each(Object.keys(BOSSES) as BossKind[])('%s uses all its moves, threatens the fence and can be beaten', (kind) => {
@@ -369,7 +411,7 @@ describe('outfits', () => {
     const far = (o: string) => { const w = run(o); w.step(0.5, { bean: go }); return w.kids.bean.pos.x; };
     expect(far('bean-2')).toBeGreaterThan(far('bean-1'));
     const wet = run('bean-3');
-    wet.rings.push({ id: 1, pos: { ...wet.kids.bean.pos }, vel: { x: 0, y: 0 }, life: 1 });
+    wet.rings.push({ id: 1, by: 'ufo', pos: { ...wet.kids.bean.pos }, vel: { x: 0, y: 0 }, life: 1 });
     wet.step(DT, { bean: IDLE });
     expect(wet.kids.bean.slow).toBe(0);
     expect(new World('be', seeded(1), { outfits: { be: 'be-5' } }).kids.be.maxHearts).toBe(RULES.kidHearts + 1);

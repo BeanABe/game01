@@ -83,6 +83,11 @@ export class World {
   get waveCount() { return this.place.waves.length; }
   get bossKind() { return this.place.bosses[this.wave]; }
   /** Enemies still to deal with, on the field or waiting. */
+  /** From 0 to 1 while a boss is on its way, and where it will turn up. */
+  get omen() {
+    if (this.bossTimer <= 0 || this.bossTimer >= BOSS.enterDelay) return null;
+    return { kind: this.bossKind, at: { x: YARD.gate.x, y: YARD.size + BOSS.door }, t: 1 - this.bossTimer / BOSS.enterDelay };
+  }
   get remaining() { return this.queue.reduce((n, kind) => n + membersOf(kind), 0) + this.enemies.length + (this.bossTimer > 0 ? 1 : 0); }
   get boss(): Enemy | null { return this.enemies.find((e) => isBoss(e)) ?? null; }
 
@@ -288,7 +293,7 @@ export class World {
     const hp = (boss ? BOSS_HITS[this.wave] : def.hits) * this.softness;
     const enemy: Enemy = {
       id: this.nextId++, kind, hp, maxHp: hp, state: 'approach', timer: 0, age: this.random() * 6, entry, outward,
-      pos: { x: entry.x + outward.x * ENEMY.spawnDistance, y: entry.y + outward.y * ENEMY.spawnDistance },
+      pos: boss ? { x: entry.x, y: N + BOSS.door } : { x: entry.x + outward.x * ENEMY.spawnDistance, y: entry.y + outward.y * ENEMY.spawnDistance },
       push: { x: 0, y: 0 }, stun: 0, slow: 0, bubble: 0, loot: 0, fx: null,
       aim: null, hush: 0, held: 0, size: boss?.size ?? 0,
       boss: boss ? { act: null, turn: 0, wind: 0, windTotal: 1, rest: 1, lane: null, helpers: 0 } : undefined,
@@ -503,6 +508,7 @@ export class World {
       const open = this.enemies.filter((e) => e.hp > 0 && !s.hit.includes(e.id));
       const enemy = nearestFoe(s.pos, open, s.hitRadius);
       if (!enemy) continue;
+      s.met = true;
       const speed = Math.hypot(s.vel.x, s.vel.y) || 1;
       const push = { x: (s.vel.x / speed) * s.push, y: (s.vel.y / speed) * s.push };
       const wet = s.splash ? open.filter((e) => e === enemy || dist(e.pos, enemy.pos) - e.size <= s.splash) : [enemy];
@@ -523,6 +529,7 @@ export class World {
         s.life = 0.5;
       } else s.life = 0;
     }
+    for (const s of this.shots) if (s.life <= 0 && !s.met && (s.look === 'blaster' || s.look === 'tomato')) this.events.push({ type: 'miss', pos: { ...s.pos }, look: s.look });
     this.shots = this.shots.filter((s) => s.life > 0);
   }
 
@@ -649,7 +656,7 @@ export class World {
     random: () => w.random(),
     emit: (e: GameEvent) => { w.events.push(e); },
     addZone: (z: Omit<Zone, 'id' | 'total'>) => { w.zones.push({ ...z, id: w.nextId++, total: z.timer }); },
-    addRing: (from: Vec, dir: Vec) => w.addRing(from, dir),
+    addRing: (by: Enemy, dir: Vec) => w.addRing(by, dir),
     call: (kind: VisitorKind) => { if (w.enemies.length < 5) w.addEnemy(kind); },
     hitFence: (power: number, at: Vec, atGate: boolean) => w.hitFence(power, at, atGate),
   }))(this);
@@ -659,19 +666,19 @@ export class World {
     get pickups() { return w.pickups; },
     emit: (e: GameEvent) => { w.events.push(e); },
     addZone: (z: Omit<Zone, 'id' | 'total'>) => w.host.addZone(z),
-    addRing: (from: Vec, dir: Vec) => w.addRing(from, dir),
+    addRing: (by: Enemy, dir: Vec) => w.addRing(by, dir),
     hitFence: (power: number, at: Vec, atGate: boolean) => w.hitFence(power, at, atGate),
     hurtKid: (kid: Kid) => w.hurtKid(kid),
     takeCoin: (coin: Pickup) => { w.pickups = w.pickups.filter((p) => p !== coin); },
     rob: (most: number) => { const n = Math.min(most, w.coins); w.coins -= n; return n; },
   }))(this);
 
-  private addRing(from: Vec, dir: Vec) {
+  private addRing(by: Enemy, dir: Vec) {
     this.rings.push({
-      id: this.nextId++, pos: { ...from }, vel: { x: dir.x * ENEMY.ringSpeed, y: dir.y * ENEMY.ringSpeed },
+      id: this.nextId++, by: by.kind, pos: { ...by.pos }, vel: { x: dir.x * ENEMY.ringSpeed, y: dir.y * ENEMY.ringSpeed },
       life: ENEMY.ringRange / ENEMY.ringSpeed,
     });
-    this.events.push({ type: 'ring' });
+    this.events.push({ type: 'ring', pos: { ...by.pos }, by: by.kind });
   }
 
   private hitFence(power: number, pos: Vec, atGate: boolean) {

@@ -6,6 +6,7 @@ import { TIPS } from '../src/logic/fit';
 import { casual, duel, follower, handAimed, HOLD_FIRE, measure, median, only, playAll, report } from './helpers';
 
 const seeds = Array.from({ length: 8 }, (_, i) => i + 10);
+const many = Array.from({ length: 24 }, (_, i) => i + 10); // how long visitors stay differs a lot from game to game
 /** Seconds for a whole game of the so-so player before the weapons had characters. */
 const BEFORE: Record<PlaceId, number> = { garden: 312, rain: 295, snow: 301, school: 285, sweets: 295, park: 287 };
 
@@ -28,7 +29,7 @@ describe('balance', () => {
   });
 
   it.each(PLACE_IDS)('%s: every way of playing wins, and the bow is not the answer to everything', (place) => {
-    const [blaster, bow, hints] = [() => only('blaster'), () => only('bow'), follower].map((p) => seeds.map((s) => measure(s, p(), place)));
+    const [blaster, bow, hints] = [() => only('blaster'), () => only('bow'), follower].map((p) => many.map((s) => measure(s, p(), place)));
     const life = (runs: typeof blaster) => median(runs.map((r) => r.life));
     console.log(`LIFE ${place}`, 'blaster', life(blaster).toFixed(2), 'bow', life(bow).toFixed(2), 'hints', life(hints).toFixed(2), 'lost', [blaster, bow, hints].map((runs) => runs.map((r) => r.lost).join('')).join(' '));
     for (const r of [...blaster, ...bow, ...hints]) {

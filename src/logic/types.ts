@@ -87,11 +87,11 @@ export interface Guardian {
 export type ShotLook = WeaponId | FormId | 'arrow' | 'giant' | 'smoke';
 export interface Shot {
   id: number; look: ShotLook; from: Vec; pos: Vec; vel: Vec; life: number; damage: number;
-  push: number; hitRadius: number; splash: number; stun: number; slow: number; bounce: number; hit: number[]; form?: FormId;
+  push: number; hitRadius: number; splash: number; stun: number; slow: number; bounce: number; hit: number[]; form?: FormId; /** it has touched somebody */ met?: boolean;
 }
 /** A marked spot on the ground where something lands when the timer runs out. */
-export interface Zone { id: number; pos: Vec; from: Vec; r: number; timer: number; total: number; look: 'peel' | 'fish' | 'snowball' | 'icicle' | 'paint' | 'cream' | 'water' | 'beans' | 'flame' | 'stomp' | 'splash' /* our own water balloon */ }
-export interface Ring { id: number; pos: Vec; vel: Vec; life: number; /** over the lawn: from now on it ends at the fence and the house */ home?: boolean }
+export interface Zone { id: number; pos: Vec; from: Vec; r: number; timer: number; total: number; look: 'peel' | 'fish' | 'snowball' | 'icicle' | 'paint' | 'cream' | 'water' | 'soup' | 'beans' | 'flame' | 'stomp' | 'splash' /* our own water balloon */ }
+export interface Ring { id: number; /** who blew it */ by: VisitorKind; pos: Vec; vel: Vec; life: number; /** over the lawn: from now on it ends at the fence and the house */ home?: boolean }
 
 export type ItemKind = 'coin' | 'milk' | 'energy' | 'wand' | 'gift' | 'weapon';
 export interface Pickup { id: number; kind: ItemKind; weapon?: WeaponId; pos: Vec; from: Vec; age: number; falling?: boolean }
@@ -109,7 +109,9 @@ export type GameEvent =
   | { type: 'guardAct'; form: FormId; from: Vec; to: Vec }
   | { type: 'ram'; pos: Vec; atGate: boolean }
   | { type: 'towerShot'; from: 'tower' | 'cannon' }
-  | { type: 'sprinkle' | 'coin' | 'milk' | 'energy' | 'wand' | 'climb' | 'steal' | 'ring' | 'timeout' }
+  | { type: 'sprinkle' | 'coin' | 'milk' | 'energy' | 'wand' | 'climb' | 'steal' | 'timeout' }
+  | { type: 'ring'; pos: Vec; by: VisitorKind }
+  | { type: 'miss'; pos: Vec; look: ShotLook } // water or a tomato that only met the grass
   | { type: 'cleared' | 'won'; stars: number }
   | { type: 'bonus'; kind: BonusKind }
   | { type: 'special'; kid: KidId; team: boolean }

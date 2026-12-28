@@ -12,7 +12,9 @@ export interface Point { x: number; y: number; z: number }
 
 const VERTEX = /* glsl */ `
 attribute vec4 aColor;
+attribute float aMark;
 uniform float uLine;
+varying float vMark; // 1 on the parts with the second colour
 varying vec4 vColor;
 varying vec3 vNormalW, vWorld;
 varying vec2 vAt;
@@ -32,6 +34,7 @@ void main() {
     #endif
   #endif
   vColor = aColor;
+  vMark = aMark;
   vWorld = at.xyz;
   vAt = position.xy * 2.0;
   gl_Position = projectionMatrix * viewMatrix * at;
@@ -46,6 +49,8 @@ const HEAD = /* glsl */ `
 ${COLORS}
 ${LIGHT}
 uniform float uGloss;
+uniform vec3 uMark;
+varying float vMark;
 varying vec4 vColor;
 varying vec3 vNormalW, vWorld;
 varying vec2 vAt;
@@ -57,7 +62,7 @@ const FRAGMENT: Record<Style | 'edge', string> = {
   toon: `${HEAD}
 void main() {
   vec3 n = normalize(vNormalW);
-  vec3 c = toLinear(vColor.rgb);
+  vec3 c = toLinear(vMark > 0.5 ? uMark : vColor.rgb);
   float light = max(0.0, dot(n, uSun));
   gl_FragColor = vec4(toScreen(shaded(c, light) + shine(n, light) * uGloss + nearby(c, n, vWorld)), 1.0);
 }`,
@@ -78,13 +83,12 @@ void main() {
   look = mix(look, mix(c, vec3(1.0), 0.86), step(0.76, heat));
   gl_FragColor = vec4(toScreen(look), 1.0);
 }`,
-  // Magic fire: deep blue at the rim, pale only at its heart.
+  // Magic fire: a dark rim, one clear colour, and a pale flame inside.
   cool: `${HEAD}
 void main() {
   float facing = abs(dot(normalize(vNormalW), uEye));
-  vec3 c = toLinear(vColor.rgb);
-  vec3 look = mix(c * 0.62, c, step(0.42, facing));
-  look = mix(look, mix(c, vec3(0.72, 0.97, 1.0), 0.75), step(0.8, facing));
+  vec3 c = toLinear(vMark > 0.5 ? uMark : vColor.rgb);
+  vec3 look = vMark > 0.5 ? c : c * mix(0.3, 1.0, step(0.62, facing));
   gl_FragColor = vec4(toScreen(look), 1.0);
 }`,
   glass: `${HEAD}
@@ -109,7 +113,7 @@ const BLENDING = {
   glass: { blending: NormalBlending, transparent: true, depthWrite: false },
   halo: { blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor, transparent: true, depthWrite: false },
 };
-const FLAT = new Set<ShapeId>(['star', 'heart', 'shard', 'coin', 'peel']);
+const FLAT = new Set<ShapeId>(['star', 'heart', 'shard', 'coin', 'peel', 'naruto', 'slip', 'gear']);
 
 /** All copies of one shape. */
 class Swarm {
@@ -118,11 +122,11 @@ class Swarm {
   private n = 0;
 
   constructor(id: ShapeId, private most: number, sky: Sky) {
-    const { make, style, line = 0, gloss = 0, shadow } = { shadow: false, ...formOf(id) };
+    const { make, style, line = 0, gloss = 0, shadow, mark = 0xffffff } = { shadow: false, ...formOf(id) };
     const geometry = make();
     this.tone = new InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(DynamicDrawUsage);
     geometry.setAttribute('aColor', this.tone);
-    const uniforms = { ...sky.uniforms, uGloss: { value: gloss }, uLine: { value: line * sky.line } };
+    const uniforms = { ...sky.uniforms, uGloss: { value: gloss }, uLine: { value: line * sky.line }, uMark: { value: new Color().setHex(mark, '') } };
     const paints = [new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT[style], uniforms, side: FrontSide, ...BLENDING[style], defines: id === 'ring' && sky.fenced ? { GROUND: '', YARD: YARD.size.toFixed(2) } : {} })];
     if (line) paints.push(new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT.edge, uniforms, side: BackSide, blending: NoBlending, defines: { EDGE: '', ...(FLAT.has(id) && { FLAT: '' }) } }));
     for (const paint of paints) {
@@ -212,7 +216,24 @@ const RECIPES = {
   yuzu: { shape: 'ball', colors: [0xffc72e, 0xffd75a, 0xf7b21c], drag: 1.4, fall: 1.2 },
   crumb: { shape: 'shard', colors: [0xf0a83c, 0xe08f2a, 0xffc766], drag: 1.6, fall: 1.9, spin: 6 },
   gold: { shape: 'shard', colors: [0xffd447, 0xffe58a, 0xf5b81f], drag: 2, fall: 0.7, spin: 5 },
-  foxfire: { shape: 'foxflame', colors: [0x3f9dff, 0x5cc4ff, 0x4a7dff], drag: 1.6, fall: -0.5, way: 'swell' },
+  // What flies off a beaten boss, and trails behind the things they throw.
+  broth: { shape: 'drop', colors: [0xf7a42e, 0xffbf4a, 0xe98a1e], fall: 9, drag: 1, along: true, floor: true, stretch: 0.4 },
+  green: { shape: 'drop', colors: [0x74d63a, 0x97e85c, 0x58b82c], fall: 9, drag: 1, along: true, floor: true, stretch: 0.4 },
+  naruto: { shape: 'naruto', colors: [0xfffaf2], fall: 7, drag: 1.4, spin: 7 },
+  noodle: { shape: 'noodle', colors: [0xffe58a, 0xffd964], fall: 6, drag: 1.6, spin: 5 },
+  seaweed: { shape: 'petal', colors: [0x2f6b3a, 0x3f8748, 0x25552f], fall: 1.5, drag: 2.2, spin: 5 },
+  leaf: { shape: 'petal', colors: [0x6cc04a, 0x86d45c, 0x52a53a], fall: 1.6, drag: 2.2, spin: 5 },
+  rice: { shape: 'ball', colors: [0xffffff, 0xfdf6e6], fall: 7, drag: 1.4 },
+  jelly: { shape: 'ball', colors: [0x86d95a, 0xa5ea78, 0x6cc447], fall: 7, drag: 1.4 },
+  clod: { shape: 'ball', colors: [0x8a5a34, 0xa26c40, 0x744826], fall: 8, drag: 1.2 },
+  rock: { shape: 'shard', colors: [0x9aa3ae, 0x7f8894, 0xb8c0c9], fall: 9, drag: 1.2, spin: 7 },
+  charm: { shape: 'slip', colors: [0xfff7df, 0xffd447, 0xfffdf4], fall: 1.4, drag: 2.2, spin: 4 },
+  scrap: { shape: 'gear', colors: [0xaeb9c6, 0xffc23a, 0x8794a3], fall: 8, drag: 1.2, spin: 8 },
+  fish: { shape: 'fish', colors: [0x7fb3d9, 0x9fd0e8], fall: 7, drag: 1.4, spin: 5 },
+  peel: { shape: 'peel', colors: [0xffd93b], fall: 7, drag: 1.4, spin: 5 },
+  icing: { shape: 'swirl', colors: [0xfff3df, 0xffd3e1], fall: 7, drag: 1.4, spin: 4 },
+  donut: { shape: 'donut', colors: [0xff9fc4, 0xffd08a, 0xb98a5e], fall: 7, drag: 1.4, spin: 5 },
+  foxfire: { shape: 'foxflame', colors: [0x2f7dff, 0x4a9dff, 0x3a5cff], drag: 1.6, fall: -0.5, way: 'swell' },
   party: { shape: 'petal', colors: [0xff6b6b, 0x5bb8ec, 0x7ed957, 0xf5c542, 0xb784e8], drag: 2, fall: 0.9, spin: 6 },
 } satisfies Record<string, Recipe>;
 export type SprayKind = keyof typeof RECIPES;
@@ -376,7 +397,7 @@ export class Effects {
       q.setFromUnitVectors(FORWARD, v.copy(b.v).normalize());
       s.z *= 1 + b.stretch * Math.min(2, b.v.length() * 0.25);
     } else if (b.shape === 'flame') q.setFromAxisAngle(v.set(0, 1, 0), b.angle + b.age * 3);
-    else if (b.shape === 'foxflame') q.setFromAxisAngle(v.set(0, 0, 1), Math.sin(b.angle + b.age * 5) * 0.22); // flickers, tip up
+    else if (b.shape === 'foxflame') q.copy(this.facing).multiply(q2.setFromAxisAngle(v.set(0, 0, 1), Math.sin(b.angle + b.age * 9) * 0.22)); // flickers, tip up
     else q.setFromAxisAngle(b.axis, b.angle + b.spin * b.age);
     this.swarm(b.shape).put(m.compose(b.at, q, s), b.color.r, b.color.g, b.color.b, b.shape === 'bubble' ? 0.9 : MathUtils.clamp(1.25 - t * 1.3, 0, 1));
   }

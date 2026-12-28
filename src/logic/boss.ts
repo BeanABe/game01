@@ -11,7 +11,7 @@ export interface BossHost {
   random(): number;
   emit(e: GameEvent): void;
   addZone(z: Omit<Zone, 'id' | 'total'>): void;
-  addRing(from: Vec, dir: Vec): void;
+  addRing(by: Enemy, dir: Vec): void;
   call(kind: VisitorKind): void;
   hitFence(power: number, at: Vec, atGate: boolean): void;
 }
@@ -97,7 +97,7 @@ export function stepBoss(e: Enemy & { kind: BossKind }, w: BossHost, dt: number,
       const start = w.random() * Math.PI;
       for (let i = 0; i < n; i++) {
         const a = start + (i / n) * Math.PI * 2;
-        w.addRing(e.pos, { x: Math.cos(a), y: Math.sin(a) });
+        w.addRing(e, { x: Math.cos(a), y: Math.sin(a) });
       }
       break;
     }

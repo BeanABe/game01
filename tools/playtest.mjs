@@ -576,6 +576,7 @@ const parents = (who) => async () => {
     const stage = (kinds) => page.evaluate(([f, who, luckOf, list]) => {
       const { world } = window.phd.game.scene.getScene('game');
       Object.assign(world, { queue: [], bossTimer: 0, enemies: [], guardian: null, love: 1 });
+      world.fence.hearts = world.fence.max = 99; // nobody guards it here, and a Time Out would stop the show
       list.forEach((kind, i) => {
         const e = world.addEnemy(kind);
         const hp = i === 2 ? 90 : 14; // the last one stays, or the wave would end too soon

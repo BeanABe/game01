@@ -46,7 +46,9 @@ A big boss closes every wave, and each of the six places has five bosses of its 
 | Sweet Shop | Takoyaki King, Big Onigiri, Taiyaki Fish, Ramen Bowl, Cake King |
 | Evening Park | Red Oni, Tengu, Nekomata, Nine-Tailed Fox, Blue Lantern Ghost |
 
-The grass shows where the next move will land. A red ring fills up until something falls into it or a boss stamps its foot, and arrows run along the way of a charge. Afterwards the lawn keeps the traces for a moment: a furrow, a crack, or a splat of whatever was thrown. All of this stays inside the fence. The camera goes close when a boss arrives and when it is beaten.
+The grass shows where the next move will land. A red ring fills up until something falls into it or a boss stamps its foot, and arrows run along the way of a charge. Afterwards the lawn keeps the traces for a moment: a furrow, a crack, or a splat of whatever was thrown. All of this stays inside the fence. The kids' own weapons leave marks too, small and faint ones: puddles from the water blaster and red stains from tomatoes.
+
+The camera goes close when a boss arrives and when it is beaten. The way it arrives depends on the place: out of the ground in the garden, out of a puddle in the rain, from the sky in the snow, in a whirl of leaves at school, with a pop at the Sweet Shop and in blue fire in the park. The Mother Ship lands in rings of light. Bosses also have rings of their own, such as wind for Tengu, snowflakes for Yuki-onna and fish cakes for the Ramen Bowl, and a beaten boss falls apart into what it is made of.
 
 The light changes from wave to wave, from morning to night, when windows and lanterns start to glow.
 
@@ -177,7 +179,7 @@ npm run pack-models -- house bean-1                          # make the small co
 npm run draw-pictures -- house bean-1                        # redraw their menu pictures, or all without names
 ```
 
-The rings, arrows, furrows and splats on the grass are drawings on a magenta background. `python art3d/scripts/effect_pictures.py <folder with the drawings>` cuts them out and puts small copies into `public/assets/effects/`.
+The rings, arrows, furrows and splats on the grass are drawings on a magenta background. `python art3d/scripts/effect_pictures.py <folder with the drawings>` cuts them out and puts small copies into `public/assets/effects/`. Names of pictures after the folder make only those.
 
 `npm run draw-pictures` needs Google Chrome. The coin, the gift, the wand and the energy ball come from the original artwork, which is not in this repository (`tools/cut_assets.py`). The water balloon is drawn in `tools/drawings/`; after changing it, run `node tools/render_drawings.mjs`.
 

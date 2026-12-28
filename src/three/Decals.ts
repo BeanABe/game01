@@ -8,7 +8,7 @@ import { COLORS, day } from './material';
 
 /** Pictures in public/assets/effects, made by art3d/scripts/effect_pictures.py. */
 const LANES = { 'lane-arrows': 128 / 192, 'lane-track': 1024 / 256 } as const; // length of one repeat for a width of 1
-const SPOTS = ['mark-danger', 'crack', 'splat-cream', 'splat-peel', 'splat-fish', 'splat-snowball', 'splat-icicle', 'splat-paint', 'splat-water', 'splat-flame'] as const;
+const SPOTS = ['mark-danger', 'crack', 'splat-cream', 'splat-peel', 'splat-fish', 'splat-snowball', 'splat-icicle', 'splat-paint', 'splat-water', 'splat-flame', 'splat-soup', 'splat-tomato', 'puddle', 'ring-wind', 'ring-snow', 'ring-sound'] as const;
 type LaneId = keyof typeof LANES;
 export type SpotId = (typeof SPOTS)[number];
 
@@ -48,11 +48,13 @@ uniform sampler2D uPicture;
 uniform vec4 uKind; // 1 for: our own mark (blue), snow, glows in the dark, a mark that fills up
 uniform vec3 uLane; // length and one repeat in widths, 0 when it is no lane; how far the pattern has moved
 uniform float uAlpha, uFill;
+uniform float uOut; // 1 for something that lies in front of the fence
 uniform vec3 uSunLight;
 varying vec2 vUv, vAt;
 void main() {
   vec2 inside = min(vAt, vec2(${YARD.size.toFixed(2)}) - vAt) - ${RIM.toFixed(2)};
-  float keep = smoothstep(0.0, 0.07, min(inside.x, inside.y)); // nothing crosses the fence
+  float rim = min(inside.x, inside.y); // nothing crosses the fence
+  float keep = uOut > 0.5 ? smoothstep(0.0, 0.07, -rim - 0.3) : smoothstep(0.0, 0.07, rim);
   if (keep <= 0.0) discard;
   vec2 uv = vUv;
   float strength = 1.0;
@@ -89,14 +91,19 @@ export class Decal {
   readonly mesh: Mesh<PlaneGeometry, ShaderMaterial>;
   size = 1;
   age = 0;
+  /** How strong it is at its best. */
+  full = 1;
+  /** Our own small marks give way first when there are too many. */
+  small = false;
   /** Seconds it stays and seconds it takes to fade; null while somebody still holds it. */
   leaving: { stay: number; fade: number } | null = null;
   private pop = false;
+  private grows: { to: number; time: number } | null = null;
 
   constructor(name: SpotId | LaneId, private lane: number, kind: Vector4) {
     this.mesh = new Mesh(PLANE, new ShaderMaterial({
       vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false,
-      uniforms: { uPicture: { value: textures.get(name) }, uKind: { value: kind }, uLane: { value: new Vector3() }, uAlpha: { value: 1 }, uFill: { value: 0 }, uSunLight: day.sun },
+      uniforms: { uPicture: { value: textures.get(name) }, uKind: { value: kind }, uLane: { value: new Vector3() }, uAlpha: { value: 1 }, uFill: { value: 0 }, uOut: { value: 0 }, uSunLight: day.sun },
     }));
     this.mesh.renderOrder = -1; // shadows fall on it
   }
@@ -125,6 +132,12 @@ export class Decal {
 
   light(alpha: number, fill = 0) { this.u.uAlpha.value = alpha; this.u.uFill.value = fill; return this; }
 
+  /** Lies on the other side of the fence. */
+  outside() { this.u.uOut.value = 1; return this; }
+
+  /** Gets wider and fainter, then it is gone. */
+  spread(to: number, time: number) { this.grows = { to, time }; return this; }
+
   /** Falls onto the grass with a little bounce. */
   splash() { this.pop = true; this.mesh.scale.setScalar(0.01); return this; }
 
@@ -140,9 +153,16 @@ export class Decal {
       this.mesh.scale.set(this.size * k, 1, this.size * k);
       if (t === 1) this.pop = false;
     }
+    if (this.grows) {
+      const t = Math.min(1, this.age / this.grows.time);
+      const wide = this.size + (this.grows.to - this.size) * (1 - (1 - t) ** 2.2);
+      this.mesh.scale.set(wide, 1, wide);
+      this.u.uAlpha.value = this.full * Math.min(1, (1 - t) * 2);
+      return t < 1;
+    }
     if (!this.leaving) return true;
     const { stay, fade } = this.leaving;
-    if (this.age > stay) this.u.uAlpha.value = Math.max(0, 1 - (this.age - stay) / fade);
+    this.u.uAlpha.value = this.full * Math.max(0, 1 - Math.max(0, this.age - stay) / fade);
     return this.age < stay + fade;
   }
 
@@ -162,7 +182,7 @@ export class Decals {
     this.all.push(d);
     this.root.add(d.mesh);
     const old = this.all.filter((o) => o.leaving);
-    if (old.length > MOST) this.remove(old[0]);
+    if (old.length > MOST) this.remove(old.find((o) => o.small) ?? old[0]);
     return d;
   }
 
@@ -171,10 +191,20 @@ export class Decals {
   arrows() { return this.add('lane-arrows', LANES['lane-arrows'], [false, false, true, false]); }
   furrow() { return this.add('lane-track', LANES['lane-track'], [false, this.snow, false, false]); }
 
-  /** What a bang leaves behind. */
-  stain(name: SpotId, pos: Vec, size: number, stay = 1.6, fade = 1.2) {
+  /** A picture that somebody else moves around. */
+  lay(name: SpotId, glows = false) { return this.add(name, 0, [false, false, glows, false]); }
+
+  /** A ring that runs over the grass around whoever blows. */
+  wave(name: SpotId, pos: Vec, to: number, time: number) { this.lay(name, true)?.spot(pos, 0.8, Math.random() * 6).spread(to, time); }
+
+  /** What a bang leaves behind. `small`: from the kids' own weapons, fainter, and the first to go. */
+  stain(name: SpotId, pos: Vec, size: number, { stay = 1.6, fade = 1.2, strength = 1, small = false, outside = false } = {}) {
     const turn = name === 'splat-fish' ? Math.PI / 4 + (Math.random() - 0.5) * 0.8 : Math.random() * Math.PI * 2; // the fish does not lie upside down
-    this.add(name, 0, [false, this.snow && name === 'crack', name === 'splat-flame', false])?.spot(pos, size, turn).splash().leave(stay, fade);
+    const d = this.add(name, 0, [false, this.snow && name === 'crack', name === 'splat-flame', false]);
+    if (!d) return;
+    Object.assign(d, { small, full: strength });
+    if (outside) d.outside();
+    d.spot(pos, size, turn).splash().leave(stay, fade);
   }
 
   remove(d: Decal | null) {

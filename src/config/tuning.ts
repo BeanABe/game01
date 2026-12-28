@@ -198,7 +198,7 @@ export interface BossDef extends EnemyDef {
   size: number; // added to every hit and bump distance
   acts: readonly BossAct[];
   calls: readonly VisitorKind[];
-  throws: 'peel' | 'fish' | 'snowball' | 'icicle' | 'paint' | 'cream' | 'water' | 'flame';
+  throws: 'peel' | 'fish' | 'snowball' | 'icicle' | 'paint' | 'cream' | 'water' | 'soup' | 'flame';
   splits?: true; // little ones hop out of it twice
 }
 
@@ -237,7 +237,7 @@ export const BOSSES: Record<BossKind, BossDef> = {
   takoyaki: { hits: BOSS_HITS[0], speed: 1.2, coins: 6, style: 'boss', power: 1, size: 0.55, acts: ['charge', 'charge', 'toss'], calls: [], throws: 'cream' },
   onigiri: { hits: BOSS_HITS[0], speed: 1.1, coins: 7, style: 'boss', power: 1, size: 0.55, acts: ['stomp', 'toss', 'stomp'], calls: [], throws: 'cream' },
   taiyaki: { hits: BOSS_HITS[0], speed: 1.3, coins: 8, style: 'boss', power: 1, size: 0.55, acts: ['charge', 'toss', 'call'], calls: ['gummybear', 'donut'], throws: 'cream' },
-  ramen: { hits: BOSS_HITS[0], speed: 1, coins: 9, style: 'boss', power: 1, size: 0.6, acts: ['toss', 'rings', 'stomp'], calls: [], throws: 'water' },
+  ramen: { hits: BOSS_HITS[0], speed: 1, coins: 9, style: 'boss', power: 1, size: 0.6, acts: ['toss', 'rings', 'stomp'], calls: [], throws: 'soup' },
   // legends of the evening
   oni: { hits: BOSS_HITS[0], speed: 1.2, coins: 6, style: 'boss', power: 1, size: 0.6, acts: ['stomp', 'charge', 'stomp'], calls: [], throws: 'flame' },
   tengu: { hits: BOSS_HITS[0], speed: 1.3, coins: 7, style: 'boss', power: 1, size: 0.55, acts: ['rings', 'toss', 'stomp'], calls: [], throws: 'flame' },
@@ -253,7 +253,8 @@ export const VISITORS: Record<VisitorKind, EnemyDef> = {
 };
 
 export const BOSS = {
-  enterDelay: 2.6, // time to read its name
+  enterDelay: 3.4, // time to read its name; meanwhile a sign shows where it will come
+  door: 2.3, // how far in front of the gate it turns up
   mend: 2, // fence hearts mended just before it comes
   warn: 1.2, // seconds between the mark on the ground and the bang
   pause: 1.6,

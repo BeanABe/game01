@@ -11,7 +11,7 @@ export interface VisitorHost {
   readonly pickups: readonly Pickup[];
   emit(e: GameEvent): void;
   addZone(z: Omit<Zone, 'id' | 'total'>): void;
-  addRing(from: Vec, dir: Vec): void;
+  addRing(by: Enemy, dir: Vec): void;
   hitFence(power: number, at: Vec, atGate: boolean): void;
   hurtKid(kid: Kid): void;
   takeCoin(p: Pickup): void;
@@ -139,7 +139,7 @@ export function stepVisitor(e: Enemy, w: VisitorHost, dt: number, speed: number)
       e.timer -= dt;
       if (e.timer > 0) break;
       e.timer = ENEMY.ringEvery;
-      w.addRing(e.pos, towards(e.pos, kid.pos));
+      w.addRing(e, towards(e.pos, kid.pos));
       break;
     }
     // ---- cat, fox and friends

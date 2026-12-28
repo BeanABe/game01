@@ -9,6 +9,7 @@ import { Actor, turnOf, type Move } from '../three/Actor';
 import type { Decal } from '../three/Decals';
 import { boxOf } from '../three/models';
 import type { Stage } from '../three/Stage';
+import type { Pose } from './bossShow';
 import { depthOf } from './iso';
 
 const isBig = (kind: VisitorKind) => kind in BOSSES;
@@ -56,6 +57,8 @@ export class EnemyView {
   private pressed = 0; // seconds left of lying flat after a hit that fits
   private state: EnemyState | null = null;
   private whole = 1; // how long the current state lasts
+  /** How it stands while it turns up; 'soon' = not to be seen yet. */
+  pose: Pose | 'soon' | null = null;
   /** Called with every step of a giant. */
   onStep?: () => void;
 
@@ -209,9 +212,13 @@ export class EnemyView {
       if (fx === 'fire') { lift += Math.abs(Math.sin(e.age * 13)) * 0.28 * k; lean += Math.sin(e.age * 26) * 0.08; }
     } else if (e.state !== 'flung') this.spin = 0;
 
+    const { pose } = this;
+    actor.group.visible = pose !== 'soon';
+    if (pose && pose !== 'soon') { lift = pose.lift; wide *= pose.wide; tall *= pose.tall; goal = Math.PI / 4; }
     const { figure, look } = actor;
     actor.face(goal, dt, b ? 7 : 11);
     if (this.spin) figure.rotation.y = actor.turn + this.spin;
+    if (pose && pose !== 'soon' && pose.spin) figure.rotation.y = actor.turn + pose.spin;
     figure.rotation.z = lean;
     figure.scale.set(wide, tall, wide);
     actor.at({ x: e.pos.x - e.outward.x * push, y: e.pos.y - e.outward.y * push }, lift);
@@ -219,7 +226,8 @@ export class EnemyView {
 
     look.tint.setRGB(1, 1, 1);
     look.wash.set(1, 1, 1, 0);
-    if (fx === 'ice') look.wash.set(0.36, 0.75, 1, 0.5);
+    if (pose && pose !== 'soon') look.wash.set(0.2, 0.5, 1, pose.blue * 0.9);
+    else if (fx === 'ice') look.wash.set(0.36, 0.75, 1, 0.5);
     else if (fx === 'laser') look.wash.set(0.2, 0.85, 0.95, Math.sin(e.age * 40) > 0 ? 0.6 : 0.3);
     else if (fx === 'fire') look.wash.set(1, 0.25, 0.05, Math.sin(e.age * 20) > 0 ? 0.4 : 0.2);
     else if (fx === 'squirter') look.wash.set(0.3, 0.62, 1, 0.34);

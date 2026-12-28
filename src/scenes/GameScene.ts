@@ -27,6 +27,7 @@ import type { GameEvent, ItemKind, KidId, Shot, ShotLook, Vec } from '../logic/t
 import { World } from '../logic/world';
 import { turnOf } from '../three/Actor';
 import type { Point, SprayKind } from '../three/Effects';
+import { Arrival, blow, drawRing, fallApart } from '../entities/bossShow';
 import { hasSpot } from '../three/Decals';
 import { Stage } from '../three/Stage';
 import { Thing } from '../three/Thing';
@@ -50,7 +51,8 @@ const isForm = (look: string): look is FormId => look in SPARKS;
 const DUST: Partial<Record<PlaceId, SprayKind>> = { snow: 'snowdust', rain: 'water' };
 const ITEM_SCALE: Record<Exclude<ItemKind, 'weapon' | 'milk' | 'coin'>, number> = { energy: 0.44, wand: 0.5, gift: 0.46 };
 /** Close-ups: seconds, how near, and how fast time runs meanwhile. */
-const CLOSE_UP = { boss: { time: 1.75, zoom: 1.5, flow: 0 }, finish: { time: 1.7, zoom: 1.6, flow: 0.24 } } as const;
+const COMING = 1; // seconds in which a boss turns up
+const CLOSE_UP = { boss: { time: COMING + 1.35, zoom: 1.5, flow: 0 }, finish: { time: 1.7, zoom: 1.6, flow: 0.24 } } as const;
 const MARBLES = [0xff6b6b, 0x5bb8ec, 0x7ed957, 0xf5c542];
 /** The round buttons in the lower right corner. For fingers they stand around a big fire button, where the thumb reaches them all. */
 const ROUND = {
@@ -86,6 +88,7 @@ export class GameScene extends Phaser.Scene {
   private goodbyes = new Set<{ part(dt: number): boolean }>(); // visitors and parents on their way out
   private shotStart = new Map<number, { from: Point; age: number }>();
   private zones = new Map<number, ZoneView>();
+  private arrival: Arrival | null = null; // the boss that is just turning up
   private bossBar!: Phaser.GameObjects.Container;
   private bossFill!: Phaser.GameObjects.Graphics;
   private bossName!: Phaser.GameObjects.Text;
@@ -127,6 +130,8 @@ export class GameScene extends Phaser.Scene {
   touch = false;
   /** Set while the player carries helpers around; the world stands still. */
   private moving: { box: Phaser.GameObjects.Container; held: SpotId | null; fromShop: boolean } | null = null;
+  private nextBlow = 0;
+  private nextPuddle = 0;
   private nextShout = 0; // battle cries keep a little distance
   private nextGrowl = 1.5; // seconds until a visitor makes itself heard
 
@@ -135,6 +140,8 @@ export class GameScene extends Phaser.Scene {
   create(setup: GameSetup) {
     this.setup = setup;
     for (const m of [this.goodbyes, this.enemies, this.shots, this.shotStart, this.zones, this.untried, this.pickups, this.slots, this.bounced]) m.clear();
+    this.arrival = null;
+    this.nextBlow = this.nextPuddle = 0;
     this.hint = null;
     this.hintUntil = 0;
     this.kidHearts = [];
@@ -251,20 +258,23 @@ export class GameScene extends Phaser.Scene {
     const { boss } = this.world;
     if (!boss) this.greeted = false;
     else if (!this.greeted && !this.closeUp) {
-      const p = toScreen(boss.pos);
-      if (p.y < edge.bottom - 140 && p.x > Math.min(300, edge.left + 200) && p.x < edge.right - 130) {
-        this.greeted = true;
-        this.start('boss', () => ({ x: boss.pos.x, y: 0.9, z: boss.pos.y }));
-      }
+      this.greeted = true;
+      this.arrival ??= this.expect(boss.kind as BossKind, { ...boss.pos });
+      this.start('boss', () => ({ x: boss.pos.x, y: 0.9, z: boss.pos.y }));
     }
     const show = this.closeUp;
     if (!show) return 1;
     const { time, flow } = CLOSE_UP[show.kind];
     show.left -= dt;
     const passed = time - show.left;
-    if (show.kind === 'boss' && !show.roared && passed > 0.45 && boss) {
+    const view = boss && this.enemies.get(boss.id);
+    if (show.kind === 'boss' && view && this.arrival) {
+      view.pose = passed < COMING ? this.arrival.come(passed / COMING, dt) : null;
+      if (!view.pose) { this.arrival.end(); this.arrival = null; }
+    }
+    if (show.kind === 'boss' && !show.roared && passed > COMING + 0.05 && boss) {
       show.roared = true;
-      this.enemies.get(boss.id)?.roar(time - 0.55);
+      view?.roar(time - COMING - 0.15);
       sfx.roar(boss.kind as BossKind);
       this.camera.thrill(1.6);
       this.camera.shake(620, 0.007);
@@ -277,6 +287,10 @@ export class GameScene extends Phaser.Scene {
     this.camera.leave();
     this.tweens.timeScale = 1;
     return 1;
+  }
+
+  private expect(kind: BossKind, at: Vec) {
+    return new Arrival(this.stage, kind, this.setup.place, at, () => { sfx.stomp(); this.camera.shake(200, 0.004); });
   }
 
   private start(kind: keyof typeof CLOSE_UP, at: () => Point) {
@@ -358,6 +372,7 @@ export class GameScene extends Phaser.Scene {
     for (const e of w.enemies) {
       let view = this.enemies.get(e.id);
       if (!view) this.enemies.set(e.id, (view = new EnemyView(this, this.stage, e.kind, e.id)));
+      if (e.boss && !this.greeted) view.pose = 'soon'; // the close-up shows how it comes
       view.onStep ??= sfx.step;
       view.update(e, held && e.boss ? real : dt);
     }
@@ -381,17 +396,16 @@ export class GameScene extends Phaser.Scene {
       if (t >= 1) { b.thing.destroy(); this.bounced.delete(b); }
     }
 
-    for (const r of w.rings) {
-      const size = 0.42 + (1 - r.life / 2) * 0.24;
-      const color = this.setup.place === 'snow' || w.boss?.kind === 'yukionna' ? 0x6fcdf5 : 0x7bd84a;
-      this.stage.fx.show('hoop', { x: r.pos.x, y: 0.5, z: r.pos.y }, { size, color, tip: Math.sin(r.life * 9) * 0.25 });
-      this.stage.fx.halo({ x: r.pos.x, y: 0.5, z: r.pos.y }, size * 3, color, 0.35);
-    }
+    const { omen } = w;
+    if (omen) (this.arrival ??= this.expect(omen.kind, omen.at)).sign(omen.t, dt);
+    else if (this.arrival && !w.boss) { this.arrival.destroy(); this.arrival = null; } // e.g. a Time Out
+
+    for (const r of w.rings) drawRing(this.stage, r, this.setup.place);
 
     for (const z of w.zones) {
       let view = this.zones.get(z.id);
       if (!view) this.zones.set(z.id, (view = new ZoneView(this.stage, z)));
-      view.update(z);
+      view.update(z, dt);
     }
     prune(this.zones, w.zones);
 
@@ -419,7 +433,7 @@ export class GameScene extends Phaser.Scene {
     this.drawBuildings(dt);
     this.camera.update(real);
     this.stage.fx.update(held ? real : dt);
-    this.stage.decals.update(dt);
+    this.stage.decals.update(held ? real : dt);
     this.drawHud();
   }
 
@@ -762,6 +776,7 @@ export class GameScene extends Phaser.Scene {
       case 'hit': {
         this.enemies.get(e.enemy)?.hit(e.fit);
         const p = lift(e.pos, isForm(e.look) ? 0.85 : 0.65);
+        if (e.look === 'blaster') this.stainFrom('water', e.pos);
         if (e.fit < 1) { this.badHit(e.pos, p, e.look, e.fit); break; }
         sfx.hit(e.look);
         if (e.fit >= FIT.good) {
@@ -791,6 +806,7 @@ export class GameScene extends Phaser.Scene {
         }
         this.burst(e.look === 'smoke' ? 'soot' : 'juice', p, 13, 1.15, e.look === 'smoke' ? 1.2 : 1, 0.55);
         if (e.look === 'smoke') { this.burst('spark', p, 9, 1.4, 1.2, 0.35); this.stage.fx.flash(p, 3.5, 0xffb060, 0.25, 1.2); }
+        if (e.look === 'tomato') this.stainFrom('tomato', e.pos);
         this.stage.fx.ring(lift(e.pos, 0.08), 1.3, e.look === 'smoke' ? 0xffe2ae : 0xf2705a, 0.35);
         break;
       }
@@ -843,7 +859,16 @@ export class GameScene extends Phaser.Scene {
         if (e.type === 'scatter') { sfx.coin(); this.burst('glint', lift(e.pos, 0.8), 8, 1.1, 0.9, 0.5); }
         break;
       case 'steal': sfx.steal(); break;
-      case 'ring': sfx.ring(); break;
+      case 'ring':
+        sfx.ring();
+        if (e.by in TEXT.bosses && this.time.now > this.nextBlow) { this.nextBlow = this.time.now + 300; blow(this.stage, e.by as BossKind, e.pos); }
+        break;
+      case 'miss': {
+        const p = lift(e.pos, 0.1);
+        if (e.look === 'tomato') { this.burst('juice', p, 7, 0.6, 0.8, 0.4, 1); this.stainFrom('tomato', e.pos); }
+        else { this.burst('water', p, 4, 0.4, 0.7, 0.3, 1); this.stainFrom('water', e.pos); }
+        break;
+      }
       case 'boss': 
         sfx.boss();
         playSong(this.world.wave === this.world.waveCount - 1 ? 'finalBoss' : 'boss');
@@ -885,18 +910,21 @@ export class GameScene extends Phaser.Scene {
           sfx.waterBalloon();
           this.burst('water', p, 24, 1.3, 1.3, 0.65, 0.9);
           this.stage.fx.ring(p, 1.4, 0xa9e2ff, 0.4);
+          this.stage.decals.stain('puddle', e.pos, 1.5, { stay: 0.9, strength: 0.7, small: true });
           break;
         }
         if (e.look === 'stomp') {
           sfx.stomp();
           this.burst(DUST[this.setup.place] ?? 'dust', p, 18, 2, 1.4, 0.7, 0.12);
           this.stage.fx.ring(p, 2.6, 0xffe2ae, 0.5);
-          this.stage.decals.stain('crack', e.pos, 3.5, 1.4, 1.6);
+          this.stage.decals.stain('crack', e.pos, 3.5, { stay: 1.4, fade: 1.6 });
           this.camera.shake(200, 0.005);
           break;
         }
         sfx.splat();
-        this.burst(({ paint: 'paint', cream: 'cream', snowball: 'snowdust', icicle: 'ice', peel: 'star', fish: 'water', water: 'water', beans: 'juice', flame: 'glint' } as const)[e.look], p, 11, 0.95, 1, 0.55, 0.8);
+        this.burst(({ paint: 'green', cream: 'cream', snowball: 'snowdust', icicle: 'ice', peel: 'star', fish: 'water', water: 'water', soup: 'broth', beans: 'juice', flame: 'foxfire' } as const)[e.look], p, 11, 0.95, 1, 0.55, 0.8);
+        if (e.look === 'soup') { this.burst('naruto', p, 3, 0.9, 1.3, 0.8, 1.4); this.burst('noodle', p, 5, 0.9, 1.4, 0.7, 1.2); }
+        if (e.look === 'flame') this.stage.fx.flash(lift(e.pos, 0.6), 3, 0x3f8cff, 0.4, 1.2);
         this.stage.fx.ring(p, 0.95, 0xffffff, 0.3);
         const stain = `splat-${e.look}`;
         if (hasSpot(stain)) this.stage.decals.stain(stain, e.pos, 1.9);
@@ -933,6 +961,16 @@ export class GameScene extends Phaser.Scene {
         this.scene.bringToTop('result');
         break;
     }
+  }
+
+  /** What the kids' own shots leave on the grass: small and faint, so that nobody takes it for a warning. */
+  private stainFrom(what: 'water' | 'tomato', at: Vec) {
+    const { decals } = this.stage;
+    if (what === 'tomato') { decals.stain('splat-tomato', at, 0.95, { stay: 1.1, fade: 1, strength: 0.8, small: true }); return; }
+    if (this.time.now < this.nextPuddle) return;
+    this.nextPuddle = this.time.now + 260;
+    const aside = () => (Math.random() - 0.5) * 0.5;
+    decals.stain('puddle', { x: at.x + aside(), y: at.y + aside() }, 0.55 + Math.random() * 0.2, { stay: 0.5, fade: 0.9, strength: 0.55, small: true });
   }
 
   /** A small grey puff; an arrow shot from too near even comes back. */
@@ -1017,8 +1055,9 @@ export class GameScene extends Phaser.Scene {
     const turn = [...this.enemies.values()].find((v) => v.isAt(kind, at))?.turn ?? Math.PI / 4;
     const show = new Farewell(this, this.stage, form, visitorModel(kind), sizeOf(kind), at, turn, (p) => {
       if (form === 'boss') {
-        this.burst('smoke', p, 26, 2.3, 1.9, 1.2);
-        this.burst('star', p, 26, 3.4, 1.5, 1.4);
+        fallApart(this.stage, kind as BossKind, p);
+        this.burst('smoke', p, 9, 1, 1.3, 0.55); // not so much that it hides what flies apart
+        this.burst('star', p, 12, 2.8, 1.2, 1.3);
         this.burst('heart', p, 8, 2, 1.1, 1.3);
         this.burst('spark', p, 22, 3, 1.6, 0.8);
         this.stage.fx.ring(lift(at, 0.1), 3.6, 0xfff0b0, 0.8);
