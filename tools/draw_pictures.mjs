@@ -1,6 +1,6 @@
 // Author: Vu Le Minh
 // Draws the flat pictures for menus, the shop and the sticker book from the 3D models, with the
-// same paint as in the game. Usage: npm run draw-pictures     Needs Google Chrome.
+// same paint as in the game. Usage: npm run draw-pictures [-- name ...]     Needs Google Chrome.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
@@ -25,6 +25,9 @@ const jobs = [
   ...['leaf-maple-red', 'leaf-maple-orange', 'leaf-ginkgo'].map((n) => ({ name: n, box: [64, 64], turn: 0, tilt: 1.3 })),
   ...inside('decor').filter((n) => n !== 'sakura').map((n) => ({ name: n, box: [240, 230], turn: 0.4, tilt: 0.42 })),
 ];
+
+const only = process.argv.slice(2);
+const wanted = only.length ? jobs.filter((j) => only.includes(j.name)) : jobs;
 
 const server = await createServer({ server: { port: 0 }, logLevel: 'error' });
 await server.listen();
@@ -100,7 +103,7 @@ const done = await page.evaluate(async (list) => {
     sun.shadow.dispose();
   }
   return out;
-}, jobs);
+}, wanted);
 let bytes = 0;
 for (const [name, data] of done) { const b = Buffer.from(data, 'base64'); bytes += b.length; writeFileSync(`${OUT}/${name}.webp`, b); }
 console.log(`${done.length} pictures, ${(bytes / 1024).toFixed(0)} KB`);

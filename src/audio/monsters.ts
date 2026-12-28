@@ -13,6 +13,8 @@ const VOICE: Record<VisitorKind, readonly [Kin, number]> = {
   donut: ['beast', 165], cookie: ['beast', 125], cupcake: ['imp', 280], gummybear: ['imp', 240], pudding: ['goo', 200], macaron: ['imp', 290], lollipop: ['ghost', 310], croissant: ['beast', 115], cottoncandy: ['ghost', 330], waffle: ['beast', 80],
   slime: ['goo', 66], trash: ['machine', 70], pumpkin: ['ghost', 120], ufo: ['machine', 88], robot: ['machine', 98], frostking: ['frost', 78], snowman: ['frost', 70], yeti: ['beast', 62], golem: ['frost', 56], snowbot: ['machine', 92],
   bellmecha: ['machine', 84], cakeking: ['beast', 68], aquadragon: ['beast', 60],
+  tokkuri: ['goo', 92], tanuki: ['beast', 88], yukionna: ['ghost', 210], kawataro: ['imp', 105], daruma: ['beast', 64], fuji: ['frost', 54], komainu: ['beast', 74], shisa: ['beast', 82],
+  takoyaki: ['goo', 80], onigiri: ['beast', 78], taiyaki: ['goo', 100], ramen: ['goo', 72], oni: ['beast', 56], tengu: ['ghost', 112], nekomata: ['beast', 110], kyubi: ['ghost', 150],
   chochin: ['imp', 235], getas: ['imp', 205], nurikabe: ['beast', 70], azuki: ['imp', 190], moonface: ['ghost', 280], karakasa: ['ghost', 240], hinotama: ['ghost', 370], kitsunebi: ['beast', 220], kodama: ['imp', 260], yatai: ['beast', 88], andon: ['ghost', 92],
   kappa: ['imp', 185], rainboy: ['ghost', 300], terubozu: ['ghost', 360], kasa: ['imp', 215], toad: ['goo', 95], amabie: ['ghost', 400], sawagani: ['beast', 140], umibozu: ['goo', 78], namazu: ['beast', 74], shizuku: ['goo', 230],
 };

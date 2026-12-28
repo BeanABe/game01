@@ -241,6 +241,19 @@ describe('bosses', () => {
     expect(w.pickups.some((p) => p.kind === 'weapon')).toBe(true);
   });
 
+  it('blow rings that end at the fence and the house', () => {
+    const w = quiet(3);
+    const e = w.addEnemy('snowbot');
+    Object.assign(e, { hp: 1e6, maxHp: 1e6, state: 'boss', pos: { x: 5, y: 5.5 } });
+    w.kids.bean.rest = w.kids.be.rest = 999;
+    let seen = 0;
+    for (let t = 0; t < 40; t += DT) {
+      w.step(DT, {});
+      for (const r of w.rings) { seen++; expect(dist(keepInYard(r.pos), r.pos)).toBeLessThan(0.12); }
+    }
+    expect(seen).toBeGreaterThan(50);
+  });
+
   it.each(['slime', 'frostking'] as const)('%s splits into little ones twice', (kind) => {
     const w = quiet();
     const e = w.addEnemy(kind);

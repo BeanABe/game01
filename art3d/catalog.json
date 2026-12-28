@@ -3581,6 +3581,44 @@
     "head"
    ]
   },
+  "daruma": {
+   "title": "Daruma",
+   "category": "monsters",
+   "glb": "glb/monsters/daruma.glb",
+   "blend": "blend/monsters/daruma.blend",
+   "picture": "pictures/monsters/daruma.png",
+   "width": 2.32,
+   "height": 1.99,
+   "depth": 1.84,
+   "triangles": 13624,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "roll": 0.67,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "armUpL",
+    "armLowL",
+    "handL",
+    "armUpR",
+    "armLowR",
+    "handR",
+    "eyes",
+    "head"
+   ]
+  },
   "dizzy": {
    "title": "Dizzy man",
    "category": "monsters",
@@ -3803,6 +3841,44 @@
    "bones": [
     "root",
     "hips",
+    "eyes",
+    "head"
+   ]
+  },
+  "fuji": {
+   "title": "Mount Fuji",
+   "category": "monsters",
+   "glb": "glb/monsters/fuji.glb",
+   "blend": "blend/monsters/fuji.blend",
+   "picture": "pictures/monsters/fuji.png",
+   "width": 2.54,
+   "height": 2.32,
+   "depth": 2.31,
+   "triangles": 21568,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "armUpL",
+    "armLowL",
+    "handL",
+    "armUpR",
+    "armLowR",
+    "handR",
+    "cloud",
     "eyes",
     "head"
    ]
@@ -4127,6 +4203,45 @@
     "tongue"
    ]
   },
+  "kawataro": {
+   "title": "Kawataro, the kappa chief",
+   "category": "monsters",
+   "glb": "glb/monsters/kawataro.glb",
+   "blend": "blend/monsters/kawataro.blend",
+   "picture": "pictures/monsters/kawataro.png",
+   "width": 2.37,
+   "height": 2.13,
+   "depth": 1.47,
+   "triangles": 32636,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "armUpL",
+    "armLowL",
+    "handL",
+    "armUpR",
+    "armLowR",
+    "handR",
+    "head",
+    "eyes",
+    "splash",
+    "sash"
+   ]
+  },
   "kitsunebi": {
    "title": "Fire fox",
    "category": "monsters",
@@ -4194,6 +4309,84 @@
     "earR",
     "eyes",
     "twig"
+   ]
+  },
+  "komainu": {
+   "title": "Komainu, the shrine guardian",
+   "category": "monsters",
+   "glb": "glb/monsters/komainu.glb",
+   "blend": "blend/monsters/komainu.blend",
+   "picture": "pictures/monsters/komainu.png",
+   "width": 1.75,
+   "height": 2.24,
+   "depth": 2.28,
+   "triangles": 34400,
+   "movements": {
+    "attack": 0.87,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.67
+   },
+   "bones": [
+    "root",
+    "body",
+    "chime",
+    "head",
+    "eyes",
+    "legBL",
+    "pawBL",
+    "legBR",
+    "pawBR",
+    "legFL",
+    "pawFL",
+    "legFR",
+    "pawFR",
+    "tail1",
+    "tail2"
+   ]
+  },
+  "kyubi": {
+   "title": "Kyubi, the nine-tailed fox",
+   "category": "monsters",
+   "glb": "glb/monsters/kyubi.glb",
+   "blend": "blend/monsters/kyubi.blend",
+   "picture": "pictures/monsters/kyubi.png",
+   "width": 2.53,
+   "height": 2.29,
+   "depth": 2.17,
+   "triangles": 55376,
+   "movements": {
+    "attack": 0.87,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.67
+   },
+   "bones": [
+    "root",
+    "body",
+    "bow",
+    "head",
+    "eyes",
+    "legBL",
+    "pawBL",
+    "legBR",
+    "pawBR",
+    "legFL",
+    "pawFL",
+    "legFR",
+    "pawFR",
+    "tail1",
+    "brush0",
+    "brush1",
+    "brush2",
+    "brush3",
+    "brush4",
+    "brush5",
+    "brush6",
+    "brush7",
+    "brush8"
    ]
   },
   "lollipop": {
@@ -4321,6 +4514,49 @@
     "tail2"
    ]
   },
+  "nekomata": {
+   "title": "Nekomata, the two-tailed cat",
+   "category": "monsters",
+   "glb": "glb/monsters/nekomata.glb",
+   "blend": "blend/monsters/nekomata.blend",
+   "picture": "pictures/monsters/nekomata.png",
+   "width": 2.92,
+   "height": 2.31,
+   "depth": 1.48,
+   "triangles": 36714,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "armUpL",
+    "armLowL",
+    "handL",
+    "armUpR",
+    "armLowR",
+    "handR",
+    "chime",
+    "head",
+    "eyes",
+    "scarf",
+    "tailL1",
+    "tailL2",
+    "tailR1",
+    "tailR2"
+   ]
+  },
   "notebook": {
    "title": "Snappy notebook",
    "category": "monsters",
@@ -4387,6 +4623,84 @@
     "head",
     "sprigL",
     "sprigR"
+   ]
+  },
+  "oni": {
+   "title": "Red oni",
+   "category": "monsters",
+   "glb": "glb/monsters/oni.glb",
+   "blend": "blend/monsters/oni.blend",
+   "picture": "pictures/monsters/oni.png",
+   "width": 2.45,
+   "height": 2.5,
+   "depth": 1.54,
+   "triangles": 38636,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "bow",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "armUpL",
+    "armLowL",
+    "handL",
+    "armUpR",
+    "armLowR",
+    "handR",
+    "gripR",
+    "head",
+    "eyes",
+    "hair"
+   ]
+  },
+  "onigiri": {
+   "title": "Onigiri warrior",
+   "category": "monsters",
+   "glb": "glb/monsters/onigiri.glb",
+   "blend": "blend/monsters/onigiri.blend",
+   "picture": "pictures/monsters/onigiri.png",
+   "width": 2.41,
+   "height": 2.32,
+   "depth": 1.48,
+   "triangles": 26516,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "armUpL",
+    "armLowL",
+    "handL",
+    "armUpR",
+    "armLowR",
+    "handR",
+    "eyes",
+    "head",
+    "plum"
    ]
   },
   "painttube": {
@@ -4637,6 +4951,47 @@
     "neck"
    ]
   },
+  "ramen": {
+   "title": "Ramen bowl",
+   "category": "monsters",
+   "glb": "glb/monsters/ramen.glb",
+   "blend": "blend/monsters/ramen.blend",
+   "picture": "pictures/monsters/ramen.png",
+   "width": 2.14,
+   "height": 2.3,
+   "depth": 1.98,
+   "triangles": 33872,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "armUpL",
+    "armLowL",
+    "handL",
+    "armUpR",
+    "armLowR",
+    "handR",
+    "eyes",
+    "head",
+    "lock",
+    "top",
+    "nori",
+    "sticks"
+   ]
+  },
   "robot": {
    "title": "Cat robot",
    "category": "monsters",
@@ -4822,6 +5177,40 @@
     "head"
    ]
   },
+  "shisa": {
+   "title": "Shisa, the roof lion",
+   "category": "monsters",
+   "glb": "glb/monsters/shisa.glb",
+   "blend": "blend/monsters/shisa.blend",
+   "picture": "pictures/monsters/shisa.png",
+   "width": 1.75,
+   "height": 2.24,
+   "depth": 2.1,
+   "triangles": 39564,
+   "movements": {
+    "attack": 0.87,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.67
+   },
+   "bones": [
+    "root",
+    "body",
+    "head",
+    "eyes",
+    "legBL",
+    "pawBL",
+    "legBR",
+    "pawBR",
+    "legFL",
+    "pawFL",
+    "legFR",
+    "pawFR",
+    "tail1",
+    "tail2"
+   ]
+  },
   "shizuku": {
    "title": "Water drop",
    "category": "monsters",
@@ -4992,6 +5381,160 @@
     "tail3"
    ]
   },
+  "taiyaki": {
+   "title": "Taiyaki fish",
+   "category": "monsters",
+   "glb": "glb/monsters/taiyaki.glb",
+   "blend": "blend/monsters/taiyaki.blend",
+   "picture": "pictures/monsters/taiyaki.png",
+   "width": 2.56,
+   "height": 2.14,
+   "depth": 1.31,
+   "triangles": 24848,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "eyes",
+    "fin",
+    "head",
+    "mouth",
+    "tail"
+   ]
+  },
+  "takoyaki": {
+   "title": "Takoyaki ball",
+   "category": "monsters",
+   "glb": "glb/monsters/takoyaki.glb",
+   "blend": "blend/monsters/takoyaki.blend",
+   "picture": "pictures/monsters/takoyaki.png",
+   "width": 1.89,
+   "height": 2.24,
+   "depth": 1.79,
+   "triangles": 26614,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 2,
+    "jump": 1.2,
+    "roll": 0.67,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "arm0",
+    "arm0tip",
+    "arm1",
+    "arm1tip",
+    "arm2",
+    "arm2tip",
+    "arm3",
+    "arm3tip",
+    "arm4",
+    "arm4tip",
+    "arm5",
+    "arm5tip",
+    "eyes",
+    "head",
+    "pick"
+   ]
+  },
+  "tanuki": {
+   "title": "Tanuki",
+   "category": "monsters",
+   "glb": "glb/monsters/tanuki.glb",
+   "blend": "blend/monsters/tanuki.blend",
+   "picture": "pictures/monsters/tanuki.png",
+   "width": 1.61,
+   "height": 1.93,
+   "depth": 2.11,
+   "triangles": 23760,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "roll": 0.67,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "armUpL",
+    "armUpR",
+    "head",
+    "eyes",
+    "leaf",
+    "tail1",
+    "tail2"
+   ]
+  },
+  "tengu": {
+   "title": "Tengu, the crow priest",
+   "category": "monsters",
+   "glb": "glb/monsters/tengu.glb",
+   "blend": "blend/monsters/tengu.blend",
+   "picture": "pictures/monsters/tengu.png",
+   "width": 2.37,
+   "height": 2.3,
+   "depth": 1.59,
+   "triangles": 50100,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "armUpL",
+    "armLowL",
+    "handL",
+    "armUpR",
+    "armLowR",
+    "handR",
+    "gripR",
+    "head",
+    "beard",
+    "eyes",
+    "nose",
+    "sash",
+    "wingL",
+    "wingtipL",
+    "wingR",
+    "wingtipR"
+   ]
+  },
   "terubozu": {
    "title": "Teru-teru-bozu",
    "category": "monsters",
@@ -5137,6 +5680,39 @@
     "head",
     "eyes",
     "knot"
+   ]
+  },
+  "tokkuri": {
+   "title": "Tokkuri, the sake bottle",
+   "category": "monsters",
+   "glb": "glb/monsters/tokkuri.glb",
+   "blend": "blend/monsters/tokkuri.blend",
+   "picture": "pictures/monsters/tokkuri.png",
+   "width": 1.57,
+   "height": 2.21,
+   "depth": 1.57,
+   "triangles": 32472,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "bow",
+    "cord",
+    "eyes",
+    "head"
    ]
   },
   "trash": {
@@ -5335,6 +5911,46 @@
     "handR",
     "head",
     "eyes"
+   ]
+  },
+  "yukionna": {
+   "title": "Yuki-onna, the snow lady",
+   "category": "monsters",
+   "glb": "glb/monsters/yukionna.glb",
+   "blend": "blend/monsters/yukionna.blend",
+   "picture": "pictures/monsters/yukionna.png",
+   "width": 1.87,
+   "height": 2.36,
+   "depth": 1.1,
+   "triangles": 51968,
+   "movements": {
+    "attack": 1,
+    "hurt": 0.8,
+    "idle": 3,
+    "jump": 1.2,
+    "walk": 0.8
+   },
+   "bones": [
+    "root",
+    "hips",
+    "legUpL",
+    "legLowL",
+    "footL",
+    "legUpR",
+    "legLowR",
+    "footR",
+    "spine",
+    "armUpL",
+    "armLowL",
+    "handL",
+    "armUpR",
+    "armLowR",
+    "handR",
+    "bow",
+    "head",
+    "eyes",
+    "hair",
+    "tassels"
    ]
   },
   "zombie": {

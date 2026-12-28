@@ -5,6 +5,7 @@ import { modelsFor } from '../config/models';
 import { TEXT } from '../config/text';
 import { button, COLOR, fit, label } from '../entities/look';
 import { THEMES } from '../entities/themes';
+import { loadDecals } from '../three/Decals';
 import { loadModels } from '../three/models';
 import { COVER, frame } from '../view';
 import type { GameSetup } from './TitleScene';
@@ -31,7 +32,7 @@ export class LoadScene extends Phaser.Scene {
     const words = label(this, 640, 586, TEXT.loading, 28).setStroke('#ffffff', 8);
     let here = true;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { here = false; });
-    loadModels(names, () => { done++; if (here) draw(); }).then(
+    Promise.all([loadModels(names, () => { done++; if (here) draw(); }), loadDecals()]).then(
       () => { if (here) this.scene.start('game', setup); },
       (e) => {
         console.warn('A model did not arrive.', e);

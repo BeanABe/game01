@@ -7,7 +7,9 @@ export type EnemyKind = 'dog' | 'cat' | 'thief' | 'dizzy' | 'thug' | 'alien' | '
   | 'donut' | 'cookie' | 'cupcake' | 'gummybear' | 'pudding' | 'macaron' | 'lollipop' | 'croissant' | 'cottoncandy' | 'waffle' // in the sweet shop
   | 'kappa' | 'rainboy' | 'terubozu' | 'kasa' | 'toad' | 'amabie' | 'sawagani' | 'umibozu' | 'namazu' | 'shizuku' // water spirits of the rainy day
   | 'chochin' | 'getas' | 'nurikabe' | 'azuki' | 'moonface' | 'karakasa' | 'hinotama' | 'kitsunebi' | 'kodama' | 'yatai'; // spirits of the evening festival
-export type BossKind = 'slime' | 'trash' | 'pumpkin' | 'ufo' | 'robot' | 'frostking' | 'snowman' | 'yeti' | 'golem' | 'snowbot' | 'bellmecha' | 'cakeking' | 'aquadragon' | 'andon';
+export type BossKind = 'slime' | 'trash' | 'pumpkin' | 'ufo' | 'robot' | 'frostking' | 'snowman' | 'yeti' | 'golem' | 'snowbot' | 'bellmecha' | 'cakeking' | 'aquadragon' | 'andon'
+  | 'kawataro' | 'tanuki' | 'tokkuri' | 'yukionna' | 'daruma' | 'fuji' | 'komainu' | 'shisa'
+  | 'takoyaki' | 'taiyaki' | 'onigiri' | 'ramen' | 'oni' | 'tengu' | 'nekomata' | 'kyubi';
 export type VisitorKind = EnemyKind | BossKind | 'jelly' | 'balloon'; // jelly = the slime's little helpers; balloon = bonus round
 export type WeaponId = 'blaster' | 'radish' | 'tomato' | 'bow' | 'bat' | 'marble' | 'bubble';
 export type BuildingId = 'house' | 'lamp' | 'sprinkler' | 'tower' | 'cannon';
@@ -221,6 +223,26 @@ export const BOSSES: Record<BossKind, BossDef> = {
   cakeking: { hits: BOSS_HITS[0], speed: 1, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['toss', 'stomp', 'call', 'toss', 'rings'], calls: ['donut', 'cupcake'], throws: 'cream' },
   aquadragon: { hits: BOSS_HITS[0], speed: 1.1, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['toss', 'rings', 'charge', 'call', 'stomp'], calls: ['shizuku', 'toad'], throws: 'water' },
   andon: { hits: BOSS_HITS[0], speed: 1.1, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['rings', 'toss', 'call', 'charge', 'stomp'], calls: ['chochin', 'kitsunebi'], throws: 'flame' },
+  // the river in the rain
+  tokkuri: { hits: BOSS_HITS[0], speed: 1.1, coins: 6, style: 'boss', power: 1, size: 0.5, acts: ['toss', 'toss', 'stomp'], calls: [], throws: 'water' },
+  tanuki: { hits: BOSS_HITS[0], speed: 1.3, coins: 7, style: 'boss', power: 1, size: 0.55, acts: ['charge', 'stomp', 'charge'], calls: [], throws: 'peel' },
+  kawataro: { hits: BOSS_HITS[0], speed: 1.2, coins: 8, style: 'boss', power: 1, size: 0.55, acts: ['toss', 'charge', 'call'], calls: ['kappa', 'shizuku'], throws: 'fish' },
+  yukionna: { hits: BOSS_HITS[0], speed: 1.1, coins: 8, style: 'boss', power: 1, size: 0.5, acts: ['rings', 'toss', 'stomp'], calls: [], throws: 'icicle' },
+  // lucky charms and guardians at the school gate
+  daruma: { hits: BOSS_HITS[0], speed: 1.2, coins: 6, style: 'boss', power: 1, size: 0.55, acts: ['charge', 'charge', 'stomp'], calls: [], throws: 'paint' },
+  fuji: { hits: BOSS_HITS[0], speed: 1, coins: 7, style: 'boss', power: 1, size: 0.6, acts: ['stomp', 'toss', 'stomp'], calls: [], throws: 'snowball' },
+  komainu: { hits: BOSS_HITS[0], speed: 1.4, coins: 8, style: 'boss', power: 1, size: 0.6, acts: ['charge', 'rings', 'charge'], calls: [], throws: 'paint' },
+  shisa: { hits: BOSS_HITS[0], speed: 1.3, coins: 9, style: 'boss', power: 1, size: 0.6, acts: ['rings', 'charge', 'call'], calls: ['notebook', 'pencil'], throws: 'paint' },
+  // the snack stand of the sweet shop
+  takoyaki: { hits: BOSS_HITS[0], speed: 1.2, coins: 6, style: 'boss', power: 1, size: 0.55, acts: ['charge', 'charge', 'toss'], calls: [], throws: 'cream' },
+  onigiri: { hits: BOSS_HITS[0], speed: 1.1, coins: 7, style: 'boss', power: 1, size: 0.55, acts: ['stomp', 'toss', 'stomp'], calls: [], throws: 'cream' },
+  taiyaki: { hits: BOSS_HITS[0], speed: 1.3, coins: 8, style: 'boss', power: 1, size: 0.55, acts: ['charge', 'toss', 'call'], calls: ['gummybear', 'donut'], throws: 'cream' },
+  ramen: { hits: BOSS_HITS[0], speed: 1, coins: 9, style: 'boss', power: 1, size: 0.6, acts: ['toss', 'rings', 'stomp'], calls: [], throws: 'water' },
+  // legends of the evening
+  oni: { hits: BOSS_HITS[0], speed: 1.2, coins: 6, style: 'boss', power: 1, size: 0.6, acts: ['stomp', 'charge', 'stomp'], calls: [], throws: 'flame' },
+  tengu: { hits: BOSS_HITS[0], speed: 1.3, coins: 7, style: 'boss', power: 1, size: 0.55, acts: ['rings', 'toss', 'stomp'], calls: [], throws: 'flame' },
+  nekomata: { hits: BOSS_HITS[0], speed: 1.4, coins: 8, style: 'boss', power: 1, size: 0.6, acts: ['charge', 'call', 'toss'], calls: ['hinotama', 'chochin'], throws: 'fish' },
+  kyubi: { hits: BOSS_HITS[0], speed: 1.3, coins: 9, style: 'boss', power: 1, size: 0.6, acts: ['toss', 'rings', 'call', 'stomp'], calls: ['kitsunebi', 'hinotama'], throws: 'flame' },
 };
 export const BOSS_KINDS = Object.keys(BOSSES) as BossKind[];
 
@@ -464,7 +486,7 @@ export const PLACES: Record<PlaceId, Place> = {
     stars: 0, waves: WAVES, bosses: ['slime', 'trash', 'pumpkin', 'ufo', 'robot'], water: 1, foeSpeed: 1, push: 1, coins: 0,
   },
   rain: {
-    stars: 5, waves: from(RAIN, 'rukcsru', 'fcsturbk', 'nkrbufas', 'tbsfckrun', 'nbktfscaurn'), bosses: ['slime', 'pumpkin', 'ufo', 'trash', 'aquadragon'],
+    stars: 5, waves: from(RAIN, 'rukcsru', 'fcsturbk', 'nkrbufas', 'tbsfckrun', 'nbktfscaurn'), bosses: ['tokkuri', 'tanuki', 'yukionna', 'kawataro', 'aquadragon'],
     water: 1.3, foeSpeed: 1.08, push: 1, coins: 0,
   },
   snow: {
@@ -472,15 +494,15 @@ export const PLACES: Record<PlaceId, Place> = {
     water: 1, foeSpeed: 0.9, push: 2.2, coins: 0,
   },
   school: {
-    stars: 20, waves: from(CLASS, 'pesnqpe', 'tpsagneq', 'sbpgtqan', 'agcstnpbe', 'cgtabsqpnce'), bosses: ['trash', 'pumpkin', 'slime', 'ufo', 'bellmecha'],
+    stars: 20, waves: from(CLASS, 'pesnqpe', 'tpsagneq', 'sbpgtqan', 'agcstnpbe', 'cgtabsqpnce'), bosses: ['daruma', 'fuji', 'komainu', 'shisa', 'bellmecha'],
     water: 1, foeSpeed: 1, push: 1, coins: 0.4, helpers: ['sir', 'miss'],
   },
   sweets: {
-    stars: 25, waves: from(SWEETS, 'dkgmldk', 'cdgapmrl', 'gwdpclam', 'apwgcrdlk', 'wpcagmlrdkw'), bosses: ['slime', 'pumpkin', 'robot', 'trash', 'cakeking'],
+    stars: 25, waves: from(SWEETS, 'dkgmldk', 'cdgapmrl', 'gwdpclam', 'apwgcrdlk', 'wpcagmlrdkw'), bosses: ['takoyaki', 'onigiri', 'taiyaki', 'ramen', 'cakeking'],
     water: 1.15, foeSpeed: 1, push: 1.1, coins: 0.2,
   },
   park: {
-    stars: 30, waves: from(EVENING, 'cfglckf', 'lkahcgfm', 'ngfmackl', 'mhylafgkc', 'ynahmfgkclh'), bosses: ['slime', 'pumpkin', 'ufo', 'trash', 'andon'],
+    stars: 30, waves: from(EVENING, 'cfglckf', 'lkahcgfm', 'ngfmackl', 'mhylafgkc', 'ynahmfgkclh'), bosses: ['oni', 'tengu', 'nekomata', 'kyubi', 'andon'],
     water: 1, foeSpeed: 1, push: 1, coins: 0.2,
   },
 };

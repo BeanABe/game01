@@ -53,9 +53,10 @@ export class AlbumScene extends Phaser.Scene {
     if (this.page === 'cards') { this.cards(); return; }
     const kinds = PAGES[this.page];
     const top = Math.ceil(kinds.length / 2);
+    const step = Math.min(170, 1192 / top);
     kinds.forEach((kind, i) => {
       const [row, n] = i < top ? [0, top] : [1, kinds.length - top];
-      this.sticker(kind, 640 + ((row ? i - top : i) - (n - 1) / 2) * 170, 162 + row * 166);
+      this.sticker(kind, 640 + ((row ? i - top : i) - (n - 1) / 2) * step, 162 + row * 166, step - 12);
     });
     label(this, 640, 432, TEXT.decorHint, 21);
     (Object.keys(DECOR) as DecorId[]).forEach((id, i) => this.decoration(id, 205 + i * 174, 532));
@@ -97,19 +98,21 @@ export class AlbumScene extends Phaser.Scene {
     });
   }
 
-  private sticker(kind: VisitorKind, x: number, y: number) {
+  private sticker(kind: VisitorKind, x: number, y: number, wide: number) {
     const times = met(kind);
-    panel(this, x, y, 158, 156, times ? 0xfff3cf : 0xe9e3d8, 18);
-    const img = fit(this.add.image(x, y - 20, kind), 130, 92);
+    panel(this, x, y, wide, 156, times ? 0xfff3cf : 0xe9e3d8, 18);
+    const img = fit(this.add.image(x, y - 20, kind), wide - 28, 92);
     if (!times) img.setTintMode(Phaser.TintModes.FILL).setTint(0xb7ada0);
     const name = kind in TEXT.bosses ? TEXT.bosses[kind as BossKind] : TEXT.visitors[kind as keyof typeof TEXT.visitors];
-    label(this, x, y + 42, times ? name : TEXT.notMet, 17);
+    const words = label(this, x, y + 42, times ? name : TEXT.notMet, 17);
+    if (words.width > wide - 12) words.setScale((wide - 12) / words.width);
     if (!times) return;
     label(this, x, y + 62, TEXT.metTimes(times), 15, '#356953');
     const tip = tipFor(kind);
     if (!tip) return;
-    this.add.circle(x + 58, y - 56, 20, 0xffe08a).setStrokeStyle(3, COLOR.outline);
-    fit(this.add.image(x + 58, y - 56, tip), 28, 27);
+    const side = x + wide / 2 - 21;
+    this.add.circle(side, y - 56, 20, 0xffe08a).setStrokeStyle(3, COLOR.outline);
+    fit(this.add.image(side, y - 56, tip), 28, 27);
   }
 
   private decoration(id: DecorId, x: number, y: number) {

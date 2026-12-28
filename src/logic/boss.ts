@@ -1,7 +1,7 @@
 // Author: Vu Le Minh
 // What a boss does once it is in the yard. Every move is announced first, so kids can step aside.
 import { BOSS, BOSSES, YARD, type BossKind, type VisitorKind } from '../config/tuning';
-import { dist, keepInYard, towards } from './geometry';
+import { dist, keepInYard, onLawn, towards } from './geometry';
 import type { Enemy, GameEvent, Kid, Vec, Zone } from './types';
 
 /** The parts of the World a boss needs. */
@@ -24,7 +24,7 @@ export function laneEnd(from: Vec, dir: Vec): Vec {
   let p = from;
   for (let i = 0; i < 80; i++) {
     const q = { x: p.x + dir.x * 0.15, y: p.y + dir.y * 0.15 };
-    if (dist(keepInYard(q), q) > 1e-6) break;
+    if (!onLawn(q)) break;
     p = q;
   }
   return p;

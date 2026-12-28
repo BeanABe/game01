@@ -6,9 +6,10 @@ import { BOSS, BOSSES, FIT, FORMS, THROWER, VISITORS, type VisitorKind } from '.
 import type { Enemy, EnemyState, Vec } from '../logic/types';
 import { climbTime } from '../logic/visitors';
 import { Actor, turnOf, type Move } from '../three/Actor';
+import type { Decal } from '../three/Decals';
 import { boxOf } from '../three/models';
 import type { Stage } from '../three/Stage';
-import { depthOf, toScreen } from './iso';
+import { depthOf } from './iso';
 
 const isBig = (kind: VisitorKind) => kind in BOSSES;
 /** Small visitors are drawn a little bigger than life next to the house, so that children see them well. */
@@ -16,6 +17,7 @@ const SIZE: Partial<Record<VisitorKind, number>> = {
   dog: 1.55, cat: 1.5, fox: 1.5, jelly: 1.35, frostling: 1.4, balloon: 1.35, thug: 1.25, bear: 1.25, waffle: 1.25, thief: 1.3, dizzy: 1.35, zombie: 1.35, eraser: 1.3, cookie: 1.3, donut: 1.25, pudding: 1.4,
   kappa: 1.3, rainboy: 1.35, terubozu: 1.3, kasa: 1.2, toad: 1.25, amabie: 1.35, sawagani: 1.3, umibozu: 1.2, namazu: 1.25,
   slime: 1.15, frostking: 1.15, ufo: 1.15, snowman: 1.05, yeti: 1.15, golem: 1.1, snowbot: 1.05, robot: 1.1, trash: 1.2, pumpkin: 1.15, bellmecha: 1.15, cakeking: 1.05, aquadragon: 1.1,
+  tokkuri: 1.1, tanuki: 1.1, yukionna: 1.1, kawataro: 1.05, daruma: 1.1, fuji: 1.05, komainu: 1.05, shisa: 1.05, takoyaki: 1.05, onigiri: 1.1, taiyaki: 1.1, ramen: 1.05, oni: 1.05, tengu: 1.1, nekomata: 1, kyubi: 1.05,
   nurikabe: 1.3, azuki: 1.3, moonface: 1.3, karakasa: 1.25, kodama: 1.35, yatai: 1.25, andon: 1,
 };
 const WINDUP = 0.35; // seconds of a thrower's swing before the throw
@@ -24,6 +26,8 @@ export const sizeOf = (kind: VisitorKind) => (SIZE[kind] ?? 1.4) * (VISITORS[kin
 /** How fast the legs go for one tile per second. */
 const PACE = 0.95;
 const PRESS = 0.26;
+const LANE = 1.15; // how wide the arrows and the furrow of a charge are, in tiles
+const FURROW = 1;
 
 export class EnemyView {
   private actor: Actor;
@@ -33,7 +37,9 @@ export class EnemyView {
   private loot: Phaser.GameObjects.Image;
   private stars: Phaser.GameObjects.Image;
   private bar: Phaser.GameObjects.Graphics;
-  private lane: Phaser.GameObjects.Graphics;
+  private lane: Decal | null = null; // the arrows where a charge will go
+  private furrow: Decal | null = null;
+  private laneFrom: Vec | null = null;
   private smoke = 0; // seconds until the next flame or feather
   private roaring = 0;
   private steps = 0;
@@ -64,7 +70,6 @@ export class EnemyView {
     this.loot = scene.add.image(0, 0, 'coin').setScale(0.32).setVisible(false);
     this.stars = scene.add.image(0, 0, 'spiral').setVisible(false);
     this.bar = scene.add.graphics();
-    this.lane = scene.add.graphics().setDepth(21);
   }
 
   /** Which way it looks, for whoever takes over from here. */
@@ -225,7 +230,7 @@ export class EnemyView {
 
     this.wrapped(e, lift, tall, dt);
     this.marks(e, lift, tall);
-    this.drawLane(e, toScreen(e.pos));
+    this.drawLane(e);
   }
 
   /** Bubble, ice, flames and feathers around the body. */
@@ -272,22 +277,31 @@ export class EnemyView {
     }
   }
 
-  /** Shows where a charge will go. */
-  private drawLane(e: Enemy, from: { x: number; y: number }) {
-    this.lane.clear();
-    if (!e.boss?.lane) return;
-    const to = toScreen(e.boss.lane);
-    const a = Math.atan2(to.y - from.y, to.x - from.x);
-    const [nx, ny] = [-Math.sin(a) * 40, Math.cos(a) * 26];
-    const glow = 0.42 + 0.15 * Math.sin(e.age * 12) + 0.2 * (1 - Math.max(0, e.boss.wind) / BOSS.warn);
-    this.lane.fillStyle(0xff6b4a, glow).fillPoints([
-      { x: from.x + nx, y: from.y + ny }, { x: to.x + nx, y: to.y + ny }, { x: to.x + Math.cos(a) * 34, y: to.y + Math.sin(a) * 34 },
-      { x: to.x - nx, y: to.y - ny }, { x: from.x - nx, y: from.y - ny },
-    ] as Phaser.Math.Vector2[], true);
+  /** Arrows run along the way of a charge; the boss leaves a furrow behind. */
+  private drawLane(e: Enemy) {
+    const to = e.boss?.lane;
+    if (!to) { this.endLane(); return; }
+    const { decals } = this.stage;
+    this.laneFrom ??= { ...e.pos };
+    this.lane ??= decals.arrows();
+    const wound = 1 - Math.max(0, e.boss!.wind) / BOSS.warn;
+    const way = turnOf({ x: to.x - this.laneFrom.x, y: to.y - this.laneFrom.y });
+    const tip = { x: to.x + Math.sin(way) * 0.55, y: to.y + Math.cos(way) * 0.55 }; // where its nose will bump
+    this.lane?.stretch(e.pos, tip, LANE, e.age * (1.2 + wound * 1.6)).light(Math.min(1, wound * 6 + 0.2), wound);
+    if (e.boss!.wind > 0) return;
+    this.furrow ??= decals.furrow();
+    this.furrow?.stretch(this.laneFrom, e.pos, FURROW);
+  }
+
+  private endLane() {
+    this.stage.decals.remove(this.lane);
+    this.furrow?.leave(1.2, 1.4);
+    this.lane = this.furrow = this.laneFrom = null;
   }
 
   destroy() {
     this.actor.destroy();
-    for (const o of [this.loot, this.stars, this.bar, this.lane]) o.destroy();
+    this.endLane();
+    for (const o of [this.loot, this.stars, this.bar]) o.destroy();
   }
 }

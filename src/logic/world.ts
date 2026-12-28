@@ -11,7 +11,7 @@ import { isBoss, stepBoss, type BossHost } from './boss';
 import { pickWeapon, planCompanion, SWITCH_EVERY } from './companion';
 import { afflict, stepGuardian, type GuardianHost } from './guardian';
 import { fitOf, isInside } from './fit';
-import { dist, keepInYard, nearest, towards } from './geometry';
+import { dist, keepInYard, nearest, onLawn, towards } from './geometry';
 import { fling, interrupt, isHarmless, stepVisitor, type VisitorHost } from './visitors';
 import type { Enemy, GameEvent, Guardian, Kid, KidId, KidInput, Phase, Pickup, Ring, Shot, Vec, Zone } from './types';
 
@@ -819,7 +819,12 @@ export class World {
       r.pos = { x: r.pos.x + r.vel.x * dt, y: r.pos.y + r.vel.y * dt };
       r.life -= dt;
       const kid = nearest(r.pos, [this.kids.bean, this.kids.be].filter((k) => k.rest === 0), 0.5);
-      if (!kid) continue;
+      if (!kid) {
+        const lawn = onLawn(r.pos);
+        if (r.home && !lawn && r.life > 0) { r.life = 0; this.events.push({ type: 'fizzle', pos: { ...r.pos } }); }
+        r.home ||= lawn;
+        continue;
+      }
       r.life = 0;
       if (this.perks[kid.id] === 'dry') continue; // the raincoat lets it roll off
       kid.slow = KID.slowTime;

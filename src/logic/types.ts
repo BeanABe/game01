@@ -91,7 +91,7 @@ export interface Shot {
 }
 /** A marked spot on the ground where something lands when the timer runs out. */
 export interface Zone { id: number; pos: Vec; from: Vec; r: number; timer: number; total: number; look: 'peel' | 'fish' | 'snowball' | 'icicle' | 'paint' | 'cream' | 'water' | 'beans' | 'flame' | 'stomp' | 'splash' /* our own water balloon */ }
-export interface Ring { id: number; pos: Vec; vel: Vec; life: number }
+export interface Ring { id: number; pos: Vec; vel: Vec; life: number; /** over the lawn: from now on it ends at the fence and the house */ home?: boolean }
 
 export type ItemKind = 'coin' | 'milk' | 'energy' | 'wand' | 'gift' | 'weapon';
 export interface Pickup { id: number; kind: ItemKind; weapon?: WeaponId; pos: Vec; from: Vec; age: number; falling?: boolean }
@@ -117,6 +117,7 @@ export type GameEvent =
   | { type: 'boss'; kind: BossKind }
   | { type: 'crash'; pos: Vec }
   | { type: 'splat'; pos: Vec; look: Zone['look'] }
+  | { type: 'fizzle'; pos: Vec } // a ring that met the fence or the house
   | { type: 'call' }
   | { type: 'newWeapon'; weapon: WeaponId }
   | { type: 'levelUp'; what: WeaponId | BuildingId; gift: boolean };

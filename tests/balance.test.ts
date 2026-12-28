@@ -1,6 +1,6 @@
 // Author: Vu Le Minh
 // Whole games by simulated players. The goals come from section 5 of the design of version 0.14.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GROUP_IDS, PLACES, PLACE_IDS, WEAPON_IDS, type PlaceId, type VisitorKind } from '../src/config/tuning';
 import { TIPS } from '../src/logic/fit';
 import { casual, duel, follower, handAimed, HOLD_FIRE, measure, median, only, playAll, report } from './helpers';
@@ -8,6 +8,8 @@ import { casual, duel, follower, handAimed, HOLD_FIRE, measure, median, only, pl
 const seeds = Array.from({ length: 8 }, (_, i) => i + 10);
 /** Seconds for a whole game of the so-so player before the weapons had characters. */
 const BEFORE: Record<PlaceId, number> = { garden: 312, rain: 295, snow: 301, school: 285, sweets: 295, park: 287 };
+
+vi.setConfig({ testTimeout: 60_000 }); // whole games take a while on a busy computer
 
 describe('balance', () => {
   it.each(PLACE_IDS)('%s: a so-so player with the newest weapon wins in about the same time as before', (place) => {

@@ -4,6 +4,7 @@
 import {
   AddEquation, BackSide, Color, CustomBlending, DoubleSide, DynamicDrawUsage, FrontSide, InstancedBufferAttribute, InstancedMesh, MathUtils, Matrix4, NoBlending, NormalBlending, Object3D, OneFactor, Quaternion, ShaderMaterial, Vector3, ZeroFactor,
 } from 'three';
+import { YARD } from '../config/tuning';
 import { COLORS, EYE, LIGHT, LIGHT_UNIFORMS, lights } from './material';
 import { formOf, SHAPES, type ShapeId, type Style } from './shapes';
 
@@ -15,6 +16,9 @@ uniform float uLine;
 varying vec4 vColor;
 varying vec3 vNormalW, vWorld;
 varying vec2 vAt;
+#ifdef GROUND
+  varying float vHome; // 1 for a ring on the grass that began inside the fence
+#endif
 void main() {
   mat3 m = mat3(instanceMatrix);
   vec3 size = vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2]));
@@ -31,6 +35,10 @@ void main() {
   vWorld = at.xyz;
   vAt = position.xy * 2.0;
   gl_Position = projectionMatrix * viewMatrix * at;
+  #ifdef GROUND
+    vec3 mid = instanceMatrix[3].xyz;
+    vHome = step(0.0, min(mid.x, mid.z)) * step(max(mid.x, mid.z), YARD) * step(mid.y, 0.4);
+  #endif
 }
 `;
 const HEAD = /* glsl */ `
@@ -41,6 +49,9 @@ uniform float uGloss;
 varying vec4 vColor;
 varying vec3 vNormalW, vWorld;
 varying vec2 vAt;
+#ifdef GROUND
+  varying float vHome;
+#endif
 `;
 const FRAGMENT: Record<Style | 'edge', string> = {
   toon: `${HEAD}
@@ -55,6 +66,10 @@ void main() { gl_FragColor = vec4(toScreen((toLinear(vColor.rgb) * 0.2 + vec3(0.
   // Light needs no sun: white hot in the middle, the colour towards the rim, darker when it cools (alpha).
   glow: `${HEAD}
 void main() {
+  #ifdef GROUND
+    vec2 inside = min(vWorld.xz, vec2(YARD) - vWorld.xz);
+    if (vHome > 0.5 && min(inside.x, inside.y) < 0.15) discard; // it ends at the fence
+  #endif
   float facing = abs(dot(normalize(vNormalW), uEye));
   float heat = facing * (0.45 + 0.55 * vColor.a);
   vec3 c = toLinear(vColor.rgb);
@@ -108,7 +123,7 @@ class Swarm {
     this.tone = new InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(DynamicDrawUsage);
     geometry.setAttribute('aColor', this.tone);
     const uniforms = { ...sky.uniforms, uGloss: { value: gloss }, uLine: { value: line * sky.line } };
-    const paints = [new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT[style], uniforms, side: FrontSide, ...BLENDING[style] })];
+    const paints = [new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT[style], uniforms, side: FrontSide, ...BLENDING[style], defines: id === 'ring' && sky.fenced ? { GROUND: '', YARD: YARD.size.toFixed(2) } : {} })];
     if (line) paints.push(new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT.edge, uniforms, side: BackSide, blending: NoBlending, defines: { EDGE: '', ...(FLAT.has(id) && { FLAT: '' }) } }));
     for (const paint of paints) {
       const mesh = new InstancedMesh(geometry, paint, most);
@@ -212,7 +227,7 @@ const plain = (hex: number, into = new Color()) => into.setHex(hex, '');
 interface Growing { ring: 'ring' | 'slash' | 'beam'; along?: Point; at: Vector3; from: number; to: number; age: number; life: number; color: number; turn: number; sweep: number; tip: number }
 
 /** The light things are painted with, and where the viewer is. The yard and the card table each have their own. */
-export interface Sky { uniforms: typeof LIGHT_UNIFORMS; eye: Vector3; /** how thick the dark lines are */ line: number }
+export interface Sky { uniforms: typeof LIGHT_UNIFORMS; eye: Vector3; /** how thick the dark lines are */ line: number; /** rings on the ground stop at the fence */ fenced?: boolean }
 
 export class Effects {
   private swarms = new Map<ShapeId, Swarm>();
@@ -222,7 +237,7 @@ export class Effects {
   private nextFlash = 0;
   private facing = new Quaternion();
 
-  constructor(private root: Object3D, private sky: Sky = { uniforms: LIGHT_UNIFORMS, eye: EYE, line: 1 }) {}
+  constructor(private root: Object3D, private sky: Sky = { uniforms: LIGHT_UNIFORMS, eye: EYE, line: 1, fenced: true }) {}
 
   private swarm(id: ShapeId) {
     let w = this.swarms.get(id);

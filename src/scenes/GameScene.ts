@@ -27,6 +27,7 @@ import type { GameEvent, ItemKind, KidId, Shot, ShotLook, Vec } from '../logic/t
 import { World } from '../logic/world';
 import { turnOf } from '../three/Actor';
 import type { Point, SprayKind } from '../three/Effects';
+import { hasSpot } from '../three/Decals';
 import { Stage } from '../three/Stage';
 import { Thing } from '../three/Thing';
 import { countVisitor, decorShown, keepStars } from '../save';
@@ -155,6 +156,7 @@ export class GameScene extends Phaser.Scene {
 
     this.world = new World(setup.hero, Math.random, { place: setup.place, outfits: setup.outfits });
     this.stage = new Stage(this, 100);
+    this.stage.decals.snow = setup.place === 'snow';
     this.yard = new YardView(this, this.stage, setup.place, (Object.keys(DECOR) as DecorId[]).filter(decorShown));
     addWeather(this, setup.place);
     this.buildings = new BuildingsView(this, this.stage, this.world);
@@ -381,14 +383,14 @@ export class GameScene extends Phaser.Scene {
 
     for (const r of w.rings) {
       const size = 0.42 + (1 - r.life / 2) * 0.24;
-      const color = this.setup.place === 'snow' ? 0x6fcdf5 : 0x7bd84a;
+      const color = this.setup.place === 'snow' || w.boss?.kind === 'yukionna' ? 0x6fcdf5 : 0x7bd84a;
       this.stage.fx.show('hoop', { x: r.pos.x, y: 0.5, z: r.pos.y }, { size, color, tip: Math.sin(r.life * 9) * 0.25 });
       this.stage.fx.halo({ x: r.pos.x, y: 0.5, z: r.pos.y }, size * 3, color, 0.35);
     }
 
     for (const z of w.zones) {
       let view = this.zones.get(z.id);
-      if (!view) this.zones.set(z.id, (view = new ZoneView(this, this.stage, z)));
+      if (!view) this.zones.set(z.id, (view = new ZoneView(this.stage, z)));
       view.update(z);
     }
     prune(this.zones, w.zones);
@@ -417,6 +419,7 @@ export class GameScene extends Phaser.Scene {
     this.drawBuildings(dt);
     this.camera.update(real);
     this.stage.fx.update(held ? real : dt);
+    this.stage.decals.update(dt);
     this.drawHud();
   }
 
@@ -888,14 +891,18 @@ export class GameScene extends Phaser.Scene {
           sfx.stomp();
           this.burst(DUST[this.setup.place] ?? 'dust', p, 18, 2, 1.4, 0.7, 0.12);
           this.stage.fx.ring(p, 2.6, 0xffe2ae, 0.5);
+          this.stage.decals.stain('crack', e.pos, 3.5, 1.4, 1.6);
           this.camera.shake(200, 0.005);
           break;
         }
         sfx.splat();
         this.burst(({ paint: 'paint', cream: 'cream', snowball: 'snowdust', icicle: 'ice', peel: 'star', fish: 'water', water: 'water', beans: 'juice', flame: 'glint' } as const)[e.look], p, 11, 0.95, 1, 0.55, 0.8);
         this.stage.fx.ring(p, 0.95, 0xffffff, 0.3);
+        const stain = `splat-${e.look}`;
+        if (hasSpot(stain)) this.stage.decals.stain(stain, e.pos, 1.9);
         break;
       }
+      case 'fizzle': this.burst('glint', lift(e.pos, 0.5), 5, 0.5, 0.45, 0.4); break;
       case 'call': sfx.call(); break;
       case 'bump': this.kids[e.kid].bump(); this.burst('star', lift(this.world.kids[e.kid].pos, 1.1), 5, 0.7, 0.8, 0.5); sfx.bump(); say(e.kid, 'bump', { rest: 1.5 }); break;
       case 'rest': say(e.kid, 'rest', { urgent: true, delay: 0.5 }); break;

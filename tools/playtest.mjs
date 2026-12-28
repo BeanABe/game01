@@ -513,7 +513,7 @@ async function groups() {
   await wait(`window.phd.game.scene.getScene('game').hint === 'radish'`, 'the hint for a giant', 3000);
   await tap(...slot(6));
   must((await hint()) === null, 'the hint stays after the change');
-  await page.evaluate(() => { const { world } = window.phd.game.scene.getScene('game'); world.choose('blaster'); world.enemies = []; world.addEnemy('trash'); });
+  await page.evaluate(() => { const { world } = window.phd.game.scene.getScene('game'); world.choose('blaster'); world.enemies = []; world.addEnemy('tanuki'); });
   await page.waitForTimeout(600);
   must((await hint()) === null, 'a hint during a boss fight');
 

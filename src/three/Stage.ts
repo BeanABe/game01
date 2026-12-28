@@ -8,6 +8,7 @@ import type { Vec } from '../logic/types';
 import { view } from '../view';
 import { Canvas3D } from './Canvas3D';
 import { Daylight } from './daylight';
+import { Decals } from './Decals';
 import { Effects, type Point } from './Effects';
 import { EYE, SUN } from './material';
 
@@ -20,6 +21,7 @@ export class Stage {
   readonly scene = new Scene();
   readonly camera: OrthographicCamera;
   readonly fx: Effects;
+  readonly decals: Decals;
   readonly daylight = new Daylight();
   private canvas: Canvas3D;
   private floor: Mesh;
@@ -52,10 +54,12 @@ export class Stage {
     this.scene.add(this.floor);
 
     this.fx = new Effects(this.scene);
+    this.decals = new Decals(this.scene);
     this.canvas = new Canvas3D(game, depth, this.scene, this.camera, () => sun.position.copy(SUN).multiplyScalar(25).add(middle));
     this.look(640, 360, 1);
     game.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.fx.destroy();
+      this.decals.destroy();
       (this.floor.material as ShadowMaterial).dispose();
       this.floor.geometry.dispose();
       sun.shadow.dispose();

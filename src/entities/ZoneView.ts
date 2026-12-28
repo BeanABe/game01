@@ -1,10 +1,10 @@
 // Author: Vu Le Minh
 // A mark on the grass that fills up, with something falling towards it.
-import * as Phaser from 'phaser';
+import { MathUtils } from 'three';
 import type { Zone } from '../logic/types';
+import type { Decal } from '../three/Decals';
 import type { Stage } from '../three/Stage';
 import type { ShapeId } from '../three/shapes';
-import { ISO, toScreen } from './iso';
 
 const THING: Record<Exclude<Zone['look'], 'stomp'>, { shape: ShapeId; color: number; size: number | [number, number, number] }> = {
   peel: { shape: 'peel', color: 0xffd93b, size: 0.62 }, fish: { shape: 'fish', color: 0x7fb3d9, size: 0.95 }, snowball: { shape: 'ball', color: 0xf6fbff, size: 0.5 },
@@ -15,20 +15,15 @@ const THING: Record<Exclude<Zone['look'], 'stomp'>, { shape: ShapeId; color: num
 };
 
 export class ZoneView {
-  private mark: Phaser.GameObjects.Graphics;
+  private mark: Decal | null;
 
-  constructor(scene: Phaser.Scene, private stage: Stage, zone: Zone) {
-    const p = toScreen(zone.pos);
-    this.mark = scene.add.graphics({ x: p.x, y: p.y }).setDepth(22);
-  }
+  constructor(private stage: Stage, zone: Zone) { this.mark = stage.decals.ring(zone.look === 'splash'); }
 
   update(z: Zone) {
-    const t = Phaser.Math.Clamp(1 - z.timer / z.total, 0, 1);
-    const [w, h] = [z.r * ISO.halfW * 2 * Math.SQRT2, z.r * ISO.halfH * 2 * Math.SQRT2];
-    const [fill, line] = z.look === 'splash' ? [0x5bb8ec, 0x2f7fb5] : [0xff6b4a, 0xe8584f]; // blue is ours, red is dangerous
-    this.mark.clear().fillStyle(fill, 0.35).fillEllipse(0, 0, w, h)
-      .fillStyle(fill, 0.5).fillEllipse(0, 0, w * t, h * t)
-      .lineStyle(4, line, 0.9).strokeEllipse(0, 0, w, h);
+    const t = MathUtils.clamp(1 - z.timer / z.total, 0, 1);
+    // Turns slowly, and beats faster and faster.
+    const beat = Math.sin(t * t * 26) * 0.03 * t;
+    this.mark?.spot(z.pos, z.r * 2.12 * (0.7 + 0.3 * Math.min(1, t * 7)) * (1 + beat), z.id + t * 1.3).light(Math.min(1, 0.3 + t * 7), t);
     if (z.look === 'stomp') return;
     // Thrown high, then straight down onto the mark.
     const { shape, color, size } = THING[z.look];
@@ -37,5 +32,5 @@ export class ZoneView {
     }, { size, color, turn: z.id + t * 5, tip: z.look === 'icicle' || z.look === 'flame' ? 0 : t * 9 });
   }
 
-  destroy() { this.mark.destroy(); }
+  destroy() { this.stage.decals.remove(this.mark); }
 }

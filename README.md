@@ -35,19 +35,30 @@ Helpers can stand anywhere on the grass. Press M, or tap Move helpers in the upg
 
 Esc pauses the game. The kid you don't pick guards the yard alone: chasing thieves, picking a fitting weapon, collecting coins and handing over milk.
 
-A big boss closes every wave: Jelly King, Trash Muncher, Grumpy Pumpkin, Mother Ship and Mega Cat Robot. Red marks on the grass show where the next move will land. The camera goes close when a boss arrives and when it is beaten.
+A big boss closes every wave, and each of the six places has five bosses of its own:
+
+| Place | Bosses, from the first wave to the last |
+|---|---|
+| Home Garden | Jelly King, Trash Muncher, Grumpy Pumpkin, Mother Ship, Mega Cat Robot |
+| Rainy Day | Tipsy Tokkuri, Tummy Tanuki, Yuki-onna, Kappa Chief, Aqua-Doragon |
+| Snowy Day | Frost King, Grumpy Snowman, Baby Yeti, Icicle Golem, Snow Blower Bot |
+| School Yard | Daruma Roller, Mount Fuji, Komainu, Shisa Lion, School Bell Robot |
+| Sweet Shop | Takoyaki King, Big Onigiri, Taiyaki Fish, Ramen Bowl, Cake King |
+| Evening Park | Red Oni, Tengu, Nekomata, Nine-Tailed Fox, Blue Lantern Ghost |
+
+The grass shows where the next move will land. A red ring fills up until something falls into it or a boss stamps its foot, and arrows run along the way of a charge. Afterwards the lawn keeps the traces for a moment: a furrow, a crack, or a splat of whatever was thrown. All of this stays inside the fence. The camera goes close when a boss arrives and when it is beaten.
 
 The light changes from wave to wave, from morning to night, when windows and lanterns start to glow.
 
-Snowy Day has visitors of its own: Frosty Slime, Snowball Imp, Arctic Fox, Penguin Bandit, Frost Spirit and Polar Bear. The imp stays outside the fence and throws snowballs at the kids, so step off the red mark. The bosses there are Frost King, Grumpy Snowman, Baby Yeti, Icicle Golem and Snow Blower Bot.
+Snowy Day has visitors of its own: Frosty Slime, Snowball Imp, Arctic Fox, Penguin Bandit, Frost Spirit and Polar Bear. The imp stays outside the fence and throws snowballs at the kids, so step off the red ring.
 
-The Rainy Day belongs to water spirits, many of them from Japanese folk tales: a kappa that sneaks in to steal, a one-eyed umbrella that hops over the fence, a toad that throws water balls, a crab in a straw hat, a big catfish that takes many hits, and five more. Aqua-Doragon, a water dragon, closes the last wave.
+The Rainy Day belongs to water spirits, many of them from Japanese folk tales: a kappa that sneaks in to steal, a one-eyed umbrella that hops over the fence, a toad that throws water balls, a crab in a straw hat, a big catfish that takes many hits, and five more.
 
-In the School Yard the school things have come alive: pencils, erasers, scissors, a paint tube that throws paint, and a walking chalkboard. The Sweet Shop is full of naughty sweets, from gummy bears to a cupcake that throws cream. Each of the two places keeps a boss of its own for the last wave: the School Bell Robot and the Cake King.
+In the School Yard the school things have come alive: pencils, erasers, scissors, a paint tube that throws paint, and a walking chalkboard. The Sweet Shop is full of naughty sweets, from gummy bears to a cupcake that throws cream.
 
 The School Yard also has a three-storey school in place of the house. Its wall starts as stone with a green railing, gets colourful pennants, and ends in blue steel with glowing lamps.
 
-In the Evening Park the old things of a summer festival wake up: a giggling paper lantern, sandals that clip-clop along by themselves, a wall that walks and takes many hits, a bean washer that throws beans, a runaway food cart, and five more. The Blue Lantern Ghost closes the last wave with blue flames that rain down on the yard.
+In the Evening Park the old things of a summer festival wake up: a giggling paper lantern, sandals that clip-clop along by themselves, a wall that walks and takes many hits, a bean washer that throws beans, a runaway food cart, and five more.
 
 The yard goes with the seasons. The cherry tree in the Home Garden is in full bloom, and its petals drift over the grass. The Evening Park is in autumn, with a red and yellow maple tree, piles of leaves and more leaves in the wind. In the School Yard two golden ginkgo trees stand next to a maple.
 
@@ -163,8 +174,10 @@ Python scripts in `art3d/scripts/` build all characters, visitors, weapons and b
 ```bash
 blender -b --python art3d/scripts/build.py -- house bean-1   # build these two, or all without names
 npm run pack-models -- house bean-1                          # make the small copies for the game
-npm run draw-pictures                                        # redraw the menu pictures from the models
+npm run draw-pictures -- house bean-1                        # redraw their menu pictures, or all without names
 ```
+
+The rings, arrows, furrows and splats on the grass are drawings on a magenta background. `python art3d/scripts/effect_pictures.py <folder with the drawings>` cuts them out and puts small copies into `public/assets/effects/`.
 
 `npm run draw-pictures` needs Google Chrome. The coin, the gift, the wand and the energy ball come from the original artwork, which is not in this repository (`tools/cut_assets.py`). The water balloon is drawn in `tools/drawings/`; after changing it, run `node tools/render_drawings.mjs`.
 

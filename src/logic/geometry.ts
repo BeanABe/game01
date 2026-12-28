@@ -20,6 +20,9 @@ export function keepInYard(p: Vec): Vec {
   return house.x - x < house.y - y ? { x: house.x, y } : { x, y: house.y };
 }
 
+/** On the grass, where kids can walk. */
+export const onLawn = (p: Vec) => dist(keepInYard(p), p) < 1e-6;
+
 export function nearest<T extends { pos: Vec }>(from: Vec, items: readonly T[], maxDist = Infinity): T | null {
   let best: T | null = null;
   let bestD = maxDist;
