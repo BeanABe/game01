@@ -2573,6 +2573,58 @@
    "movements": {},
    "bones": []
   },
+  "path-slab-1": {
+   "title": "Slab of the road, number 1",
+   "category": "fence",
+   "glb": "glb/fence/path-slab-1.glb",
+   "blend": "blend/fence/path-slab-1.blend",
+   "picture": "pictures/fence/path-slab-1.png",
+   "width": 0.69,
+   "height": 0.12,
+   "depth": 0.47,
+   "triangles": 63,
+   "movements": {},
+   "bones": []
+  },
+  "path-slab-2": {
+   "title": "Slab of the road, number 2",
+   "category": "fence",
+   "glb": "glb/fence/path-slab-2.glb",
+   "blend": "blend/fence/path-slab-2.blend",
+   "picture": "pictures/fence/path-slab-2.png",
+   "width": 0.72,
+   "height": 0.12,
+   "depth": 0.48,
+   "triangles": 63,
+   "movements": {},
+   "bones": []
+  },
+  "path-slab-3": {
+   "title": "Slab of the road, number 3",
+   "category": "fence",
+   "glb": "glb/fence/path-slab-3.glb",
+   "blend": "blend/fence/path-slab-3.blend",
+   "picture": "pictures/fence/path-slab-3.png",
+   "width": 0.68,
+   "height": 0.12,
+   "depth": 0.45,
+   "triangles": 63,
+   "movements": {},
+   "bones": []
+  },
+  "path-row": {
+   "title": "Curved row of stones beside the road",
+   "category": "fence",
+   "glb": "glb/fence/path-row.glb",
+   "blend": "blend/fence/path-row.blend",
+   "picture": "pictures/fence/path-row.png",
+   "width": 0.78,
+   "height": 0.13,
+   "depth": 1.57,
+   "triangles": 660,
+   "movements": {},
+   "bones": []
+  },
   "cannon-2-huge": {
    "title": "Huge Smoke, level 2",
    "category": "helpers",

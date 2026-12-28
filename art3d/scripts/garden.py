@@ -4,6 +4,8 @@
 A fence panel is 1.5 m long, runs along X and stands between two posts. The origin of a panel or gate
 is the middle of its foot, so panels go 1.5 m apart and posts go halfway between them.
 """
+import random
+
 from carpentry import *  # noqa: F403
 from carpentry import _rings
 from buildings import star_sign
@@ -573,6 +575,31 @@ def stepping_stones(snow=False):
     return out
 
 
+def path_slab(seed):
+    """One big flat stone of the road (see road.py): an uneven outline, a sloping rim and a top with facets."""
+    rnd, n = random.Random(seed), 9
+    rim = []
+    for i in range(n):
+        a = (i + rnd.uniform(-0.22, 0.22)) / n * 2 * math.pi
+        k = (abs(math.cos(a)) ** 2.6 + abs(math.sin(a)) ** 2.6) ** (-1 / 2.6) * rnd.uniform(0.92, 1.05)
+        rim.append((0.355 * math.cos(a) * k, 0.235 * math.sin(a) * k))
+    ring = lambda k, z, wob=0.0: [(x * k, y * k, z + rnd.uniform(-wob, wob)) for x, y in rim]
+    verts = ring(1.0, -0.03) + ring(1.0, 0.042) + ring(0.87, 0.07, 0.005) + ring(0.5, 0.078, 0.012) + [(0, 0, 0.078)]
+    faces = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(3) for i in range(n)] + [(3 * n + i, 3 * n + (i + 1) % n, 4 * n) for i in range(n)]
+    tones = ('#8b939a', '#949ca2', '#9da4a9', '#90989e')
+    return {'Slab': [Part(verts, faces, lambda x, y, z: tones[int(abs(x * 37 + y * 53 + seed) * 7) % 4], outline=0.8)]}
+
+
+def path_row():
+    """The curved row of stones at the side of the road; the road is on its -X side."""
+    rnd, out = random.Random(4), []
+    for i in range(11):
+        a = (i + 0.5) / 11 * math.pi - math.pi / 2
+        high = 0.09 * rnd.uniform(0.92, 1.12) - (0.02 if i in (0, 10) else 0)
+        out.append(box((0, 0, high / 2 - 0.015), (0.178 * rnd.uniform(0.95, 1.03), 0.15, high + 0.03), rnd.choice(('#8f979c', '#9aa1a5', '#a4abae', '#959da2')), bevel=0.02, outline=0.8).turn(rz=math.pi / 2 - a).move(-0.71 * math.cos(a), 0.71 * math.sin(a), 0))
+    return {'Stones': out}
+
+
 def ground(size=9.0):
     """A square of lawn on a slice of earth, for showing things together."""
     s = size / 2
@@ -612,6 +639,8 @@ MODELS = {
     **both(F, 'bush', 'Bush', bush, line=0.009),
     'roof-star': thing(F, 'roof-star', 'Golden star for a roof', lambda: {'Star': star_sign()}, 0.011, gloss=0.6),
     **both(F, 'stepping-stones', 'Garden path', stepping_stones, line=0.008),
+    **{f'path-slab-{k}': thing(F, f'path-slab-{k}', f'Slab of the road, number {k}', lambda k=k: path_slab(k), 0.008) for k in (1, 2, 3)},
+    'path-row': thing(F, 'path-row', 'Curved row of stones beside the road', path_row, 0.008),
     'lamp': thing(H, 'lamp', 'Garden lamp', lamp, 0.009),
     'sprinkler': thing(H, 'sprinkler', 'Sprinkler', sprinkler, 0.008, bones={'head': ('root', (0, 0, 0.7), (0, 0, 0.93))}, clips=[('spin', 60, lambda t: {'head': {'turn': (0, 0, 2 * math.pi * t)}})]),
     'tower': thing(H, 'tower', 'Arrow tower', tower, 0.009, bones=TOWER_BONES, clips=[('idle', 120, look_around('turn')), ('fire', 30, tower_fire)]),

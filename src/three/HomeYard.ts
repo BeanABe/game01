@@ -2,9 +2,10 @@
 // The living picture behind the first page: the family house seen from the street, about as high as a
 // child's eyes. Bean and Be stand in front, their parents are in the garden, and visitors stroll by.
 import * as Phaser from 'phaser';
-import { DirectionalLight, MathUtils, Mesh, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, ShadowMaterial, Vector3 } from 'three';
+import { DirectionalLight, MathUtils, Mesh, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, ShadowMaterial, Texture, TextureLoader, Vector3 } from 'three';
 import { decorModel, fenceModels } from '../config/models';
 import type { KidId } from '../logic/types';
+import { patiently } from '../patient';
 import { drawCoarser, view } from '../view';
 import { Actor, UP, type Move } from './Actor';
 import { Canvas3D } from './Canvas3D';
@@ -32,6 +33,13 @@ export const KID_X: Record<KidId, number> = { bean: 270, be: 1010 };
 const HOUSE = { x: 0.25, z: -17.2, turn: -0.52 };
 const FENCE_Z = -12.6;
 const SIDE = 1.5; // one panel
+/** The road to the door: `size` metres for one of its picture, which shows it from `from` to `to`, `wide` across. See TITLE in art3d/scripts/road.py. */
+const ROAD = { size: 0.8, from: 2.5, to: 19, wide: 3.5, half: 1.1, end: 15.2 };
+/** Middles of the curved rows of stones. */
+const ROWS = [1, 3, 5, 7].map((k) => k * 2.2 + 1.1);
+const ROW_SIZE = 0.71;
+/** It winds a little on its way: where its middle is, `far` metres from the viewer. The shader of the ground does the same. */
+const middleOf = (far: number) => 0.32 * Math.sin(far * 0.42) * MathUtils.smoothstep(far, 3, 8) - 0.25 * MathUtils.smoothstep(far, 9, 15);
 /** Along the street in front of the fence. */
 const PARADE = ['zombie', 'cat', 'jelly', 'dog', 'alien', 'thief', 'penguin', 'donut'];
 const PARADE_Z = -10.9;
@@ -66,9 +74,10 @@ const GROUND_VERTEX = /* glsl */ `
 varying vec3 vAt;
 void main() { vec4 at = modelMatrix * vec4(position, 1.0); vAt = at.xyz; gl_Position = projectionMatrix * viewMatrix * at; }
 `;
-/** Lawn with mown stripes, softer patches and the path to the door; hills are painted the same way. */
+/** Lawn with softer patches, the street and the road to the door; hills are painted the same way. */
 const GROUND_FRAGMENT = /* glsl */ `
-uniform float uHill;
+uniform float uHill, uShown;
+uniform sampler2D uRoad; // the gravel from above
 varying vec3 vAt;
 float dice(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cloud(vec2 p) {
@@ -85,16 +94,17 @@ void main() {
     c = mix(vec3(0.56, 0.78, 0.36), vec3(0.72, 0.88, 0.47), smoothstep(0.25, 0.75, patches));
     float fine = cloud(vec2(vAt.x * 26.0, vAt.z * 9.0));
     c *= 1.0 + (fine - 0.5) * 0.16 * smoothstep(9.0, 3.0, far);
-    // The path winds a little on its way to the door.
+    // The street, and the road that winds a little on its way to the door.
     float middle = 0.32 * sin(far * 0.42) * smoothstep(3.0, 8.0, far) - 0.25 * smoothstep(9.0, 15.0, far);
-    float wide = 0.66 + 0.07 * cloud(vec2(far * 1.6, vAt.x));
-    float off = abs(vAt.x - middle) - wide;
-    float street = abs(far - 10.9) - 0.75 - 0.08 * cloud(vec2(vAt.x * 1.3, 2.0));
-    off = min(off, street);
-    off = max(off, far - 15.2);
-    vec3 sand = mix(vec3(0.93, 0.85, 0.67), vec3(0.87, 0.77, 0.58), cloud(vAt.xz * vec2(2.4, 3.2)));
-    c = mix(c, vec3(0.50, 0.69, 0.31), smoothstep(0.12 + soft, 0.05, off));
-    c = mix(c, sand, smoothstep(soft, -soft, off));
+    float off = abs(far - 10.9) - 0.72 - 0.22 * (cloud(vec2(vAt.x * 1.3, 2.0)) - 0.4) - 0.16 * (cloud(vAt.xz * vec2(6.0, 5.0)) - 0.5);
+    vec3 gravel = mix(vec3(0.83, 0.76, 0.67), vec3(0.73, 0.66, 0.56), cloud(vAt.xz * vec2(2.4, 3.2)));
+    gravel *= 1.0 + 0.28 * (cloud(vAt.xz * vec2(30.0, 16.0)) - 0.5);
+    c = mix(c, vec3(0.56, 0.62, 0.36), smoothstep(0.16 + soft, 0.0, off) * 0.7);
+    c = mix(c, gravel, smoothstep(0.03 + soft, -0.05 - soft, off));
+    vec2 at = vec2((vAt.x - middle) / ${ROAD.size.toFixed(2)} / ${ROAD.wide.toFixed(2)} + 0.5, 1.0 - (far / ${ROAD.size.toFixed(2)} - ${ROAD.from.toFixed(2)}) / ${(ROAD.to - ROAD.from).toFixed(2)});
+    vec4 road = texture2D(uRoad, at) * uShown; // its colours are already multiplied with how clear it is
+    road *= step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5) * smoothstep(${ROAD.end.toFixed(1)}, ${(ROAD.end - 0.3).toFixed(1)}, far);
+    c = c * (1.0 - road.a) + road.rgb;
   } else c = mix(vec3(0.50, 0.75, 0.40), vec3(0.66, 0.85, 0.50), smoothstep(-0.5, 3.6, vAt.y + 0.6 * cloud(vAt.xz * 0.25)));
   c = mix(c, vec3(0.78, 0.91, 0.80), smoothstep(16.0, 90.0, far) * 0.75); // hazy far away
   gl_FragColor = vec4(c, 1.0);
@@ -110,6 +120,7 @@ export class HomeYard {
   private fx: Effects;
   private sun = new DirectionalLight(0xffffff, 1);
   private sky: ShaderMaterial;
+  private ground = { uRoad: { value: new Texture() }, uShown: { value: 0 } };
   private kids = {} as Record<KidId, { actor: Actor; outfit: string; act: string; left: number }>;
   private living: { actor: Actor; moves: Move[]; spin?: number }[] = [];
   private parents: { actor: Actor; next: number; left: number }[] = [];
@@ -170,7 +181,7 @@ export class HomeYard {
   }
 
   private paint(hill: boolean) {
-    return new ShaderMaterial({ vertexShader: GROUND_VERTEX, fragmentShader: GROUND_FRAGMENT, uniforms: { uHill: { value: hill ? 1 : 0 } }, depthWrite: hill });
+    return new ShaderMaterial({ vertexShader: GROUND_VERTEX, fragmentShader: GROUND_FRAGMENT, uniforms: { uHill: { value: hill ? 1 : 0 }, ...this.ground }, depthWrite: hill });
   }
 
   /** Round hills at the edge of the world. */
@@ -206,6 +217,33 @@ export class HomeYard {
   }
   private leave(actor: Actor) { this.everyone.delete(actor); actor.destroy(); }
 
+  /** The gravel fades in, then the stones pop up on it like the rest of the garden. */
+  private async road() {
+    const picture = await patiently(() => new TextureLoader().loadAsync(`${import.meta.env.BASE_URL}assets/roads/title.webp`));
+    if (this.gone) { picture.dispose(); return; }
+    picture.anisotropy = 16;
+    picture.premultiplyAlpha = true;
+    this.ground.uRoad.value = picture;
+    this.game.tweens.add({ targets: this.ground.uShown, value: 1, duration: 350 });
+    const { size, half } = ROAD;
+    const at = (u: number, v: number) => ({ x: middleOf(v * size) + u * size, z: -v * size });
+    const rnd = new Phaser.Math.RandomDataGenerator(['road']);
+    const slabs: Spot[][] = [[], [], []];
+    const step = 1.02;
+    for (let i = 3; i * step * size < ROAD.end - 0.2; i++) {
+      slabs[i % 3].push({ ...at(0.17 * (i % 2 ? 1 : -1) * rnd.realInRange(0.6, 1.2), i * step), size: size * rnd.realInRange(1.05, 1.2), turn: (i % 2) * Math.PI + rnd.realInRange(-0.1, 0.1) });
+    }
+    // From so low down high stones would hide the gravel, so they are sunk into it.
+    slabs.forEach((spots, i) => this.many(`path-slab-${i + 1}`, spots, { line: 0.007 }, 0.5));
+    this.many('path-row', ROWS.flatMap((v) => [{ ...at(half, v), size }, { ...at(-half, v), size, turn: Math.PI }]), { line: 0.007 }, 0.72);
+  }
+
+  /** Whether this is the road, where no plants grow. They do behind its rows of stones, where the viewer can see that they are behind them. */
+  private onRoad(x: number, z: number) {
+    const u = Math.abs(x - middleOf(-z)) / ROAD.size;
+    return u < ROAD.half + 0.12 && !(z > -8 && ROWS.some((v) => Math.hypot(u - ROAD.half, -z / ROAD.size - v) < ROW_SIZE - 0.22));
+  }
+
   /** Everything that may come a little later. */
   private async fill() {
     const { panel, post, front } = fenceModels(0, false);
@@ -213,19 +251,21 @@ export class HomeYard {
     const plants = ['grass-small', 'grass-tuft', 'grass-large', 'daisy', 'flower-pink', 'flower-white', 'flower-yellow', 'buttercups'];
     const [tree, stone] = [decorModel('sakura', 'garden'), decorModel('lantern', 'garden')];
     try {
-      await loadModels([panel, post, front, lantern, 'bush', 'mailbox', 'flower-box', 'stepping-stones', tree, stone, 'pond', 'kennel', 'rocket', 'shrine', 'tower', 'cannon', 'sprinkler', 'lamp', 'mom-1', 'dad-1', ...plants]);
+      await loadModels([panel, post, front, lantern, 'bush', 'mailbox', 'flower-box', 'path-slab-1', 'path-slab-2', 'path-slab-3', 'path-row', tree, stone, 'pond', 'kennel', 'rocket', 'shrine', 'tower', 'cannon', 'sprinkler', 'lamp', 'mom-1', 'dad-1', ...plants]);
       if (this.gone) return;
       this.fence(panel, post, lantern);
       this.garden(tree, stone);
       this.lawn(plants);
+      await this.road();
       await loadModels([...PARADE, ...SKY_GUESTS]);
       if (!this.gone) this.full = true;
     } catch (e) { console.warn('Some of the garden did not arrive.', e); }
   }
 
-  private many(name: string, spots: Spot[], options: { line?: number; sway?: number } = {}) {
+  private many(name: string, spots: Spot[], options: { line?: number; sway?: number } = {}, high = 1) {
     if (!spots.length) return;
     const batch = new Batch(name, spots, options);
+    if (high !== 1) batch.stretch(high);
     this.scene.add(batch.root);
     this.batches.push(batch);
   }
@@ -271,7 +311,6 @@ export class HomeYard {
       this.parents.push({ actor, next: 1.5 + Math.random() * 3, left: 0 });
     }
     this.many('bush', [[-7.6, -13.4, 1.7], [-3.6, -13.5, 1.3], [2.5, -13.5, 1.15], [7.7, -13.4, 1.7], [-3.1, -4.6, 0.8], [3.1, -4.5, 0.8], [-9, -17, 2.2], [9.6, -17.5, 2.4]].map(([x, z, size]) => ({ x, z, size, turn: x * 3 })));
-    this.many('stepping-stones', [-3.4, -5.6, -7.8].map((z) => ({ x: 0.05, z, size: 0.75 })), { line: 0.01 });
     this.many('flower-box', [-3.4, 3.4, 6.4, -6.4].map((x) => ({ x, z: FENCE_Z + 0.32 })));
   }
 
@@ -282,7 +321,7 @@ export class HomeYard {
     for (let i = 0; i < 420; i++) {
       const z = -1.9 - 13 * rnd.frac() ** 1.5;
       const x = rnd.realInRange(-1, 1) * (0.8 - z * 0.72);
-      if (Math.abs(x) < 0.98 || Math.abs(z - PARADE_Z) < 1.05) continue;
+      if (this.onRoad(x, z) || Math.abs(z - PARADE_Z) < 1.05) continue;
       if (Math.hypot(x - 1.9, z + 7.3) < 1.1) continue; // the pond
       if (z > KID_Z - 0.35 && Math.abs(Math.abs(x) - sheetToYard(KID_X.be, KID_Z)) < (z > KID_Z ? 0.62 : 0.4)) continue; // the shoes of the kids
       const flower = i % 3 === 0;
@@ -429,6 +468,7 @@ export class HomeYard {
     for (const b of this.batches) b.destroy();
     for (const a of this.everyone) a.destroy();
     for (const o of this.scene.children) if (o instanceof Mesh) { o.geometry.dispose(); (o.material as ShaderMaterial).dispose(); }
+    this.ground.uRoad.value.dispose();
     this.sun.shadow.dispose();
   }
 }

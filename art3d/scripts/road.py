@@ -2,6 +2,7 @@
 """The road to the gate: slabs on gravel between curved rows of stones, in the weather of every place.
 
 blender -b --python art3d/scripts/road.py -- garden rain ...       draws the pictures for the game (all without names)
+blender -b --python art3d/scripts/road.py -- title                 draws the gravel of the first page from above; its stones are models (path-slab, path-row)
 blender -b --python art3d/scripts/road.py -- show                  puts one piece of each into art3d/blend/showcase/roads.blend
 
 The pictures are taken from where the camera of the game stands, so they fit onto the ground without any change.
@@ -29,6 +30,7 @@ FADE = 0.36         # how far the gravel strays into the lawn
 ISO = {'x': 640, 'y': 158, 'w': 56, 'h': 29}
 CUT = (-264, 366, 512, 890)
 SHARP = 2
+TITLE = (-1.75, 2.5, 1.75, 19.0)  # the piece of road (u, v) in the picture of the first page: see src/three/HomeYard.ts
 
 LOOKS = {
     'garden': {'title': 'Home Garden', 'gravel': ['#cbbda7', '#b9aa95', '#ddd2bf', '#a59783', '#c4b8a8'], 'bed': '#a89a84', 'slab': ('#7b838b', '#98a0a6'), 'curb': ('#828a90', '#a0a7aa'),
@@ -272,8 +274,11 @@ smooth = lambda t: (lambda k: k * k * (3 - 2 * k))(max(0.0, min(1.0, t)))
 class Border:
     """The gravel ends at the curved rows, and between them it strays into the lawn."""
 
-    def __init__(self, rnd, seed):
+    def __init__(self, rnd, seed, even=False):
         self.seed, self.half = seed, WIDE / 2
+        if even:  # the first page is seen from low down, where many rows would hide the gravel
+            self.bays = {(k, side): (k * WIDE + self.half, BOW if k in (1, 3, 5, 7) else 0) for k in range(-2, 9) for side in (-1, 1)}
+            return
         self.bays = {(k, side): (k * WIDE + self.half + rnd.uniform(-0.09, 0.09), BOW * rnd.uniform(0.86, 1.04)) for k in range(-2, 9) for side in (-1, 1)}
 
     def bay(self, v, side):
@@ -328,8 +333,9 @@ def sheet(us, vs, at):
 
 # ---- the road -----------------------------------------------------------------------------------
 
-def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
-    """Everything between v0 and v1. `inner`: the slabs behind the gate too; `earth`: a slice of the ground under it."""
+def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False, bare=False):
+    """Everything between v0 and v1. `inner`: the slabs behind the gate too; `earth`: a slice of the ground under it;
+    `bare`: without the stones."""
     look, rnd = LOOKS[place], random.Random(seed)
     root = bpy.data.objects.new(f'road-{place}', None)
     root.location = (*at, 0)
@@ -339,7 +345,7 @@ def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
     half = WIDE / 2
     wave = lambda v, side: 0 if earth else 0.05 * noise.noise(Vector((v * 2.3, side * 7.7, seed)))
     edge = lambda v, side: half + wave(v, side)
-    border = None if earth else Border(random.Random(seed + 1), seed)
+    border = None if earth else Border(random.Random(seed + 1), seed, bare)
     rows = [(k * WIDE + half, BOW, side) for k in range(-2, 9) for side in (-1, 1)] if earth else [(*b, side) for (_, side), b in border.bays.items()]  # the curved rows
 
     # ---- slabs
@@ -348,6 +354,8 @@ def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
     for i in range(math.ceil(v0 / step - 0.5), math.floor(v1 / step + 0.5)):
         v = (i + 0.5) * step
         slabs.append(Slab(rnd, 0.1 * (1 if i % 2 else -1) * rnd.uniform(0.6, 1.2), v, rnd.uniform(0.33, 0.38), rnd.uniform(0.225, 0.25), sweet))
+    if bare:
+        slabs = []
     if inner:
         slabs += [Slab(rnd, u, v, 0.33, 0.225, sweet) for u, v in ((-0.02, -0.42), (-0.2, -0.98), (-0.12, -1.52))]
     stones = Heap()
@@ -370,6 +378,8 @@ def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
     curb, curb_spots = Heap(), []
     count = 11
     for m, bow, side in rows:
+        if not bow:
+            continue
         for i in range(count):
             a = (i + 0.5) / count * math.pi - math.pi / 2
             u, v = side * (half - bow * math.cos(a)), m + bow * math.sin(a)
@@ -379,6 +389,7 @@ def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
             color = rgb(('#ff9fbf', '#fffaf5', '#a8e6cf', '#fffaf5')[i % 4]) if sweet else gray(rnd.uniform(0.86, 1.1))
             curb.add(*block(u, v, -side * a + (math.pi / 2), 0.185 * bow / BOW, 0.15, 0.085 * rnd.uniform(0.92, 1.12) - sunk, rnd), color)
             curb_spots.append((u, v, a, side, bow))
+    curb = Heap() if bare else curb
     curb.mesh('curved rows', plain('candy', None, 0.22) if sweet else stone('curb', *look['curb'], wet or 0.75), root, smooth=False, line=0.01, bevel=0.022)
 
     # ---- the bed and its gravel
@@ -444,6 +455,7 @@ def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
     if not earth:
         verge(root, rnd, look, v0, v1, border, grass, [s for s in slabs if s.v < 0] if place in ('garden', 'rain', 'park') else [], in_puddle)
     moss.mesh('moss', plain('moss', None, 0.8 if not sweet else 0.35, 0.4 if not sweet else 0, 90), root)
+    grass = Heap() if bare else grass
     grass.mesh('grass', plain('grass', None, 0.7), root, line=0)
 
     # ---- the weather
@@ -541,6 +553,8 @@ def verge(root, rnd, look, v0, v1, border, grass, inner, in_puddle):
             for _ in range(5):
                 a = rnd.uniform(0, 2 * math.pi)
                 tuft(grass, rnd, u + math.cos(a) * size * 1.1, v + math.sin(a) * size, rnd.uniform(0.05, 0.09), look.get('blades', look['grass']))
+    if border.bays[6, 1][1] == 0:  # the first page has plants and stones of its own
+        return
     if look.get('sweet'):
         stray.mesh('gumdrops', plain('gum', None, 0.25), root, line=0.009)
     else:
@@ -661,8 +675,13 @@ def picture(place):
     cam.location = Vector(((a + b) / 2, -(b - a) / 2, 0)) + eye * 40
     cam.rotation_euler = (-eye).to_track_quat('-Z', 'Y').to_euler()
     scene.collection.objects.link(cam)
+    scene.render.resolution_x, scene.render.resolution_y = (x1 - x0) * SHARP, (y1 - y0) * SHARP
+    draw(scene, place, 82)
+
+
+def draw(scene, name, quality):
     r = scene.render
-    r.engine, r.resolution_x, r.resolution_y, r.resolution_percentage = 'CYCLES', (x1 - x0) * SHARP, (y1 - y0) * SHARP, 100
+    r.engine, r.resolution_percentage = 'CYCLES', 100
     prefs = bpy.context.preferences.addons['cycles'].preferences
     for kind in ('OPTIX', 'CUDA', 'HIP', 'ONEAPI'):
         try:
@@ -676,11 +695,27 @@ def picture(place):
         except TypeError:
             continue
     scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.max_bounces, scene.cycles.transparent_max_bounces = 96, True, 4, 16
-    r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.quality = 'WEBP', 'RGBA', 82
+    r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.quality = 'WEBP', 'RGBA', quality
     PICTURES.mkdir(parents=True, exist_ok=True)
-    r.filepath = str(PICTURES / f'{place}.webp')
+    r.filepath = str(PICTURES / f'{name}.webp')
     bpy.ops.render.render(write_still=True)
-    print('ROAD', place, scene.cycles.device, Path(r.filepath).stat().st_size // 1024, 'KB')
+    print('ROAD', name, scene.cycles.device, Path(r.filepath).stat().st_size // 1024, 'KB')
+
+
+def title():
+    """The road of the first page from straight above. The view there is low, so along the road it needs fewer points."""
+    scene = fresh()
+    u0, v0, u1, v1 = TITLE
+    road('garden', v0, v1, bare=True)
+    light(scene)
+    cam = scene.camera = bpy.data.objects.new('camera', bpy.data.cameras.new('camera'))
+    cam.data.type, cam.data.sensor_fit, cam.data.ortho_scale = 'ORTHO', 'HORIZONTAL', u1 - u0
+    cam.location = ((u0 + u1) / 2, -(v0 + v1) / 2, 10)
+    scene.collection.objects.link(cam)
+    r = scene.render
+    r.resolution_x, r.resolution_y = 1120, 2048
+    r.pixel_aspect_y = (v1 - v0) / (u1 - u0) * r.resolution_x / r.resolution_y
+    draw(scene, 'title', 58)
 
 
 def showcase():
@@ -715,6 +750,8 @@ def showcase():
 wanted = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 if wanted == ['show']:
     showcase()
+elif wanted == ['title']:
+    title()
 else:
     for name in wanted or LOOKS:
         picture(name)
