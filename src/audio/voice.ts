@@ -1,6 +1,7 @@
 // Author: Vu Le Minh
 // The Japanese shouts of the family. The clips live in tools/voices.
 import type { ParentId } from '../config/tuning';
+import { patiently } from '../patient';
 import type { KidId } from '../logic/types';
 import { audio, bus, context, hush, isOff } from './engine';
 import { PARENT_VOICES, VOICES } from './voiceList';
@@ -23,7 +24,7 @@ export function loadVoices(): Promise<void> {
 }
 async function unpack(c: AudioContext) {
   try {
-    const pack = (await (await fetch('voices.json')).json()) as Record<string, string>;
+    const pack = await patiently(async () => (await (await fetch('voices.json')).json()) as Record<string, string>);
     await Promise.all(Object.entries(pack).map(async ([name, data]) => {
       const bytes = Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
       clips.set(name, await c.decodeAudioData(bytes.buffer));

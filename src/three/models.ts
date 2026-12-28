@@ -4,6 +4,7 @@ import { DoubleSide, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { patiently } from '../patient';
 import { makePaint, type Paint, type PaintOptions } from './material';
 
 interface Model { scene: Object3D; clips: AnimationClip[]; gloss: number; open: boolean; box: Box3 }
@@ -12,7 +13,7 @@ const coming = new Map<string, Promise<void>>();
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
 async function load(name: string) {
-  const file = await loader.loadAsync(`${import.meta.env.BASE_URL}assets/models/${name}.glb`);
+  const file = await patiently(() => loader.loadAsync(`${import.meta.env.BASE_URL}assets/models/${name}.glb`));
   file.scene.updateMatrixWorld(true);
   let gloss = 0;
   let open = false;

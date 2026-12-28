@@ -8,6 +8,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Rarity } from '../config/tuning';
 import { cardKey, type Card } from '../logic/cards';
 import { view } from '../view';
+import { patiently } from '../patient';
 import { Effects, type Sky } from './Effects';
 import { companyOf, danceOf, STILL } from './mascots';
 
@@ -215,7 +216,7 @@ export class CardStage {
 
   async load(card: Card) {
     this.id = card.id;
-    const file = await loader.loadAsync(`${import.meta.env.BASE_URL}assets/cards/${cardKey(card)}.glb`);
+    const file = await patiently(() => loader.loadAsync(`${import.meta.env.BASE_URL}assets/cards/${cardKey(card)}.glb`));
     file.scene.updateMatrixWorld(true);
     file.scene.traverse((o) => {
       if (!(o instanceof Mesh)) return;
