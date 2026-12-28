@@ -3,6 +3,7 @@
 
 blender -b --python art3d/scripts/road.py -- garden rain ...       draws the pictures for the game (all without names)
 blender -b --python art3d/scripts/road.py -- title                 draws the gravel of the first page from above; its stones are models (path-slab, path-row)
+blender -b --python art3d/scripts/road.py -- pieces garden ...     makes one piece of each a model of the library: road-garden, road-rain ...
 blender -b --python art3d/scripts/road.py -- show                  puts one piece of each into art3d/blend/showcase/roads.blend
 
 The pictures are taken from where the camera of the game stands, so they fit onto the ground without any change.
@@ -718,6 +719,52 @@ def title():
     draw(scene, 'title', 58)
 
 
+def piece(place):
+    """One repeat of the road on its slice of earth as a model like all others: one mesh, colours from the palette."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.dont_write_bytecode = True
+    import kit
+    fresh()
+    look = LOOKS[place]
+    road(place, WIDE / 2, WIDE * 1.5, at=(0, WIDE), earth=True, seed=11)
+    bpy.context.view_layer.update()
+    stones = {'slabs': look['slab'], 'curved rows': look['curb'], 'field stones': ('#77787a', '#9b9a96')}
+    line = {'slabs': 1.0, 'curved rows': 0.9, 'field stones': 0.7, 'leaves': 0.4}
+    screen = lambda v: 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+    model = kit.Model('roads', f'road-{place}', f"{look['title']}: a piece of road", line=0.009)
+    model.depth = 0.6
+    parts = {}
+    for o in [o for o in bpy.context.scene.objects if o.type == 'MESH']:
+        if 'line' in o.modifiers:
+            o.modifiers.remove(o.modifiers['line'])
+        me = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        name = o.name.split('.')[0]
+        own = me.attributes['Col'].data
+        base = stones.get(name)
+        if name in ('snow', 'caps'):
+            tint = lambda c: (0.93, 0.96, 1.0)
+        elif base:  # between the dark and the light of this stone, in a few steps
+            a, b = (np.array([int(k[i:i + 2], 16) / 255 for i in (1, 3, 5)]) for k in base)
+            tint = lambda c: a + (b - a) * (round(max(0.0, min(1.0, (c[0] - 0.86) / 0.24)) * 4) / 4 * 0.8 + 0.2)
+        else:
+            tint = lambda c: [screen(k) for k in c[:3]]
+        faces, colors = [], []
+        for f in me.polygons:
+            if f.normal.z < -0.25 and name in ('gravel', 'moss', 'chocolate chips', 'caps', 'grit'):
+                continue  # nobody sees the bottom of a pebble
+            faces.append(tuple(f.vertices))
+            colors.append('#%02x%02x%02x' % tuple(round(max(0, min(1, k)) * 255) for k in tint(own[f.vertices[0]].color)))
+        used = sorted({i for f in faces for i in f})
+        place_of = {i: k for k, i in enumerate(used)}
+        part = kit.Part([tuple(o.matrix_world @ me.vertices[i].co) for i in used], [tuple(place_of[i] for i in f) for f in faces], '#ffffff', outline=line.get(name, 0.0))
+        part.colors, part.open = colors, True
+        parts[name] = part
+    for name, part in parts.items():
+        model.add(name, part)
+    info = model.save()
+    print('PIECE', info['name'], info['size'], info['triangles'], 'triangles', len({c for p in parts.values() for c in p.colors}), 'colours')
+
+
 def showcase():
     """One piece for every weather side by side, each on its slice of earth."""
     scene = fresh()
@@ -752,6 +799,9 @@ if wanted == ['show']:
     showcase()
 elif wanted == ['title']:
     title()
+elif wanted[:1] == ['pieces']:
+    for name in wanted[1:] or LOOKS:
+        piece(name)
 else:
     for name in wanted or LOOKS:
         picture(name)

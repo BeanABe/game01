@@ -168,7 +168,7 @@ def tuft(x, y, size=1.0, z=0.0, color='#6fae4c'):
             for d, h in ((-0.08, 0.13), (-0.03, 0.2), (0.03, 0.17), (0.085, 0.11))]
 
 
-DEPTH = {'buildings': 0.4, 'fence': 0.7, 'decor': 0.8, 'plants': 0.7}  # large walls have few corners, so strong tones would spread too far
+DEPTH = {'buildings': 0.4, 'fence': 0.7, 'decor': 0.8, 'plants': 0.7, 'roads': 0.7}  # large walls have few corners, so strong tones would spread too far
 
 
 def thing(category, name, title, build, line=0.011, detail=0.8, bones=None, clips=(), gloss=0.0, depth=None):

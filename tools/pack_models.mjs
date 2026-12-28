@@ -12,9 +12,9 @@ const FROM = 'art3d';
 const TO = 'public/assets/models';
 const CARDS = 'public/assets/cards'; // reward cards keep their own picture
 const CELLS = 64; // the palette is a square of this many colours a side
-const DETAIL = { characters: 0.0022, monsters: 0.0025, weapons: 0.004, helpers: 0.0025, buildings: 0.0009, decor: 0.0022, fence: 0.003, plants: 0.004 };
+const DETAIL = { characters: 0.0022, monsters: 0.0025, weapons: 0.004, helpers: 0.0025, buildings: 0.0009, decor: 0.0022, fence: 0.003, roads: 0.003, plants: 0.004 };
 const FINE = /^be(an)?-\d$/; // the kids stand close to the viewer on the first page: a second, finer copy for that
-const LEFT_OUT = /^(ground|ground-snow|lawn|autumn-ground|house-star|sakura|stepping-stones|stepping-stones-snow)$/; // the game draws its own lawn and road, and has trees for every season
+const LEFT_OUT = /^(ground|ground-snow|lawn|autumn-ground|house-star|sakura|stepping-stones|stepping-stones-snow|road-.*)$/; // the game draws its own lawn and road, and has trees for every season
 
 const { models } = JSON.parse(readFileSync(`${FROM}/catalog.json`, 'utf8'));
 const palette = JSON.parse(readFileSync(`${FROM}/palette.json`, 'utf8')).map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255));
