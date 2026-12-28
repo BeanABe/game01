@@ -27,6 +27,10 @@ const SONGS: Record<SongId, Song> = {
     bpm: 126, voice: 'square', drums: 'march', chords: 'G G C D G Em D G', volume: 0.55,
     lead: 'D5 . G5 G5 B5 . G5 .  A5 B5 A5 G5 D5 - . .  E5 . G5 . C6 . B5 .  A5 - . D5 A5 - . .  B5 . B5 A5 G5 . D5 .  E5 . G5 . B4 - . .  A5 . F#5 . D5 E5 F#5 .  G5 . D5 . G5 - . .',
   },
+  sweets: {
+    bpm: 120, voice: 'triangle', drums: 'soft', chords: 'F Bb C F Dm Gm C F',
+    lead: 'C5 F5 . A5 . F5 C5 .  D5 F5 . Bb5 . F5 D5 .  E5 G5 . C6 . Bb5 G5 .  A5 . F5 . C5 - . .  F5 A5 . D6 . A5 F5 .  G5 Bb5 . D6 . Bb5 G5 .  C6 Bb5 A5 G5 E5 . G5 .  F5 . A5 . F5 - . .',
+  },
   park: {
     bpm: 110, voice: 'triangle', drums: 'soft', chords: 'Dm Dm Gm A Dm Bb A Dm',
     lead: 'D5 . F5 . A5 . F5 .  G5 F5 E5 . D5 - . .  Bb4 . D5 . G5 . F5 .  E5 - C#5 - A4 - . .  D5 . F5 . A5 . D6 .  C6 . Bb5 . F5 - . .  E5 . G5 . C#5 . E5 .  D5 - - - . . . .',

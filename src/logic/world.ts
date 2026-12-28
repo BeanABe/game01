@@ -2,10 +2,10 @@
 // The whole game as plain data and rules. No graphics, sound or timers in here:
 // a scene calls step() every frame, draws the state and reacts to the events.
 import {
-  BONUS, BOSS, BOSSES, BOSS_HITS, BREAK_REPAIR, COMPANION, COST, ENEMY, FORMS, FORM_IDS, GUARDIAN, HIT_RADIUS, HOUSE_HEARTS, ITEM, KID, MODES, OUTFITS, PATHS, PERK,
+  BONUS, BOSS, BOSSES, BOSS_HITS, BREAK_REPAIR, COMPANION, COST, ENEMY, FORMS, FORM_IDS, GUARDIAN, helpersOf, HIT_RADIUS, HOUSE_HEARTS, ITEM, KID, OUTFITS, PATHS, PERK, RULES,
   PLACES, RETRY, SPECIAL, SPOTS, SPOT_GAP, SPOT_OWNER, STARS, TOWERS,
   VISITORS, WEAPONS, WEAPON_IDS, YARD, weaponPower, isPath,
-  type BonusKind, type BuildingId, type Difficulty, type EnemyKind, type FormId, type Mode, type ParentId, type PathId, type Perk, type Place, type PlaceId, type SpotId, type UpgradeId, type VisitorKind, type WeaponId,
+  type BonusKind, type BuildingId, type EnemyKind, type FormId, type ParentId, type PathId, type Perk, type Place, type PlaceId, type SpotId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../config/tuning';
 import { isBoss, stepBoss, type BossHost } from './boss';
 import { pickWeapon, planCompanion, SWITCH_EVERY } from './companion';
@@ -19,7 +19,6 @@ const CLEAR_DELAY = 1.2;
 export interface Setup { place?: PlaceId; outfits?: Partial<Record<KidId, string>> }
 
 export class World {
-  readonly mode: Mode;
   readonly place: Place;
   phase: Phase = 'playing';
   wave = 0;
@@ -32,7 +31,6 @@ export class World {
   fence: { hearts: number; max: number };
   coins = 0;
   popped = 0;
-  freePicks = 0;
   buildings: Record<BuildingId, number> = { house: 0, lamp: 0, sprinkler: 0, tower: 0, cannon: 0 };
   /** Where the helpers stand. */
   spots: Record<SpotId, Vec> = structuredClone(SPOTS);
@@ -42,7 +40,7 @@ export class World {
   /** Direction picked for a building: 0 or 1. */
   paths: Partial<Record<PathId, 0 | 1>> = {};
   bonus: { kind: BonusKind; time: number } | null = null;
-  /** The family meter, 0..1. Full = Mom or Dad can be called. It is kept from wave to wave. */
+  /** The family meter, 0..1. Full = a grown-up can be called. It is kept from wave to wave. */
   love = 0;
   guardian: Guardian | null = null;
   goals = { fence: false, special: false }; // which stars the last wave gave
@@ -56,6 +54,8 @@ export class World {
   private softness = 1;
   private slips = 0; // fence hearts lost in this wave
   private usedSpecial = false;
+  /** Who can be called here: Dad and Mom, or the teachers. */
+  private readonly grownUps: readonly ParentId[];
   private lastForm: Partial<Record<ParentId, FormId>> = {};
   private tries = 0;
   private bonusTimer = 0;
@@ -66,15 +66,14 @@ export class World {
   private events: GameEvent[] = [];
 
   constructor(
-    readonly difficulty: Difficulty,
     readonly hero: KidId,
     private readonly random: () => number = Math.random,
     { place = 'garden', outfits = {} }: Setup = {},
   ) {
     this.place = PLACES[place];
+    this.grownUps = helpersOf(place);
     this.perks = { bean: OUTFITS[outfits.bean ?? ''] ?? null, be: OUTFITS[outfits.be ?? ''] ?? null };
-    this.mode = MODES[difficulty];
-    this.fence = { hearts: this.mode.fenceHearts, max: this.mode.fenceHearts };
+    this.fence = { hearts: RULES.fenceHearts, max: RULES.fenceHearts };
     this.kids = { bean: this.newKid('bean'), be: this.newKid('be') };
     this.startWave(0);
   }
@@ -117,7 +116,6 @@ export class World {
     this.zones = [];
     this.pickups = [];
     this.bossTimer = BOSS.enterDelay;
-    this.freePicks = 0;
     this.poppedInWave = 0;
     this.slips = 0;
     this.usedSpecial = false;
@@ -127,13 +125,13 @@ export class World {
     this.kids = { bean: this.newKid('bean'), be: this.newKid('be') };
     for (const id of ['bean', 'be'] as const) this.kids[id].charge = charge[id];
     const list = this.place.waves[index];
-    this.queue = [...list, ...list.slice(0, Math.round(list.length * this.mode.extra))];
+    this.queue = [...list, ...list.slice(0, Math.round(list.length * RULES.extra))];
     this.spawnTimer = 1;
     this.clearTimer = CLEAR_DELAY;
   }
 
   private newKid(id: KidId): Kid {
-    const hearts = this.mode.kidHearts + (this.perks[id] === 'heart' ? PERK.heart : 0);
+    const hearts = RULES.kidHearts + (this.perks[id] === 'heart' ? PERK.heart : 0);
     return {
       id, pos: id === 'bean' ? { x: 3.9, y: 5.8 } : { x: 2.4, y: 5.9 }, aim: { x: 0, y: 1 }, moving: false,
       weapon: id === this.hero ? this.chosen : 'blaster', hearts, maxHearts: hearts, charge: 0,
@@ -156,13 +154,12 @@ export class World {
 
   /** Coins for the next level, or null at the top level. */
   upgradeCost(id: UpgradeId): number | null {
-    const price = COST[id][this.levelOf(id)];
-    return price === undefined ? null : Math.ceil(price * this.mode.priceFactor);
+    return COST[id][this.levelOf(id)] ?? null;
   }
 
   canUpgrade(id: UpgradeId): boolean {
     const cost = this.upgradeCost(id);
-    return cost !== null && (this.freePicks > 0 || this.coins >= cost);
+    return cost !== null && this.coins >= cost;
   }
 
   /** True when the next level of this building asks for a direction. */
@@ -176,8 +173,7 @@ export class World {
       if (path === undefined) return false;
       this.paths[id] = path;
     }
-    if (this.freePicks > 0) this.freePicks--;
-    else this.coins -= this.upgradeCost(id)!;
+    this.coins -= this.upgradeCost(id)!;
     this.raise(id === 'weapon' ? this.chosen : id, false);
     return true;
   }
@@ -227,7 +223,7 @@ export class World {
     if (this.phase !== 'playing') return;
     this.spawn(dt);
     const call = inputs[this.hero]?.call;
-    if (call) this.call(call);
+    if (call !== undefined) this.call(this.grownUps[call]);
     this.stepParents(dt);
     for (const kid of [this.kids.bean, this.kids.be]) this.stepKid(kid, dt, inputs[kid.id]);
     this.stepTowers(dt);
@@ -256,7 +252,7 @@ export class World {
     }
     this.spawnTimer -= dt;
     if (this.spawnTimer > 0) return;
-    this.spawnTimer = this.mode.spawnEvery;
+    this.spawnTimer = RULES.spawnEvery;
     this.addEnemy(this.queue.shift()!);
   }
 
@@ -278,7 +274,7 @@ export class World {
       entry = { x: N + (rammer ? 0.65 : 0), y: 1.8 + this.random() * 4.8 };
       outward = { x: 1, y: 0 };
     }
-    const hp = (boss ? BOSS_HITS[this.wave] : def.hits)[this.difficulty] * this.softness;
+    const hp = (boss ? BOSS_HITS[this.wave] : def.hits) * this.softness;
     const enemy: Enemy = {
       id: this.nextId++, kind, hp, maxHp: hp, state: 'approach', timer: 0, age: this.random() * 6, entry, outward,
       pos: { x: entry.x + outward.x * ENEMY.spawnDistance, y: entry.y + outward.y * ENEMY.spawnDistance },
@@ -342,7 +338,6 @@ export class World {
   }
 
   private attack(kid: Kid, plan: KidInput, isCompanion: boolean) {
-    const auto = isCompanion || this.mode.autoFire;
     const alive = this.enemies.filter((e) => e.hp > 0);
     const wanted = alive.find((e) => e.id === kid.target);
     const target = wanted && dist(kid.pos, wanted.pos) - wanted.size <= WEAPONS[kid.weapon].range ? wanted : nearestFoe(kid.pos, alive);
@@ -355,7 +350,7 @@ export class World {
     if (plan.aim) kid.aim = plan.aim;
     else if (target && gap < w.range + 1) kid.aim = towards(kid.pos, target.pos);
     else if (kid.moving) kid.aim = towards({ x: 0, y: 0 }, plan.move);
-    const wants = auto ? gap <= w.range : plan.fire;
+    const wants = isCompanion ? gap <= w.range : plan.fire;
     if (!wants || kid.cooldown > 0) return;
 
     const pace = (this.perks[kid.id] === 'quick' ? PERK.quick : 1) * (isCompanion ? COMPANION.fireRateFactor : 1) * (kid.energy > 0 ? ITEM.energyRate : 1);
@@ -419,12 +414,12 @@ export class World {
     }
   }
 
-  // ---- Mom and Dad
+  // ---- Mom and Dad, or the teachers
 
-  /** Ask a parent for help. Which outfit they wear is a surprise, but never the same twice in a row. */
+  /** Ask a grown-up of this place for help. Which weapon they bring is a surprise, but never the same twice in a row. */
   call(who: ParentId): boolean {
     const foes = this.enemies.filter((e) => e.hp > 0);
-    if (this.phase !== 'playing' || this.love < 1 || this.guardian || !foes.length) return false; // never wasted
+    if (!this.grownUps.includes(who) || this.phase !== 'playing' || this.love < 1 || this.guardian || !foes.length) return false; // never wasted
     const forms = FORM_IDS.filter((f) => FORMS[f].who === who && f !== this.lastForm[who]);
     const form = forms[Math.min(forms.length - 1, Math.floor(this.random() * forms.length))];
     this.lastForm[who] = form;
@@ -612,7 +607,6 @@ export class World {
   private readonly host: BossHost = ((w: World) => ({
     get hero() { return w.kids[w.hero]; },
     get friend() { return w.kids[w.hero === 'bean' ? 'be' : 'bean']; },
-    get speed() { return w.mode.speed; },
     random: () => w.random(),
     emit: (e: GameEvent) => { w.events.push(e); },
     addZone: (z: Omit<Zone, 'id' | 'total'>) => { w.zones.push({ ...z, id: w.nextId++, total: z.timer }); },
@@ -665,7 +659,7 @@ export class World {
     const def = VISITORS[e.kind];
     const lamp = this.buildings.lamp;
     const lit = lamp > 0 && [this.spots.lamp, this.spots.lamp2].some((l) => dist(e.pos, l) < this.lampRadius);
-    const speed = def.speed * this.mode.speed * this.place.foeSpeed * (e.slow > 0 ? (e.boss ? 0.8 : 0.4) : 1) * (lit ? TOWERS.lamp.slow[lamp] : 1);
+    const speed = def.speed * this.place.foeSpeed * (e.slow > 0 ? (e.boss ? 0.8 : 0.4) : 1) * (lit ? TOWERS.lamp.slow[lamp] : 1);
 
     switch (e.state) {
       case 'approach':
@@ -740,7 +734,7 @@ export class World {
         break;
       }
       case 'boss':
-        if (isBoss(e)) stepBoss(e, this.host, dt, speed / (def.speed * this.mode.speed));
+        if (isBoss(e)) stepBoss(e, this.host, dt, speed / def.speed);
         break;
       case 'drift':
         e.pos = { x: e.pos.x - e.outward.x * def.speed * dt, y: e.pos.y - e.outward.y * def.speed * dt + Math.sin(e.age * 2) * 0.4 * dt };
@@ -755,7 +749,7 @@ export class World {
     const kid = nearest(e.pos, [this.kids.bean, this.kids.be].filter((k) => k.rest === 0));
     if (!kid) return false;
     const { r, timer } = ENEMY.lob;
-    this.host.addZone({ pos: { ...kid.pos }, from: { ...e.pos }, r, timer: timer / this.mode.speed, look: 'snowball' });
+    this.host.addZone({ pos: { ...kid.pos }, from: { ...e.pos }, r, timer, look: VISITORS[e.kind].lobs ?? 'snowball' });
     return true;
   }
 
@@ -951,7 +945,7 @@ export class World {
     this.zones = [];
     this.fence.hearts = Math.min(this.fence.max, this.fence.hearts + BREAK_REPAIR);
     this.softness = 1;
-    this.goals = { fence: this.tries === 0 && this.slips <= STARS.fenceLoss[this.difficulty], special: this.usedSpecial };
+    this.goals = { fence: this.tries === 0 && this.slips <= STARS.fenceLoss, special: this.usedSpecial };
     this.stars[this.wave] = 1 + Number(this.goals.fence) + Number(this.goals.special);
     const bonus = BONUS.after[this.wave];
     if (bonus) this.startBonus(bonus);
@@ -962,7 +956,6 @@ export class World {
     const stars = this.stars[this.wave];
     if (this.wave + 1 < this.waveCount) {
       this.phase = 'cleared';
-      this.freePicks = this.mode.freePick ? 1 : 0;
       this.events.push({ type: 'cleared', stars });
     } else {
       this.phase = 'won';

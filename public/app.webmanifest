@@ -1,0 +1,23 @@
+{
+  "name": "Peaceful House Defense",
+  "short_name": "House Defense",
+  "description": "A gentle 3D house-defense game for kids and families.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#a9d478",
+  "theme_color": "#a9d478",
+  "icons": [
+    {
+      "src": "./assets/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

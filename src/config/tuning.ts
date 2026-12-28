@@ -1,10 +1,13 @@
 // Author: Vu Le Minh
 // Every gameplay number lives here. Distances are in yard tiles, times in seconds.
 
-export type Difficulty = 'easy' | 'challenge';
 export type EnemyKind = 'dog' | 'cat' | 'thief' | 'dizzy' | 'thug' | 'alien' | 'zombie'
-  | 'frostling' | 'imp' | 'fox' | 'penguin' | 'spirit' | 'bear'; // these six live in the snow
-export type BossKind = 'slime' | 'trash' | 'pumpkin' | 'ufo' | 'robot' | 'frostking' | 'snowman' | 'yeti' | 'golem' | 'snowbot';
+  | 'frostling' | 'imp' | 'fox' | 'penguin' | 'spirit' | 'bear' // these six live in the snow
+  | 'pencil' | 'eraser' | 'notebook' | 'gluestick' | 'scissors' | 'paperplane' | 'schoolbag' | 'painttube' | 'setsquare' | 'chalkboard' // at school
+  | 'donut' | 'cookie' | 'cupcake' | 'gummybear' | 'pudding' | 'macaron' | 'lollipop' | 'croissant' | 'cottoncandy' | 'waffle' // in the sweet shop
+  | 'kappa' | 'rainboy' | 'terubozu' | 'kasa' | 'toad' | 'amabie' | 'sawagani' | 'umibozu' | 'namazu' | 'shizuku' // water spirits of the rainy day
+  | 'chochin' | 'getas' | 'nurikabe' | 'azuki' | 'moonface' | 'karakasa' | 'hinotama' | 'kitsunebi' | 'kodama' | 'yatai'; // spirits of the evening festival
+export type BossKind = 'slime' | 'trash' | 'pumpkin' | 'ufo' | 'robot' | 'frostking' | 'snowman' | 'yeti' | 'golem' | 'snowbot' | 'bellmecha' | 'cakeking' | 'aquadragon' | 'andon';
 export type VisitorKind = EnemyKind | BossKind | 'jelly' | 'balloon'; // jelly = the slime's little helpers; balloon = bonus round
 export type WeaponId = 'blaster' | 'radish' | 'tomato' | 'bow' | 'bat' | 'marble' | 'bubble';
 export type BuildingId = 'house' | 'lamp' | 'sprinkler' | 'tower' | 'cannon';
@@ -90,7 +93,7 @@ export const HOUSE_HEARTS = 3; // extra fence hearts per house level
 export const BREAK_REPAIR = 2; // fence hearts mended after each wave
 
 export interface EnemyDef {
-  hits: Record<Difficulty, number>; // basic water shots needed
+  hits: number; // basic water shots needed
   speed: number;
   coins: number;
   /** ram: bump the fence; sneak: climb in, steal, run; hover: fly in and shoot slow rings */
@@ -100,24 +103,64 @@ export interface EnemyDef {
   heavy?: true; // hard to push, always drops a weapon
   small?: true; // tires quickly at the fence and drops nothing special
   sways?: true; // walks in a zigzag
-  lobs?: true; // throws a snowball over the fence before every bump
+  lobs?: 'snowball' | 'paint' | 'cream' | 'water' | 'beans'; // throws this over the fence before every bump
   lucky?: true; // often drops the magic wand
 }
 
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
-  dog: { hits: { easy: 3, challenge: 4 }, speed: 1.5, coins: 2, style: 'ram', power: 1, gate: true },
-  cat: { hits: { easy: 2, challenge: 4 }, speed: 1.9, coins: 2, style: 'sneak', power: 3 },
-  thief: { hits: { easy: 4, challenge: 6 }, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
-  dizzy: { hits: { easy: 4, challenge: 7 }, speed: 1.1, coins: 3, style: 'ram', power: 1, sways: true },
-  thug: { hits: { easy: 10, challenge: 18 }, speed: 0.8, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
-  alien: { hits: { easy: 5, challenge: 9 }, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
-  zombie: { hits: { easy: 5, challenge: 9 }, speed: 0.75, coins: 3, style: 'ram', power: 1 },
-  frostling: { hits: { easy: 3, challenge: 4 }, speed: 1.3, coins: 2, style: 'ram', power: 1, small: true },
-  imp: { hits: { easy: 4, challenge: 6 }, speed: 1.3, coins: 3, style: 'ram', power: 1, lobs: true },
-  fox: { hits: { easy: 2, challenge: 4 }, speed: 2.1, coins: 2, style: 'sneak', power: 3, sways: true },
-  penguin: { hits: { easy: 4, challenge: 7 }, speed: 1.2, coins: 4, style: 'sneak', power: 6 },
-  spirit: { hits: { easy: 5, challenge: 9 }, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
-  bear: { hits: { easy: 10, challenge: 18 }, speed: 0.85, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
+  dog: { hits: 4, speed: 1.5, coins: 2, style: 'ram', power: 1, gate: true },
+  cat: { hits: 4, speed: 1.9, coins: 2, style: 'sneak', power: 3 },
+  thief: { hits: 6, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
+  dizzy: { hits: 7, speed: 1.1, coins: 3, style: 'ram', power: 1, sways: true },
+  thug: { hits: 18, speed: 0.8, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
+  alien: { hits: 9, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
+  zombie: { hits: 9, speed: 0.75, coins: 3, style: 'ram', power: 1 },
+  frostling: { hits: 4, speed: 1.3, coins: 2, style: 'ram', power: 1, small: true },
+  imp: { hits: 6, speed: 1.3, coins: 3, style: 'ram', power: 1, lobs: 'snowball' },
+  fox: { hits: 4, speed: 2.1, coins: 2, style: 'sneak', power: 3, sways: true },
+  penguin: { hits: 7, speed: 1.2, coins: 4, style: 'sneak', power: 6 },
+  spirit: { hits: 9, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
+  bear: { hits: 18, speed: 0.85, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
+  pencil: { hits: 4, speed: 1.6, coins: 2, style: 'ram', power: 1, gate: true },
+  eraser: { hits: 7, speed: 1.05, coins: 3, style: 'ram', power: 1 },
+  notebook: { hits: 6, speed: 1.2, coins: 3, style: 'ram', power: 1, sways: true },
+  gluestick: { hits: 9, speed: 0.8, coins: 3, style: 'ram', power: 1 },
+  scissors: { hits: 4, speed: 1.9, coins: 2, style: 'sneak', power: 3 },
+  setsquare: { hits: 6, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
+  paperplane: { hits: 7, speed: 1.4, coins: 4, style: 'hover', power: 0, lucky: true },
+  painttube: { hits: 7, speed: 1.1, coins: 3, style: 'ram', power: 1, lobs: 'paint' },
+  schoolbag: { hits: 16, speed: 0.9, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
+  chalkboard: { hits: 19, speed: 0.75, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
+  donut: { hits: 5, speed: 1.5, coins: 2, style: 'ram', power: 1, gate: true },
+  cookie: { hits: 6, speed: 1.2, coins: 3, style: 'ram', power: 1 },
+  cupcake: { hits: 7, speed: 1.1, coins: 3, style: 'ram', power: 1, lobs: 'cream' },
+  gummybear: { hits: 4, speed: 1.9, coins: 2, style: 'sneak', power: 3 },
+  pudding: { hits: 9, speed: 0.85, coins: 3, style: 'ram', power: 1 },
+  macaron: { hits: 6, speed: 1.3, coins: 3, style: 'ram', power: 1, sways: true },
+  lollipop: { hits: 6, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
+  croissant: { hits: 8, speed: 1, coins: 3, style: 'ram', power: 1, sways: true },
+  cottoncandy: { hits: 9, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
+  waffle: { hits: 19, speed: 0.75, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
+  kasa: { hits: 5, speed: 1.5, coins: 2, style: 'ram', power: 1, gate: true },
+  rainboy: { hits: 6, speed: 1.2, coins: 3, style: 'ram', power: 1 },
+  kappa: { hits: 6, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
+  shizuku: { hits: 4, speed: 1.9, coins: 2, style: 'sneak', power: 3 },
+  sawagani: { hits: 8, speed: 1, coins: 3, style: 'ram', power: 1, sways: true },
+  toad: { hits: 7, speed: 1.1, coins: 3, style: 'ram', power: 1, lobs: 'water' },
+  umibozu: { hits: 9, speed: 0.85, coins: 3, style: 'ram', power: 1 },
+  amabie: { hits: 7, speed: 1.3, coins: 4, style: 'hover', power: 0 },
+  terubozu: { hits: 9, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
+  namazu: { hits: 19, speed: 0.75, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
+  chochin: { hits: 5, speed: 1.5, coins: 2, style: 'ram', power: 1, gate: true },
+  getas: { hits: 7, speed: 1.2, coins: 3, style: 'ram', power: 1, sways: true },
+  nurikabe: { hits: 20, speed: 0.7, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
+  azuki: { hits: 7, speed: 1.1, coins: 3, style: 'ram', power: 1, lobs: 'beans' },
+  moonface: { hits: 8, speed: 1.2, coins: 4, style: 'hover', power: 0 },
+  karakasa: { hits: 6, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
+  hinotama: { hits: 9, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
+  kitsunebi: { hits: 4, speed: 2, coins: 2, style: 'sneak', power: 3 },
+  kodama: { hits: 8, speed: 1, coins: 3, style: 'ram', power: 1 },
+  yatai: { hits: 16, speed: 0.95, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
 };
 
 /** toss: things fall on marked spots; stomp: shakes the fence; charge: runs in a straight line;
@@ -127,13 +170,13 @@ export interface BossDef extends EnemyDef {
   size: number; // added to every hit and bump distance
   acts: readonly BossAct[];
   calls: readonly VisitorKind[];
-  throws: 'peel' | 'fish' | 'snowball' | 'icicle';
+  throws: 'peel' | 'fish' | 'snowball' | 'icicle' | 'paint' | 'cream' | 'water' | 'flame';
   splits?: true; // little ones hop out of it twice
 }
 
 /** Shots needed by whichever boss closes wave 1, 2, ... */
-export const BOSS_HITS: readonly Record<Difficulty, number>[] = [
-  { easy: 85, challenge: 60 }, { easy: 110, challenge: 135 }, { easy: 210, challenge: 230 }, { easy: 270, challenge: 300 }, { easy: 400, challenge: 440 },
+export const BOSS_HITS: readonly number[] = [
+  60, 135, 230, 300, 440,
 ];
 
 /** Bosses share BOSS_HITS, so any of them can close any wave. */
@@ -148,13 +191,17 @@ export const BOSSES: Record<BossKind, BossDef> = {
   yeti: { hits: BOSS_HITS[0], speed: 1.4, coins: 7, style: 'boss', power: 1, size: 0.5, acts: ['charge', 'stomp', 'charge'], calls: [], throws: 'snowball' },
   golem: { hits: BOSS_HITS[0], speed: 1, coins: 8, style: 'boss', power: 1, size: 0.6, acts: ['toss', 'rings', 'stomp'], calls: [], throws: 'icicle' },
   snowbot: { hits: BOSS_HITS[0], speed: 1.2, coins: 10, style: 'boss', power: 1, size: 0.6, acts: ['rings', 'charge', 'toss', 'call', 'stomp'], calls: ['fox', 'frostling'], throws: 'snowball' },
+  bellmecha: { hits: BOSS_HITS[0], speed: 1.2, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['rings', 'charge', 'stomp', 'call', 'toss'], calls: ['pencil', 'scissors'], throws: 'paint' },
+  cakeking: { hits: BOSS_HITS[0], speed: 1, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['toss', 'stomp', 'call', 'toss', 'rings'], calls: ['donut', 'cupcake'], throws: 'cream' },
+  aquadragon: { hits: BOSS_HITS[0], speed: 1.1, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['toss', 'rings', 'charge', 'call', 'stomp'], calls: ['shizuku', 'toad'], throws: 'water' },
+  andon: { hits: BOSS_HITS[0], speed: 1.1, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['rings', 'toss', 'call', 'charge', 'stomp'], calls: ['chochin', 'kitsunebi'], throws: 'flame' },
 };
 export const BOSS_KINDS = Object.keys(BOSSES) as BossKind[];
 
 export const VISITORS: Record<VisitorKind, EnemyDef> = {
   ...ENEMIES, ...BOSSES,
-  jelly: { hits: { easy: 2, challenge: 3 }, speed: 1.4, coins: 1, style: 'ram', power: 1, small: true },
-  balloon: { hits: { easy: 0.5, challenge: 0.5 }, speed: 1.7, coins: 2, style: 'drift', power: 0 },
+  jelly: { hits: 3, speed: 1.4, coins: 1, style: 'ram', power: 1, small: true },
+  balloon: { hits: 0.5, speed: 1.7, coins: 2, style: 'drift', power: 0 },
 };
 
 export const BOSS = {
@@ -190,21 +237,12 @@ export const ITEM = {
   weaponAtPop: 3, // the third visitor popped in every wave drops a new weapon
 } as const;
 
-export interface Mode {
-  fenceHearts: number;
-  kidHearts: number;
-  speed: number;
-  autoFire: boolean;
-  freePick: boolean; // one free upgrade after every wave
-  priceFactor: number;
-  spawnEvery: number;
-  extra: number; // visitors added to each wave, as a share of its list
-}
-
-export const MODES: Record<Difficulty, Mode> = {
-  easy: { fenceHearts: 8, kidHearts: 6, speed: 0.7, autoFire: true, freePick: true, priceFactor: 0.8, spawnEvery: 4.4, extra: 0 },
-  challenge: { fenceHearts: 6, kidHearts: 4, speed: 1, autoFire: false, freePick: false, priceFactor: 1, spawnEvery: 2.9, extra: 0.4 },
-};
+/** What a game starts with. */
+export const RULES = {
+  fenceHearts: 6, kidHearts: 4,
+  spawnEvery: 2.9, // seconds between visitors
+  extra: 0.4, // visitors added to each wave, as a share of its list
+} as const;
 
 /** Each Time Out makes the next try a little easier. */
 export const RETRY = { softer: 0.85, floor: 0.55 } as const;
@@ -264,11 +302,11 @@ export const SPECIAL = {
   teamMend: 2,
 } as const;
 
-// ---- Mom and Dad
+// ---- Mom and Dad, and the two teachers who come instead of them in the School Yard
 
-export type ParentId = 'dad' | 'mom';
-/** Each parent comes in one of three outfits, picked by luck. The name is also the name of the weapon. */
-export type FormId = 'shuttle' | 'sword' | 'laser' | 'pan' | 'fire' | 'ice';
+export type ParentId = 'dad' | 'mom' | 'sir' | 'miss';
+/** Mom and Dad come in one of three outfits, a teacher with one of two weapons, picked by luck. The name is also the name of the weapon. */
+export type FormId = 'shuttle' | 'sword' | 'laser' | 'pan' | 'fire' | 'ice' | 'slugger' | 'squirter' | 'ruler' | 'chalk';
 export const GUARDIAN = {
   fillTime: 110, // seconds for the family meter to fill by itself
   perPop: 0.06,
@@ -310,13 +348,22 @@ export const FORMS: Record<FormId, Form> = {
   pan: { who: 'mom', style: 'melee', every: 0.8, power: 0.95, range: 1.9, near: 1, speed: 8.5, push: 1.5, stun: 1.6, bossStun: 0.4, slow: 0, time: 1.6, burn: 0 },
   fire: { who: 'mom', style: 'shot', every: 0.75, power: 0.7, range: 7, near: 1.7, speed: 5.5, push: 2, stun: 0, bossStun: 0, slow: 0, time: 3, burn: 0.12, shotSpeed: 8, splash: 1.3 },
   ice: { who: 'mom', style: 'shot', every: 0.85, power: 0.9, range: 7, near: 1.5, speed: 5.5, push: 0, stun: 2.6, bossStun: 0.5, slow: 3.5, time: 2.6, burn: 0, shotSpeed: 9, splash: 1.5 },
+  slugger: { who: 'sir', style: 'melee', every: 0.7, power: 0.85, range: 2.1, near: 1.1, speed: 8.5, push: 9, stun: 1, bossStun: 0.3, slow: 0, time: 1, burn: 0 },
+  squirter: { who: 'sir', style: 'shot', every: 0.24, power: 0.36, range: 8, near: 1.8, speed: 6, push: 2.5, stun: 0, bossStun: 0, slow: 2.5, time: 2.5, burn: 0, shotSpeed: 14 },
+  ruler: { who: 'miss', style: 'melee', every: 0.7, power: 0.8, range: 2.3, near: 1.2, speed: 8.5, push: 1.5, stun: 1.8, bossStun: 0.4, slow: 0, time: 1.8, burn: 0 },
+  chalk: { who: 'miss', style: 'shot', every: 0.4, power: 0.65, range: 8, near: 1.7, speed: 6, push: 2, stun: 0.7, bossStun: 0, slow: 2, time: 2, burn: 0, shotSpeed: 12, bounce: 2 },
 };
 export const FORM_IDS = Object.keys(FORMS) as FormId[];
 
 // ---- stars, treats between waves
 
 /** One star for finishing a wave, one for a strong fence, one for using the special move. */
-export const STARS = { fenceLoss: { easy: 1, challenge: 2 } } as const; // most fence hearts lost for the fence star
+/** Reward cards: how often each kind comes out of a present, in percent. */
+export const RARITIES = ['common', 'rare', 'legendary'] as const;
+export type Rarity = (typeof RARITIES)[number];
+export const CARD_ODDS: Record<Rarity, number> = { common: 60, rare: 30, legendary: 10 };
+
+export const STARS = { fenceLoss: 2 } as const; // most fence hearts lost for the fence star
 
 export type BonusKind = 'coins' | 'balloons';
 export const BONUS = {
@@ -330,7 +377,7 @@ export const BONUS = {
 
 // ---- places
 
-export type PlaceId = 'garden' | 'rain' | 'snow' | 'school' | 'park';
+export type PlaceId = 'garden' | 'rain' | 'snow' | 'school' | 'sweets' | 'park';
 export interface Place {
   stars: number; // total stars needed to open it
   waves: readonly (readonly EnemyKind[])[];
@@ -339,17 +386,23 @@ export interface Place {
   foeSpeed: number;
   push: number; // how far visitors slide when hit
   coins: number; // chance of an extra coin per visitor
+  helpers?: readonly [ParentId, ParentId]; // who can be called; Dad and Mom if not said
 }
 
 const LETTERS: Record<string, EnemyKind> = { d: 'dog', c: 'cat', t: 'thief', y: 'dizzy', g: 'thug', a: 'alien', z: 'zombie', l: 'frostling', i: 'imp', f: 'fox', p: 'penguin', s: 'spirit', b: 'bear' };
-const list = (...waves: string[]) => waves.map((w) => [...w].map((l) => LETTERS[l]));
+const CLASS: Record<string, EnemyKind> = { p: 'pencil', e: 'eraser', n: 'notebook', g: 'gluestick', s: 'scissors', a: 'paperplane', b: 'schoolbag', t: 'painttube', q: 'setsquare', c: 'chalkboard' };
+const SWEETS: Record<string, EnemyKind> = { d: 'donut', k: 'cookie', c: 'cupcake', g: 'gummybear', p: 'pudding', m: 'macaron', l: 'lollipop', r: 'croissant', a: 'cottoncandy', w: 'waffle' };
+const RAIN: Record<string, EnemyKind> = { k: 'kappa', r: 'rainboy', t: 'terubozu', u: 'kasa', f: 'toad', a: 'amabie', c: 'sawagani', b: 'umibozu', n: 'namazu', s: 'shizuku' };
+const EVENING: Record<string, EnemyKind> = { c: 'chochin', g: 'getas', n: 'nurikabe', a: 'azuki', m: 'moonface', k: 'karakasa', h: 'hinotama', f: 'kitsunebi', l: 'kodama', y: 'yatai' };
+const from = (letters: Record<string, EnemyKind>, ...waves: string[]) => waves.map((w) => [...w].map((l) => letters[l]));
+const list = (...waves: string[]) => from(LETTERS, ...waves);
 
 export const PLACES: Record<PlaceId, Place> = {
   garden: {
     stars: 0, waves: WAVES, bosses: ['slime', 'trash', 'pumpkin', 'ufo', 'robot'], water: 1, foeSpeed: 1, push: 1, coins: 0,
   },
   rain: {
-    stars: 5, waves: list('cdyctdc', 'dytcdayz', 'zgtcydza', 'acztgdazy', 'gzatcydzagt'), bosses: ['slime', 'pumpkin', 'ufo', 'trash', 'robot'],
+    stars: 5, waves: from(RAIN, 'rukcsru', 'fcsturbk', 'nkrbufas', 'tbsfckrun', 'nbktfscaurn'), bosses: ['slime', 'pumpkin', 'ufo', 'trash', 'aquadragon'],
     water: 1.3, foeSpeed: 1.08, push: 1, coins: 0,
   },
   snow: {
@@ -357,11 +410,15 @@ export const PLACES: Record<PlaceId, Place> = {
     water: 1, foeSpeed: 0.9, push: 2.2, coins: 0,
   },
   school: {
-    stars: 20, waves: list('ctcdtcy', 'tctydact', 'ctgtczda', 'tactgctzd', 'tgcatzctgyd'), bosses: ['trash', 'pumpkin', 'slime', 'ufo', 'robot'],
-    water: 1, foeSpeed: 1, push: 1, coins: 0.4,
+    stars: 20, waves: from(CLASS, 'pesnqpe', 'tpsagneq', 'sbpgtqan', 'agcstnpbe', 'cgtabsqpnce'), bosses: ['trash', 'pumpkin', 'slime', 'ufo', 'bellmecha'],
+    water: 1, foeSpeed: 1, push: 1, coins: 0.4, helpers: ['sir', 'miss'],
+  },
+  sweets: {
+    stars: 25, waves: from(SWEETS, 'dkgmldk', 'cdgapmrl', 'gwdpclam', 'apwgcrdlk', 'wpcagmlrdkw'), bosses: ['slime', 'pumpkin', 'robot', 'trash', 'cakeking'],
+    water: 1.15, foeSpeed: 1, push: 1.1, coins: 0.2,
   },
   park: {
-    stars: 30, waves: list('zdazcad', 'azdaycza', 'zagzatdz', 'azcgazdza', 'gazatzgacyz'), bosses: ['slime', 'trash', 'ufo', 'pumpkin', 'robot'],
+    stars: 30, waves: from(EVENING, 'cfglckf', 'lkahcgfm', 'ngfmackl', 'mhylafgkc', 'ynahmfgkclh'), bosses: ['slime', 'pumpkin', 'ufo', 'trash', 'andon'],
     water: 1, foeSpeed: 1, push: 1, coins: 0.2,
   },
 };
@@ -370,6 +427,7 @@ export const castOf = (id: PlaceId): VisitorKind[] => {
   const { waves, bosses } = PLACES[id];
   return [...new Set<VisitorKind>([...waves.flat(), ...bosses.flatMap((b) => BOSSES[b].calls), ...bosses])];
 };
+export const helpersOf = (id: PlaceId) => PLACES[id].helpers ?? (['dad', 'mom'] as const);
 export const PLACE_IDS = Object.keys(PLACES) as PlaceId[];
 
 /** Garden decorations and the total stars that bring them. */

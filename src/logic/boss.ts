@@ -8,7 +8,6 @@ import type { Enemy, GameEvent, Kid, Vec, Zone } from './types';
 export interface BossHost {
   hero: Kid;
   friend: Kid;
-  speed: number;
   random(): number;
   emit(e: GameEvent): void;
   addZone(z: Omit<Zone, 'id' | 'total'>): void;
@@ -37,8 +36,8 @@ export function stepBoss(e: Enemy & { kind: BossKind }, w: BossHost, dt: number,
   const target = w.hero.rest > 0 ? w.friend : w.hero;
 
   if (b.act === 'charge') {
-    if (b.wind > 0) { b.wind -= dt * w.speed; return; }
-    const step = Math.min(dist(e.pos, b.lane!), BOSS.chargeSpeed * w.speed * dt);
+    if (b.wind > 0) { b.wind -= dt; return; }
+    const step = Math.min(dist(e.pos, b.lane!), BOSS.chargeSpeed * dt);
     const dir = towards(e.pos, b.lane!);
     e.pos = { x: e.pos.x + dir.x * step, y: e.pos.y + dir.y * step };
     if (dist(e.pos, b.lane!) > 0.05) return;
@@ -54,7 +53,7 @@ export function stepBoss(e: Enemy & { kind: BossKind }, w: BossHost, dt: number,
     return;
   }
   if (b.act === 'stomp') {
-    b.wind -= dt * w.speed;
+    b.wind -= dt;
     if (b.wind > 0) return;
     w.hitFence(1, { x: YARD.gate.x, y: YARD.size }, true);
     b.act = null;
@@ -66,10 +65,10 @@ export function stepBoss(e: Enemy & { kind: BossKind }, w: BossHost, dt: number,
   const gap = dist(e.pos, target.pos);
   if (gap > 2.6) {
     const dir = towards(e.pos, target.pos);
-    const v = def.speed * w.speed * slow * dt;
+    const v = def.speed * slow * dt;
     e.pos = keepInYard({ x: e.pos.x + dir.x * v, y: e.pos.y + dir.y * v });
   }
-  b.rest -= dt * w.speed * (isAngry(e) ? BOSS.angryPace : 1);
+  b.rest -= dt * (isAngry(e) ? BOSS.angryPace : 1);
   if (b.rest > 0) return;
 
   const act = def.acts[b.turn++ % def.acts.length];
@@ -78,13 +77,13 @@ export function stepBoss(e: Enemy & { kind: BossKind }, w: BossHost, dt: number,
     case 'toss': {
       const spots = [w.hero.pos, w.friend.pos];
       for (let i = 0; i < (isAngry(e) ? 3 : 1); i++) spots.push({ x: 1 + w.random() * 6, y: 1 + w.random() * 6 });
-      spots.forEach((p, i) => w.addZone({ pos: keepInYard(p), from: { ...e.pos }, r: 0.8, timer: (BOSS.warn + i * 0.15) / w.speed, look: def.throws }));
+      spots.forEach((p, i) => w.addZone({ pos: keepInYard(p), from: { ...e.pos }, r: 0.8, timer: (BOSS.warn + i * 0.15), look: def.throws }));
       break;
     }
     case 'stomp':
       b.act = 'stomp';
       b.wind = b.windTotal = BOSS.warn;
-      w.addZone({ pos: { ...e.pos }, from: { ...e.pos }, r: 1.9, timer: BOSS.warn / w.speed, look: 'stomp' });
+      w.addZone({ pos: { ...e.pos }, from: { ...e.pos }, r: 1.9, timer: BOSS.warn, look: 'stomp' });
       break;
     case 'charge': {
       const dir = towards(e.pos, target.pos);

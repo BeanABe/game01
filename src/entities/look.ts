@@ -1,6 +1,7 @@
 // Author: Vu Le Minh
 // Shared colours, text styles and small drawn textures.
 import * as Phaser from 'phaser';
+import { edge } from '../view';
 
 const TAP_DELAY = 350; // ms
 
@@ -9,9 +10,12 @@ export const COLOR = {
   water: 0x5bb8ec, red: 0xe8584f, wood: 0xb9793f, woodLight: 0xd29a5b, stone: 0xcfc6b8, grey: 0xb8b0a6,
 } as const;
 
+/** Latin letters come from Fredoka, Japanese ones from the font of tools/pack_font.py. */
+export const FONT = 'Fredoka, "M PLUS Rounded JA", "Trebuchet MS", sans-serif';
+
 export function label(scene: Phaser.Scene, x: number, y: number, text: string, size: number, color = '#4a3528') {
   return scene.add
-    .text(x, y, text, { fontFamily: 'Fredoka, "Trebuchet MS", sans-serif', fontStyle: '700', fontSize: size, color, align: 'center' })
+    .text(x, y, text, { fontFamily: FONT, fontStyle: '700', fontSize: size, color, align: 'center' })
     .setOrigin(0.5)
     .setResolution(2);
 }
@@ -24,12 +28,37 @@ export function panel(scene: Phaser.Scene, x: number, y: number, w: number, h: n
   return g;
 }
 
-/** A big friendly button. Everything in `children` is placed relative to its centre. */
+/** A picture made as large as fits into a box. */
+export const fit = <T extends Phaser.GameObjects.Image>(img: T, w: number, h: number): T => img.setScale(Math.min(w / img.width, h / img.height)) as T;
+
+/** Breaks Japanese between words, which have no spaces, and never starts a line with a comma or a full stop. */
+export function wrapJapanese(text: string, size: number, width: number) {
+  const pen = document.createElement('canvas').getContext('2d')!;
+  pen.font = `700 ${size}px ${FONT}`;
+  const words = 'Segmenter' in Intl ? [...new Intl.Segmenter('ja', { granularity: 'word' }).segment(text)].map((s) => s.segment) : [...text];
+  const parts: string[] = [];
+  for (const w of words) {
+    const before = parts.at(-1);
+    // Short endings belong to the word before them, a polite "o" to the word after it.
+    const ending = /^[ぁ-ん]{1,2}$/.test(w) && w !== 'お' && !/[、。！？]$/.test(before ?? '');
+    const same = before === 'お' || (/[ァ-ヶー]$/.test(before ?? '') && /^[ァ-ヶー]/.test(w));
+    if (before && (ending || same || /^[、。！？」』）ー…・]/.test(w) || /[「『（]$/.test(before))) parts[parts.length - 1] += w;
+    else parts.push(w);
+  }
+  const lines = [''];
+  for (const p of parts) {
+    if (lines.at(-1) && pen.measureText(lines.at(-1) + p).width > width) lines.push('');
+    lines[lines.length - 1] += p;
+  }
+  return lines.join('\n');
+}
+
+/** A big friendly button. Everything in `children` is placed relative to its centre. Without a colour only they are seen. */
 export function button(
-  scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill: number,
+  scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill: number | null,
   children: Phaser.GameObjects.GameObject[], onTap: () => void,
 ) {
-  const box = scene.add.container(x, y, [panel(scene, 0, 0, w, h, fill), ...children]);
+  const box = scene.add.container(x, y, fill === null ? children : [panel(scene, 0, 0, w, h, fill), ...children]);
   box.setSize(w, h).setInteractive({ useHandCursor: true });
   box.on('pointerover', () => scene.tweens.add({ targets: box, scale: 1.04, duration: 90 }));
   box.on('pointerout', () => scene.tweens.add({ targets: box, scale: 1, duration: 90 }));
@@ -41,6 +70,13 @@ export function button(
   box.on('pointerout', () => { pressed = false; });
   box.on('pointerup', () => { if (pressed) { pressed = false; onTap(); } });
   return box;
+}
+
+/** Four corners: the sign for full screen. */
+export function fullIcon(scene: Phaser.Scene, x = 0, y = 0) {
+  const g = scene.add.graphics({ x, y }).lineStyle(5, COLOR.outline);
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.strokePoints([{ x: a * 5, y: b * 12 }, { x: a * 14, y: b * 12 }, { x: a * 14, y: b * 4 }] as Phaser.Math.Vector2[]);
+  return g;
 }
 
 function star(g: Phaser.GameObjects.Graphics, cx: number, cy: number, r: number) {
@@ -72,34 +108,18 @@ export function makeTextures(scene: Phaser.Scene) {
     g.generateTexture(key, w, h);
     g.destroy();
   };
-  draw('shadow', 80, 32, (g) => g.fillStyle(0x2d4a1e, 0.25).fillEllipse(40, 16, 78, 30));
   draw('heart', 40, 40, (g) => heart(g, COLOR.red));
   draw('heart-empty', 40, 40, (g) => heart(g, 0xe6ded2));
-  draw('drop', 24, 24, (g) => {
-    g.fillStyle(COLOR.water).fillCircle(12, 12, 9).lineStyle(2.5, 0x2f7fb5).strokeCircle(12, 12, 9);
-    g.fillStyle(0xffffff, 0.9).fillCircle(9, 9, 3);
-  });
   draw('star', 40, 40, (g) => { g.fillStyle(COLOR.gold).lineStyle(3, COLOR.outline); star(g, 20, 21, 17); });
   draw('cloud', 64, 64, (g) => {
     g.fillStyle(0xb9b9c2).fillCircle(32, 32, 30);
     g.fillStyle(0xffffff).fillCircle(32, 32, 27);
     g.fillStyle(0xe9e9ef).fillEllipse(34, 46, 34, 12);
   });
-  draw('arrow', 60, 24, (g) => {
-    g.lineStyle(6, COLOR.outline).lineBetween(6, 12, 44, 12).lineStyle(3, COLOR.woodLight).lineBetween(6, 12, 44, 12);
-    g.fillStyle(COLOR.outline).fillTriangle(40, 12, 58, 0, 58, 24).fillStyle(0xe9683f).fillTriangle(44, 12, 55, 4, 55, 20);
-  });
-  draw('marble-ball', 24, 24, (g) => {
-    g.fillStyle(0xffffff).fillCircle(12, 12, 9).lineStyle(2.5, 0x555555).strokeCircle(12, 12, 9);
-  });
   draw('bubble-ball', 48, 48, (g) => {
     g.fillStyle(0xd9f3ff, 0.55).fillCircle(24, 24, 20).lineStyle(3, 0x7fb9dd).strokeCircle(24, 24, 20);
     g.fillStyle(0xffffff, 0.95).fillCircle(17, 16, 5);
   });
-  draw('smoke', 40, 40, (g) => g.fillStyle(0x4d5a73).fillCircle(20, 20, 16).fillStyle(0x8fa0bd).fillCircle(15, 14, 5));
-  draw('juice', 32, 32, (g) => g.fillStyle(0xd93a2b).fillCircle(16, 16, 13).fillStyle(0xff8a6b).fillCircle(12, 12, 4));
-  draw('ring', 80, 48, (g) => g.lineStyle(7, 0x5a9e34).strokeEllipse(40, 24, 66, 34).lineStyle(3, 0xc9f59b).strokeEllipse(40, 24, 66, 34));
-  draw('ring-ice', 80, 48, (g) => g.lineStyle(8, 0x3f8fc4).strokeEllipse(40, 24, 66, 34).lineStyle(3, 0xe2f7ff).strokeEllipse(40, 24, 66, 34));
   draw('glow', 256, 256, (g) => { for (let r = 126; r > 0; r -= 6) g.fillStyle(0xffd978, 0.022).fillCircle(128, 128, r); });
   draw('fence-icon', 40, 40, (g) => {
     for (const x of [5, 16, 27]) {
@@ -116,46 +136,9 @@ export function makeTextures(scene: Phaser.Scene) {
     g.lineStyle(3, 0xf5c542);
     for (const x of [10, 30]) { g.strokeCircle(x, 12, 8).strokeCircle(x + 1, 12, 4); }
   });
-  draw('feather', 18, 34, (g) => g.fillStyle(0x7c8796).fillEllipse(9, 16, 15, 31).fillStyle(0xffffff).fillEllipse(9, 16, 11, 27).lineStyle(2, 0x9aa5b5).lineBetween(9, 5, 9, 33));
   draw('petal', 26, 20, (g) => g.fillStyle(0xd9688a).fillEllipse(13, 10, 24, 17).fillStyle(0xffc4d6).fillEllipse(13, 10, 19, 12).fillStyle(0xffe6ee).fillEllipse(10, 8, 8, 4));
-  draw('glint', 36, 36, (g) => {
-    g.fillStyle(0x36cfe0).fillTriangle(18, 0, 23, 18, 13, 18).fillTriangle(18, 36, 23, 18, 13, 18).fillTriangle(0, 18, 18, 13, 18, 23).fillTriangle(36, 18, 18, 13, 18, 23);
-    g.fillStyle(0xffffff).fillCircle(18, 18, 5);
-  });
-  draw('flame', 40, 52, (g) => {
-    for (const [c, k] of [[0xd9481c, 1], [0xff8a2a, 0.82], [0xffd75a, 0.5]]) {
-      g.fillStyle(c).fillCircle(20, 51 - 19 * k, 18 * k).fillTriangle(20 - 17 * k, 48 - 22 * k, 20 + 17 * k, 48 - 22 * k, 20 + 4 * k, 51 - 51 * k);
-    }
-  });
-  draw('fireball', 72, 60, (g) => { // flies to the right
-    for (const [c, k] of [[0xd9481c, 1], [0xff8a2a, 0.8], [0xffe07a, 0.5]]) {
-      g.fillStyle(c).fillCircle(46, 30, 24 * k).fillTriangle(44, 30 - 23 * k, 44, 30 + 23 * k, 44 - 44 * k, 30 - 6 * k);
-    }
-    g.fillStyle(0xffffff, 0.9).fillCircle(50, 27, 6);
-  });
-  draw('snowflake', 44, 44, (g) => {
-    for (const [w, c] of [[8, 0x4f9fd0], [4, 0xf2fbff]]) {
-      g.lineStyle(w, c);
-      for (let i = 0; i < 6; i++) {
-        const a = (i * Math.PI) / 3;
-        const at = (r: number, b = a) => [22 + Math.cos(b) * r, 22 + Math.sin(b) * r] as const;
-        g.lineBetween(22, 22, ...at(18)).lineBetween(...at(10), ...at(16, a + 0.42)).lineBetween(...at(10), ...at(16, a - 0.42));
-      }
-    }
-  });
-  draw('ice-block', 120, 140, (g) => {
-    const shape = [[16, 22], [48, 4], [92, 10], [114, 40], [116, 112], [98, 136], [20, 136], [4, 108], [6, 48]].map(([x, y]) => new Phaser.Math.Vector2(x, y));
-    g.fillStyle(0x9adcff, 0.55).fillPoints(shape, true).lineStyle(5, 0x4f9fd0).strokePoints(shape, true, true);
-    g.fillStyle(0xffffff, 0.6).fillTriangle(18, 28, 46, 12, 22, 74).fillTriangle(100, 60, 106, 104, 88, 122);
-    g.lineStyle(3, 0xffffff, 0.8).lineBetween(52, 12, 70, 44).lineBetween(70, 44, 60, 66).lineBetween(70, 44, 96, 50);
-  });
-  draw('slash', 150, 26, (g) => {
-    g.fillStyle(0xffd75a).fillTriangle(0, 13, 75, 2, 150, 13).fillTriangle(0, 13, 75, 24, 150, 13);
-    g.fillStyle(0xffffff).fillTriangle(8, 13, 75, 7, 142, 13).fillTriangle(8, 13, 75, 19, 142, 13);
-  });
   draw('flake', 12, 12, (g) => g.fillStyle(0xffffff).fillCircle(6, 6, 5));
   draw('rain', 6, 34, (g) => g.fillStyle(0xdff2ff, 0.8).fillRoundedRect(1, 0, 3, 34, 1.5));
-  draw('leaf', 18, 12, (g) => g.fillStyle(0xf3a8bd).fillEllipse(9, 6, 16, 9));
   draw('star-empty', 40, 40, (g) => { g.fillStyle(0xe2dacd).lineStyle(3, 0x9b8f80); star(g, 20, 21, 17); });
   draw('lock', 40, 44, (g) => {
     g.lineStyle(6, COLOR.outline).beginPath().arc(20, 18, 10, Math.PI, 0).strokePath();
@@ -167,8 +150,8 @@ export function makeTextures(scene: Phaser.Scene) {
 }
 
 export function confetti(scene: Phaser.Scene, depth: number) {
-  const p = scene.add.particles(0, -20, 'confetti', {
-    x: { min: 0, max: 1280 }, speedY: { min: 140, max: 300 }, speedX: { min: -60, max: 60 },
+  const p = scene.add.particles(0, edge.top - 20, 'confetti', {
+    x: { min: edge.left, max: edge.right }, speedY: { min: 140, max: 300 }, speedX: { min: -60, max: 60 },
     rotate: { min: 0, max: 360 }, lifespan: 5000, frequency: 45, quantity: 2,
     tint: [COLOR.red, COLOR.gold, COLOR.water, COLOR.pink, COLOR.green],
   });

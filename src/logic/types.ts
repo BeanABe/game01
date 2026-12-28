@@ -10,7 +10,7 @@ export interface KidInput {
   fire: boolean;
   aim: Vec | null; // null = aim at the nearest enemy
   special?: boolean; // use the special move if the meter is full
-  call?: ParentId; // call Mom or Dad if the family meter is full
+  call?: 0 | 1; // call one of the two grown-ups if the family meter is full
 }
 
 export interface Kid {
@@ -67,7 +67,7 @@ export interface Enemy {
   fx: { kind: FormId; time: number; tick: number; burn: number } | null;
 }
 
-/** Mom or Dad helping in the yard. */
+/** A grown-up helping in the yard. */
 export interface Guardian {
   who: ParentId; form: FormId; pos: Vec; aim: Vec; moving: boolean;
   enter: number; // seconds until landing
@@ -85,7 +85,7 @@ export interface Shot {
   push: number; hitRadius: number; splash: number; stun: number; slow: number; bounce: number; hit: number[]; form?: FormId;
 }
 /** A marked spot on the ground where something lands when the timer runs out. */
-export interface Zone { id: number; pos: Vec; from: Vec; r: number; timer: number; total: number; look: 'peel' | 'fish' | 'snowball' | 'icicle' | 'stomp' | 'splash' /* our own water balloon */ }
+export interface Zone { id: number; pos: Vec; from: Vec; r: number; timer: number; total: number; look: 'peel' | 'fish' | 'snowball' | 'icicle' | 'paint' | 'cream' | 'water' | 'beans' | 'flame' | 'stomp' | 'splash' /* our own water balloon */ }
 export interface Ring { id: number; pos: Vec; vel: Vec; life: number }
 
 export type ItemKind = 'coin' | 'milk' | 'energy' | 'wand' | 'gift' | 'weapon';

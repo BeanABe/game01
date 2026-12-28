@@ -4,11 +4,12 @@ import * as Phaser from 'phaser';
 import { sfx } from '../audio/sfx';
 import { TEXT } from '../config/text';
 import { COST, isPath, type PathId, type UpgradeId } from '../config/tuning';
-import { button, COLOR, label, panel } from '../entities/look';
+import { button, COLOR, fit, label, panel } from '../entities/look';
+import { helperModel, houseModel, weaponModel } from '../config/models';
+import { THEMES } from '../entities/themes';
 import { BUILDINGS } from '../logic/world';
+import { COVER, frame } from '../view';
 import type { GameScene } from './GameScene';
-
-const ICON: Record<string, number> = { house: 0.3, lamp: 0.42, sprinkler: 0.6, tower: 0.42, cannon: 0.52 };
 
 export class ShopScene extends Phaser.Scene {
   constructor() { super('shop'); }
@@ -16,6 +17,7 @@ export class ShopScene extends Phaser.Scene {
   private rung = false;
 
   create({ again = false } = {}) {
+    frame(this);
     this.rung = again; // the stars ring in only once
     this.render();
     const openedAt = performance.now();
@@ -45,11 +47,10 @@ export class ShopScene extends Phaser.Scene {
     this.children.removeAll(true);
     const w = this.host.world;
     const between = w.phase === 'cleared';
-    this.add.rectangle(640, 360, 1280, 720, 0x2d3b2a, 0.45).setInteractive();
+    this.add.rectangle(640, 360, COVER.w, COVER.h, 0x2d3b2a, 0.45).setInteractive();
     panel(this, 640, 362, 1060, 680);
     if (between) this.starRow();
     label(this, 640, 62, between ? TEXT.waveClear : TEXT.shop, 46, '#356953');
-    if (w.freePicks > 0) label(this, 640, 108, TEXT.freePick, 28, '#d9622b');
     this.add.image(990, 66, 'coin').setScale(0.5);
     label(this, 1050, 66, String(w.coins), 36);
     (['weapon', ...BUILDINGS] as UpgradeId[]).forEach((id, i) => this.card(id, 310 + (i % 3) * 330, 244 + Math.floor(i / 3) * 236));
@@ -74,12 +75,12 @@ export class ShopScene extends Phaser.Scene {
   /** From level 2 a building grows in one of two directions. */
   private choosePath(id: PathId) {
     this.children.removeAll(true);
-    this.add.rectangle(640, 360, 1280, 720, 0x2d3b2a, 0.45).setInteractive();
+    this.add.rectangle(640, 360, COVER.w, COVER.h, 0x2d3b2a, 0.45).setInteractive();
     panel(this, 640, 362, 1060, 600);
     label(this, 640, 124, TEXT.pickPath(TEXT.buildings[id]), 42, '#356953');
     TEXT.paths[id].forEach((way, i) => {
       button(this, 400 + i * 480, 340, 430, 320, i ? 0xfde3ea : 0xdcefe4, [
-        this.add.image(0, -50, id).setScale(ICON[id] * 1.5), label(this, 0, 74, way.name, 34), label(this, 0, 118, way.hint, 21),
+        fit(this.add.image(0, -50, helperModel(id, 2, i as 0 | 1)), 200, 180), label(this, 0, 74, way.name, 34), label(this, 0, 118, way.hint, 21),
       ], () => {
         this.host.world.upgrade(id, i as 0 | 1);
         this.host.afterPurchase();
@@ -89,6 +90,14 @@ export class ShopScene extends Phaser.Scene {
     button(this, 640, 590, 200, 70, COLOR.cream, [label(this, 0, 0, TEXT.back, 28)], () => { sfx.tap(); this.render(); });
   }
 
+  /** What the player has now, or what comes first. */
+  private picture(id: UpgradeId, level: number, path?: 0 | 1) {
+    const { chosen } = this.host.world;
+    const { place } = this.host.setup;
+    if (id === 'weapon') return weaponModel(chosen, level);
+    return id === 'house' ? houseModel(THEMES[place].building, level, place === 'snow') : helperModel(id, level, path);
+  }
+
   private card(id: UpgradeId, x: number, y: number) {
     const w = this.host.world;
     const cost = w.upgradeCost(id);
@@ -96,8 +105,8 @@ export class ShopScene extends Phaser.Scene {
     const ok = w.canUpgrade(id);
     const isWeapon = id === 'weapon';
     const name = isWeapon ? TEXT.weapons[w.chosen] : TEXT.buildings[id];
-    const icon = this.add.image(-96, -14, isWeapon ? w.chosen : id).setScale(isWeapon ? 0.66 : ICON[id]);
     const path = isPath(id) ? w.paths[id] : undefined;
+    const icon = fit(this.add.image(-96, -6, this.picture(id, level, path)), 112, 150);
     const hint = isPath(id) && path !== undefined ? TEXT.paths[id][path].name : TEXT.hints[id];
     const parts: Phaser.GameObjects.GameObject[] = [
       icon, label(this, 54, -78, name, name.length > 13 ? 21 : 25), label(this, 54, -48, hint, 18),
@@ -110,8 +119,7 @@ export class ShopScene extends Phaser.Scene {
     else {
       const chip = this.add.graphics().fillStyle(ok ? 0x6cc04a : 0xc9c1b4).fillRoundedRect(-14, 24, 136, 50, 18).lineStyle(3, COLOR.outline).strokeRoundedRect(-14, 24, 136, 50, 18);
       parts.push(chip);
-      if (w.freePicks > 0) parts.push(label(this, 54, 49, TEXT.free, 28, '#ffffff').setStroke('#4a3528', 5));
-      else parts.push(this.add.image(24, 49, 'coin').setScale(0.36), label(this, 72, 49, String(cost), 28, '#ffffff').setStroke('#4a3528', 5));
+      parts.push(this.add.image(24, 49, 'coin').setScale(0.36), label(this, 72, 49, String(cost), 28, '#ffffff').setStroke('#4a3528', 5));
     }
     const card = button(this, x, y, 312, 212, ok ? 0xfff3cf : 0xefeae0, parts, () => {
       if (!ok) { sfx.no(); return; }

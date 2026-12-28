@@ -1,6 +1,6 @@
 # Peaceful House Defense
 
-A gentle 2.5D house-defense game for kids and families. Bean and Be guard their yard against naughty visitors, from fence-bumping dogs to coin-stealing thieves and floating aliens. Nobody gets hurt: a soaked visitor pops into a puff of white smoke and drops coins.
+A gentle 3D house-defense game for kids and families. Bean and Be guard their yard against naughty visitors, from fence-bumping dogs to coin-stealing thieves and floating aliens. Nobody gets hurt: a soaked visitor pops into a puff of white smoke and drops coins.
 
 ## Play
 
@@ -13,32 +13,49 @@ npm run dev
 
 Open the address it prints. To play on a tablet, connect it to the same Wi-Fi, run `npm run dev -- --host`, and open the "Network" address on the tablet.
 
-Pick a kid, dress both kids, choose a place, then choose Easy or Challenge. Each of the ten outfits has a small perk, such as running faster or one more heart.
+Browsers keep a page silent until the first tap, so the game opens with "Click or tap to start"; then the music begins. The first page shows the family house in 3D, with Bean and Be in front of it, Mom and Dad in the garden and visitors strolling by. After the first tap on the page, each kid says hello in Japanese the first time the mouse is over them. Pick a kid, dress both kids, then choose a place. Each of the ten outfits has a small perk, such as running faster or one more heart. The Credits button in the corner lists the voices, fonts and libraries the game uses.
 
-| | Easy | Challenge |
+| | Keyboard and mouse | Tablet or phone |
 |---|---|---|
-| Move | Arrow keys, WASD, or drag anywhere | Arrow keys, WASD, or drag on the left half |
-| Shoot | Automatic | Hold the mouse button, drag on the right half, or hold F to aim at the nearest visitor |
-| Change weapon | Keys 1 to 7, or tap the bar at the bottom | Same |
-| Special move | Key E, or tap the round button when it is full | Same |
-| Call Dad or Mom | Key Q or R, or tap a face when the pink ring is full | Same |
-| Upgrades | Cheaper, plus one free pick after a wave | Bought with coins |
+| Move | Arrow keys or WASD | The joystick; it comes to your thumb anywhere on the left half |
+| Shoot | Hold the mouse button to aim, or hold F to aim at the nearest visitor | Hold the big round button to shoot at the nearest visitor, push it to one side to aim |
+| Change weapon | Keys 1 to 7, or click the bar at the bottom | Tap the bar at the bottom |
+| Special move | Key E, or click the round button when it is full | Tap the round button when it is full |
+| Call a grown-up | Key Q or R when the pink ring is full | Tap a face when the pink ring is full |
 
-Space or the yellow Upgrades button opens the upgrades at any time, also in the middle of a wave. It improves the weapon in hand, the house and its fence, two garden lamps, a sprinkler, an arrow tower and a smoke cannon. New weapons drop from visitors; walk over them to add them to the bar. The weapon in your hand changes only when you change it. The second level of a lamp, sprinkler, tower or cannon asks you to pick one of two directions.
+### Full screen
+
+The game fills a screen of any shape: a wider or taller one shows more of the lawn. The button with four corners hides the browser's bars. It is at the top right of the first screen and of the game itself, and also on the pause screen.
+
+On an iPad or iPhone the best way is the Home Screen. Open the game in Safari, tap Share, then Add to Home Screen. Started from that icon, the game has no browser bars, and a swipe does not leave full screen.
+
+Space or the yellow Upgrades button opens the upgrades at any time, also in the middle of a wave. Coins pay for a better weapon, a stronger house and fence, two garden lamps, a sprinkler, an arrow tower and a smoke cannon. Everything looks different after an upgrade: the wooden fence becomes a stone wall and then steel plates, and the house ends up as a fortress. New weapons drop from visitors; walk over them to add them to the bar. The weapon in your hand changes only when you change it. The second level of a lamp, sprinkler, tower or cannon asks you to pick one of two directions.
 
 Helpers can stand anywhere on the grass. Press M, or tap Move helpers in the upgrades, and drag them; a ring shows how far each one reaches. The game waits meanwhile.
 
 Esc pauses the game. The kid you don't pick guards the yard alone: chasing thieves, picking a fitting weapon, collecting coins and handing over milk.
 
-A big boss closes every wave: Jelly King, Trash Muncher, Grumpy Pumpkin, Mother Ship and Mega Cat Robot. Red marks on the grass show where the next move will land.
+A big boss closes every wave: Jelly King, Trash Muncher, Grumpy Pumpkin, Mother Ship and Mega Cat Robot. Red marks on the grass show where the next move will land. The camera goes close when a boss arrives and when it is beaten.
+
+The light changes from wave to wave, from morning to night, when windows and lanterns start to glow.
 
 Snowy Day has visitors of its own: Frosty Slime, Snowball Imp, Arctic Fox, Penguin Bandit, Frost Spirit and Polar Bear. The imp stops at the fence and throws snowballs at the kids, so step off the red mark. The bosses there are Frost King, Grumpy Snowman, Baby Yeti, Icicle Golem and Snow Blower Bot.
+
+The Rainy Day belongs to water spirits, many of them from Japanese folk tales: a kappa that sneaks in to steal, a one-eyed umbrella that hops over the fence, a toad that throws water balls, a crab in a straw hat, a big catfish that takes many hits, and five more. Aqua-Doragon, a water dragon, closes the last wave.
+
+In the School Yard the school things have come alive: pencils, erasers, scissors, a paint tube that throws paint, and a walking chalkboard. The Sweet Shop is full of naughty sweets, from gummy bears to a cupcake that throws cream. Each of the two places keeps a boss of its own for the last wave: the School Bell Robot and the Cake King.
+
+The School Yard also has a three-storey school in place of the house. Its wall starts as stone with a green railing, gets colourful pennants, and ends in blue steel with glowing lamps.
+
+In the Evening Park the old things of a summer festival wake up: a giggling paper lantern, sandals that clip-clop along by themselves, a wall that walks and takes many hits, a bean washer that throws beans, a runaway food cart, and five more. The Blue Lantern Ghost closes the last wave with blue flames that rain down on the yard.
+
+The yard goes with the seasons. The cherry tree in the Home Garden is in full bloom, and its petals drift over the grass. The Evening Park is in autumn, with a red and yellow maple tree, piles of leaves and more leaves in the wind. In the School Yard two golden ginkgo trees stand next to a maple.
 
 Bean's special move drops water balloons on visitors, and Be's puts them in bubbles. When the two kids stand close together, both moves happen at once and the fence is mended.
 
 ## Mom and Dad
 
-Popping visitors slowly fills the pink family meter, and it fills faster when the fence loses hearts. When it is full, call Dad or Mom. They drop into the yard as big as a boss, say a few kind words and help for about seven seconds, running from visitor to visitor and jumping over the fence. Their outfit is a surprise:
+Popping visitors slowly fills the pink family meter, and it fills faster when the fence loses hearts. When it is full, call Dad or Mom. They drop into the yard as big as a boss, shout at the visitors in an angry voice, tell the kids to be brave, and help for about seven seconds, running from visitor to visitor and jumping over the fence. Their outfit is a surprise:
 
 | | Weapon | What it does to visitors |
 |---|---|---|
@@ -49,9 +66,41 @@ Popping visitors slowly fills the pink family meter, and it fills faster when th
 | Mom | Fire staff | They hop around with a hot seat |
 | Mom | Ice staff | Frozen in a block of ice |
 
+In the School Yard two teachers come instead, and call the kids their students:
+
+| | Weapon | What it does to visitors |
+|---|---|---|
+| Teacher with a whistle | Baseball bat | A home run: small ones fly far away |
+| Teacher with a whistle | Water gun | A long stream that soaks and slows them |
+| Teacher with a chalk pouch | Wooden ruler | They stand still, then bow and go home |
+| Teacher with a chalk pouch | Chalk | Bounces from one visitor to the next in a cloud of dust |
+
 ## Stars
 
-A wave gives up to three stars: one for finishing it, one for a strong fence and one for using the special move. The game keeps the best result of every wave on the device. Stars open new places (5 for Rainy Day, 12 for Snowy Day, 20 for School Yard, 30 for Evening Park) and decorations for the yard: a koi pond, a stone lantern, a fox shrine, a dog house and a rocket. The cherry tree is there from the start, and on a snowy day all of them are covered in snow. The Sticker Book on the first screen shows everyone met so far, on one page for the garden and one for the snow. After waves 2 and 4 there is a ten-second bonus round.
+A wave gives up to three stars: one for finishing it, one for a strong fence and one for using the special move. The game keeps the best result of every wave on the device. Stars open new places (5 for Rainy Day, 12 for Snowy Day, 20 for School Yard, 25 for Sweet Shop, 30 for Evening Park) and decorations for the yard: a koi pond, a stone lantern, a fox shrine, a dog house and a rocket. The tree is there from the start, and on a snowy day all of them are covered in snow. The Sticker Book on the first screen shows everyone met so far, with a page for each of the six places. After waves 2 and 4 there is a ten-second bonus round.
+
+## Reward cards
+
+After the last wave of a place there is a present with a card in it. Tap the card to turn it over. It moves aside for a page in English and Japanese that tells who the mascot is and which part of Japan it comes from. Every mascot moves in its own way: Daru-Kun tips over and pops up again, Shika-Ru bows, Pud-Din wiggles. Tap a mascot to make it jump out of its card, or drag the card to look at it from all sides.
+
+There are 20 mascots, each on a common, a rare and a legendary card. Of a hundred presents about 60 hold a common card, 30 a rare one and 10 a legendary one, and playing again brings another card. The Cards pages of the Sticker Book keep them all and count the doubles.
+
+To add a mascot:
+
+1. Draw its three cards with the same frames as the others and name them `<number>_<name>_common.png`, `<number>_<name>_rare.png` and `<number>_<name>_legendary.png`.
+2. Add its name, region and texts to `src/config/mascots.json`, and its movement to `src/three/mascots.ts`.
+3. Build the models and the small pictures:
+
+```bash
+python art3d/scripts/card_art.py <folder with the drawings>
+blender -b --python art3d/scripts/build.py -- card-<name>-common card-<name>-rare card-<name>-legendary
+blender -b --python art3d/scripts/card_pictures.py -- <any folder> card-<name>-common card-<name>-rare card-<name>-legendary
+```
+
+4. List the new models in `art3d/catalog.json` and run `npm run pack-models`.
+5. If the Japanese text has new letters, run `python tools/pack_font.py`; the game carries only the letters it needs.
+
+The odds are `CARD_ODDS` in `src/config/tuning.ts`.
 
 To open everything at once, add `?unlock=all` to the address.
 
@@ -62,22 +111,36 @@ The note button mutes all sound. Music and voices have their own switches on the
 - `src/config/tuning.ts` has the hearts, speeds, weapons, visitors, waves and prices.
 - `src/config/text.ts` has all the on-screen words.
 - `src/audio/` makes the sound effects and music while the game runs. The tunes are written as notes in `music.ts`.
-- `tools/voices/` has the short Japanese shouts of the family. To use your own recordings, replace the mp3 files and run `npm run pack-voices`.
+- `tools/voices/` has the short Japanese shouts of the family and the teachers. To use your own recordings, replace the mp3 files and run `npm run pack-voices`. `tools/make_voices.py` makes new ones with VOICEVOX.
+- `tools/draw_title.mjs` draws the Japanese name of the game, `public/assets/title.webp`.
 - `src/logic/` holds the rules and never touches graphics, so tests can play whole games in milliseconds.
-- `src/entities/`, `src/scenes/` and `src/input/` draw the game and read the controls.
+- `src/three/` shows the 3D models. `src/entities/`, `src/scenes/` and `src/input/` draw everything else and read the controls.
+- `src/config/models.ts` says which model stands for what.
+- `src/three/HomeYard.ts` is the garden behind the first page, `src/three/daylight.ts` the light from morning to night.
+- `src/view.ts` fits the game to the screen.
 
 ## Test
 
 ```bash
 npm test            # rules and balance
-npm run playtest    # plays full games in Google Chrome with keys, mouse and touch
+npm run playtest    # plays full games in Google Chrome with keys, mouse and touch, on screens of five shapes
 npm run build       # type-check, then build into dist/
 ```
 
-`tools/cut_assets.py`, `tools/cut_kids.py` and `tools/cut_parents.py` cut most pictures in `public/assets/` out of the original artwork, which is not in this repository. `tools/cut_snow.py` cleans the snow visitors, the pond, the lantern, the shrine and the cherry tree. The other bosses, the school, the ice-cream shop, the dog house and the rocket are drawn in `tools/drawings/`; after changing one, run `node tools/render_drawings.mjs`.
+## Models and pictures
+
+Python scripts in `art3d/scripts/` build all characters, visitors, weapons and buildings in Blender 5.3. The built files are not in this repository because they are large; the game has small copies in `public/assets/models/`. After changing a script:
+
+```bash
+blender -b --python art3d/scripts/build.py -- house bean-1   # build these two, or all without names
+npm run pack-models -- house bean-1                          # make the small copies for the game
+npm run draw-pictures                                        # redraw the menu pictures from the models
+```
+
+`npm run draw-pictures` needs Google Chrome. The coin, the gift, the wand and the energy ball come from the original artwork, which is not in this repository (`tools/cut_assets.py`). The water balloon is drawn in `tools/drawings/`; after changing it, run `node tools/render_drawings.mjs`.
 
 ## Credits
 
-Game and artwork: Vu Le Minh. Built with [Phaser](https://phaser.io) (MIT) and the [Fredoka](https://fonts.google.com/specimen/Fredoka) font (OFL 1.1).
+Game and artwork: Vu Le Minh. Built with [Phaser](https://phaser.io) (MIT), [three.js](https://threejs.org) (MIT), [meshoptimizer](https://meshoptimizer.org) (MIT) and the fonts [Fredoka](https://fonts.google.com/specimen/Fredoka), [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c) and [Mochiy Pop One](https://fonts.google.com/specimen/Mochiy+Pop+One) (all OFL 1.1).
 
-Voices: VOICEVOX:白上虎太郎 (Bean), VOICEVOX:小夜 (Be), VOICEVOX:玄野武宏 (Dad) and VOICEVOX:もち子(cv 明日葉よもぎ) (Mom), made with [VOICEVOX](https://voicevox.hiroshiba.jp). Anyone who reuses the clips must keep this credit and follow the terms of VOICEVOX and of each character.
+Voices: VOICEVOX:白上虎太郎 (Bean), VOICEVOX:小夜 (Be), VOICEVOX:玄野武宏 (Dad), VOICEVOX:もち子(cv 明日葉よもぎ) (Mom), VOICEVOX:青山龍星 and VOICEVOX:四国めたん (the teachers), made with [VOICEVOX](https://voicevox.hiroshiba.jp). Anyone who reuses the clips must keep this credit, also in the Credits sheet of the game (`TEXT.sources` in `src/config/text.ts`), and follow the terms of VOICEVOX and of each character.

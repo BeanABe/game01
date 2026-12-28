@@ -1,0 +1,162 @@
+[
+  {
+    "id": "yuki-maru",
+    "name": "Yuki-Maru",
+    "region": "Hokkaido",
+    "regionJa": "北海道",
+    "intro": "Tiny and fluffy like a cotton snowflake, this little snow bird sprinkles chilly sparkles whenever it flaps its wings!",
+    "introJa": "綿あめみたいにふわふわな雪の妖精。パタッと羽ばたくと、キラキラの雪が舞いおります！"
+  },
+  {
+    "id": "miso-pon",
+    "name": "Miso-Pon",
+    "region": "Sapporo",
+    "regionJa": "札幌",
+    "intro": "Always smelling deliciously of warm broth and butter, Miso-Pon brings cozy heat to chase away winter chills.",
+    "introJa": "温かいバターと味噌のいい香り。寒い冬の日でも、みんなの心と体をポカポカにしてくれます。"
+  },
+  {
+    "id": "ringo-chan",
+    "name": "Ringo-Chan",
+    "region": "Aomori",
+    "regionJa": "青森",
+    "intro": "The sweetest, crunchiest apple from snowy orchards—loves rolling happily around the yard for kids to chase!",
+    "introJa": "雪国で育った甘くてシャキシャキなりんご。お庭をコロコロ転がって遊ぶのが大好きです。"
+  },
+  {
+    "id": "zunda-bo",
+    "name": "Zunda-Bo",
+    "region": "Sendai",
+    "regionJa": "仙台",
+    "intro": "Soft, bouncy, and sweet, this cheerful green mochi buddy spreads a gentle roasted edamame aroma when smiling.",
+    "introJa": "ぷにぷに柔らかい緑のおもちくん。ニッコリ笑うと、ずんだのやさしい甘い香りが広がります。"
+  },
+  {
+    "id": "daru-kun",
+    "name": "Daru-Kun",
+    "region": "Gunma (Takasaki)",
+    "regionJa": "群馬・高崎",
+    "intro": "No matter how many times it wobbles over, Daru-Kun pops right back up to cheer kids on to never give up!",
+    "introJa": "何度ころんでもすぐに起き上がる元気なだるま。あきらめずにがんばれ！といつも応援してくれます。"
+  },
+  {
+    "id": "yuzu-yu",
+    "name": "Yuzu-Yu",
+    "region": "Gunma (Kusatsu)",
+    "regionJa": "群馬・草津",
+    "intro": "Loves soaking in warm cedar baths and waving gentle yuzu-scented steam to help the whole team recharge.",
+    "introJa": "温かいお風呂でリラックスするのが大好き。ゆずの香りの湯気でみんなの元気を回復してくれます。"
+  },
+  {
+    "id": "sakura-pi",
+    "name": "Sakura-Pi",
+    "region": "Tokyo",
+    "regionJa": "東京",
+    "intro": "A cheerful little sparrow wearing a tiny tower hat, bringing swirling showers of pink cherry blossom petals.",
+    "introJa": "小さな赤い塔の帽子がトレードマーク。春の風といっしょに桜の花びらをふらせてくれます。"
+  },
+  {
+    "id": "pao-chan",
+    "name": "Pao-Chan",
+    "region": "Yokohama",
+    "regionJa": "横浜",
+    "intro": "Soft as a cloud by the harbor, this friendly sailor bun greets passing ships with a big round smile.",
+    "introJa": "港の雲みたいにふわふわな中華まんの船乗りさん。まるい笑顔で元気にあいさつします。"
+  },
+  {
+    "id": "fuji-mon",
+    "name": "Fuji-Mon",
+    "region": "Shizuoka / Yamanashi",
+    "regionJa": "静岡・山梨",
+    "intro": "Calm and generous like Japan's tallest peak, Fuji-Mon shares a bright morning sunbeam to brighten every stage.",
+    "introJa": "いつもどっしり穏やかな富士山の子。ときどききれいな朝日の光をプレゼントしてくれます。"
+  },
+  {
+    "id": "ebi-piko",
+    "name": "Ebi-Piko",
+    "region": "Nagoya",
+    "regionJa": "名古屋",
+    "intro": "Proud of its golden crispy coat, this jolly fried shrimp makes a happy crunch sound every time it jumps!",
+    "introJa": "サクサクの金色のころもが自慢。ジャンプするたびに楽しい「サクッ！」という音がひびきます。"
+  },
+  {
+    "id": "kin-paka",
+    "name": "Kin-Paka",
+    "region": "Kanazawa",
+    "regionJa": "金沢",
+    "intro": "Fancy yet super friendly, this sparkling gold-leaf soft-serve sprinkles tiny bits of shimmer onto every card.",
+    "introJa": "きらきら輝く金箔ソフトの王子様。やさしい性格で、みんなに金のきらめきを分けてくれます。"
+  },
+  {
+    "id": "mat-cha",
+    "name": "Mat-Cha",
+    "region": "Kyoto",
+    "regionJa": "京都",
+    "intro": "Carries a calming tea aroma that cools down busy moments, loving quiet afternoons watching autumn leaves fall.",
+    "introJa": "ほっと落ち着く抹茶の香り。紅葉をながめながら、のんびりお茶を楽しむのが大好きです。"
+  },
+  {
+    "id": "kitsu-ne",
+    "name": "Kitsu-Ne",
+    "region": "Kyoto (Fushimi)",
+    "regionJa": "京都・伏見",
+    "intro": "A playful little shrine fox with a golden bell that brings happy surprises after every tough boss battle.",
+    "introJa": "金の鈴を鳴らすいたずら好きなきつねさん。ボスを倒したあとに、うれしい幸運を運んでくれます。"
+  },
+  {
+    "id": "tako-boon",
+    "name": "Tako-Boon",
+    "region": "Osaka",
+    "regionJa": "大阪",
+    "intro": "The jolliest snack buddy around—wherever Tako-Boon rolls, the whole neighborhood fills with laughter!",
+    "introJa": "お祭り気分が大好きなたこ焼きくん。やってくると、お庭じゅうが明るい笑い声でいっぱいになります。"
+  },
+  {
+    "id": "shika-ru",
+    "name": "Shika-Ru",
+    "region": "Nara",
+    "regionJa": "奈良",
+    "intro": "Polite and eager to bow, this gentle baby deer's eyes light up whenever a round rice cracker appears.",
+    "introJa": "ていねいにお辞儀するやさしい子鹿。丸いおせんべいを見つけると目がキラキラ輝きます。"
+  },
+  {
+    "id": "pud-din",
+    "name": "Pud-Din",
+    "region": "Hyogo (Kobe)",
+    "regionJa": "兵庫・神戸",
+    "intro": "Wiggles happily to victory music and is so jiggly and soft that no tiny bump can ever slow it down!",
+    "introJa": "勝つとうれしくてプルプル踊るプリンくん。やわらかい体でどんな攻撃もふんわり受け止めます。"
+  },
+  {
+    "id": "momi-ji",
+    "name": "Momi-Ji",
+    "region": "Hiroshima",
+    "regionJa": "広島",
+    "intro": "Shaped like a cozy autumn maple leaf, this sweet cake mascot always saves warm red-bean smiles to share.",
+    "introJa": "もみじの形のかわいいおまんじゅう。やさしい甘さのあんこと一緒に、笑顔を届けてくれます。"
+  },
+  {
+    "id": "udo-nyan",
+    "name": "Udo-Nyan",
+    "region": "Kagawa",
+    "regionJa": "香川",
+    "intro": "Curled snugly in a warm udon bowl, this chewy-strong kitty cheers on the family with a bouncy tail wave!",
+    "introJa": "温かいおうどんのどんぶりがおうち。コシがあって元気いっぱい、しっぽを振って応援してくれます。"
+  },
+  {
+    "id": "menta-ko",
+    "name": "Menta-Ko",
+    "region": "Fukuoka",
+    "regionJa": "福岡",
+    "intro": "Bright red, sweet, and bursting with energy— lights up any corner of the garden whenever it pops in!",
+    "introJa": "真っ赤でつやつやな甘いいちごの子。登場すると、お庭のすみずみまでパッと明るくなります。"
+  },
+  {
+    "id": "shisa-po",
+    "name": "Shisa-Po",
+    "region": "Okinawa",
+    "regionJa": "沖縄",
+    "intro": "A cheerful mini guardian lion from sunny islands whose bright laugh blows away clouds and worries.",
+    "introJa": "南の島の陽気なシーサー。元気な笑い声で、くもり空もイヤなことも吹き飛ばしてくれます！"
+  }
+]

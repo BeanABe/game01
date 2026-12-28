@@ -1,9 +1,0 @@
-<!-- Author: Vu Le Minh -->
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 430 412" width="430" height="412">
-<g stroke="#3b2a22" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
-<path d="M40 372C22 330 34 262 62 208C92 146 142 112 214 112C288 112 340 148 368 208C396 264 408 330 392 372C384 398 356 402 338 388C318 374 300 404 272 402C246 400 238 382 214 384C190 386 182 404 156 402C130 400 116 374 94 388C74 402 48 396 40 372Z" fill="#d79bf0"/>
-<path d="M48 366C36 330 44 290 56 258C70 330 130 352 214 352C300 352 360 330 376 262C392 306 396 342 386 366C376 390 356 392 340 378C318 364 300 392 272 392C246 390 238 372 214 374C190 376 182 392 156 392C130 390 116 364 94 378C74 392 54 388 48 366Z" fill="#b678e0" stroke="none"/>
-<path d="M88 218C104 178 134 152 172 142" stroke="#f4e2ff" stroke-width="16" fill="none"/><circle cx="76" cy="250" r="9" fill="#f4e2ff" stroke="none"/>
-<g fill="#f4e2ff" opacity=".55" stroke="none"><circle cx="330" cy="240" r="13"/><circle cx="352" cy="282" r="7"/><circle cx="118" cy="328" r="10"/><circle cx="300" cy="338" r="8"/></g><ellipse cx="158" cy="244" rx="32" ry="35.84" fill="#fff"/><circle cx="158" cy="247" r="17.6" fill="#3b2a22" stroke="none"/><circle cx="151.6" cy="239.0" r="6.4" fill="#fff" stroke="none"/><ellipse cx="270" cy="244" rx="32" ry="35.84" fill="#fff"/><circle cx="270" cy="247" r="17.6" fill="#3b2a22" stroke="none"/><circle cx="263.6" cy="239.0" r="6.4" fill="#fff" stroke="none"/><path d="M190 312C204 324 226 324 240 312" fill="none"/><ellipse cx="118" cy="294" rx="17" ry="10" fill="#ff9fc0" stroke="none"/><ellipse cx="312" cy="294" rx="17" ry="10" fill="#ff9fc0" stroke="none"/>
-</g>
-</svg>

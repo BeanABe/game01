@@ -1,8 +1,8 @@
 // Author: Vu Le Minh
 import { describe, expect, it } from 'vitest';
 import {
-  BONUS, BOSS, BOSSES, COST, ENEMIES, FORMS, FORM_IDS, GUARDIAN, HOUSE_HEARTS, ITEM, KID, MODES, OUTFITS, PATHS, PLACES, PLACE_IDS, SPECIAL, WAVES, WEAPONS, WEAPON_IDS, YARD, castOf,
-  type BossKind, type Difficulty, type EnemyKind, type FormId, type ParentId, type PathId, type PlaceId, type UpgradeId, type VisitorKind, type WeaponId,
+  BONUS, BOSS, BOSSES, COST, ENEMIES, FORMS, FORM_IDS, GUARDIAN, helpersOf, HOUSE_HEARTS, ITEM, KID, OUTFITS, PATHS, PLACES, PLACE_IDS, RULES, SPECIAL, STARS, WAVES, WEAPONS, WEAPON_IDS, YARD, castOf,
+  type BossKind, type EnemyKind, type FormId, type ParentId, type PathId, type PlaceId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../src/config/tuning';
 import { dist, keepInYard, nearest, towards } from '../src/logic/geometry';
 import type { Enemy, KidInput } from '../src/logic/types';
@@ -23,8 +23,8 @@ function seeded(seed: number) {
 }
 
 /** A world with nobody coming except the enemies a test adds. */
-function quiet(d: Difficulty = 'easy', seed = 1, setup: Setup = {}) {
-  const w = new World(d, 'bean', seeded(seed), setup);
+function quiet(seed = 1, setup: Setup = {}) {
+  const w = new World('bean', seeded(seed), setup);
   Object.assign(w, { queue: [], bossTimer: 0 });
   return w;
 }
@@ -68,8 +68,8 @@ function handAimed(seed: number) {
 
 const WISHES: UpgradeId[] = ['sprinkler', 'house', 'weapon', 'tower', 'lamp', 'cannon'];
 
-function playAll(difficulty: Difficulty, seed: number, player: (w: World) => KidInput, shops = true, place: PlaceId = 'garden') {
-  const w = new World(difficulty, 'bean', seeded(seed), { place });
+function playAll(seed: number, player: (w: World) => KidInput, shops = true, place: PlaceId = 'garden') {
+  const w = new World('bean', seeded(seed), { place });
   let time = 0;
   const timeouts = WAVES.map(() => 0);
   const met = new Set<VisitorKind>();
@@ -111,11 +111,11 @@ describe('visitors', () => {
       expect(new Set(wave).size).toBeGreaterThanOrEqual(3);
       for (let i = 1; i < wave.length; i++) expect(wave[i]).not.toBe(wave[i - 1]);
     }
-    expect(new Set(waves.flat()).size).toBe(place === 'snow' ? 6 : 7);
+    expect(new Set(waves.flat()).size).toBe({ rain: 10, snow: 6, school: 10, sweets: 10, park: 10 }[place as string] ?? 7);
   });
 
   it.each(KINDS)('%s does its own thing and never breaks the wave', (kind) => {
-    const w = quiet('challenge', 5); // nobody shoots by themselves
+    const w = quiet(5); // nobody shoots by themselves
     w.coins = 20;
     w.fence.hearts = w.fence.max = 1000;
     w.kids.bean.rest = w.kids.be.rest = ENEMIES[kind].style === 'hover' ? 0 : 9999;
@@ -156,7 +156,7 @@ describe('snowy day', () => {
   });
 
   it('the imp marks a spot, throws, then bumps the fence', () => {
-    const w = quiet('challenge', 5, { place: 'snow' });
+    const w = quiet(5, { place: 'snow' });
     w.fence.hearts = w.fence.max = 1000;
     const e = w.addEnemy('imp');
     e.hp = 1e9;
@@ -177,7 +177,7 @@ describe('snowy day', () => {
 describe('weapons', () => {
   it.each(WEAPON_IDS)('%s pops a visitor and gets stronger with levels', (id) => {
     const timeToPop = (level: number) => {
-      const w = quiet('challenge');
+      const w = quiet();
       w.arsenal[id] = level;
       w.choose(id);
       w.kids.be.rest = 9999;
@@ -206,12 +206,14 @@ describe('weapons', () => {
     expect(w.choose('blaster')).toBe(true);
   });
 
-  it('shoot by themselves in Easy only', () => {
-    for (const d of ['easy', 'challenge'] as const) {
-      const w = quiet(d);
+  it('shoot only when the player says so, and then find the target by themselves', () => {
+    for (const plan of [IDLE, HOLD_FIRE]) {
+      const w = quiet();
+      w.kids.be.rest = 9999;
       pin(w, 'dog', 5, 7);
-      w.step(DT, { bean: IDLE, be: IDLE });
-      expect(w.shots.length > 0).toBe(d === 'easy');
+      w.step(DT, { bean: plan });
+      expect(w.shots.length > 0).toBe(plan.fire);
+      if (plan.fire) expect(w.kids.bean.aim.x).toBeCloseTo(towards(w.kids.bean.pos, { x: 5, y: 7 }).x, 1);
     }
   });
 });
@@ -226,7 +228,7 @@ describe('kids', () => {
     w.step(DT, { bean: IDLE });
     expect(w.kids.bean.rest).toBeGreaterThan(0);
     for (let t = 0; t < KID.restTime + 0.1; t += DT) w.step(DT, { bean: IDLE });
-    expect([w.kids.bean.rest, w.kids.bean.hearts]).toEqual([0, MODES.easy.kidHearts]);
+    expect([w.kids.bean.rest, w.kids.bean.hearts]).toEqual([0, RULES.kidHearts]);
   });
 
   it('can both be controlled by people', () => {
@@ -253,7 +255,7 @@ describe('kids', () => {
   it('the companion finds its way round the house from anywhere', () => {
     for (let i = 0; i < 40; i++) {
       const rnd = seeded(i);
-      const w = quiet('challenge', i);
+      const w = quiet(i);
       w.arsenal.bat = w.arsenal.radish = 0;
       w.chosen = 'bat';
       w.kids.bean.pos = { x: 4, y: 5.8 };
@@ -272,7 +274,7 @@ describe('kids', () => {
     w.kids.be.pos = { x: 5.5, y: 6 };
     w.zones.push({ id: 900, pos: { x: 5.5, y: 6 }, from: { x: 5, y: 3 }, r: 0.8, timer: 1, total: 1, look: 'peel' });
     for (let t = 0; t < 1.2; t += DT) w.step(DT, { bean: IDLE });
-    expect(w.kids.be.hearts).toBe(MODES.easy.kidHearts);
+    expect(w.kids.be.hearts).toBe(RULES.kidHearts);
   });
 
   it('the companion changes weapons without touching the choice of the player', () => {
@@ -320,7 +322,7 @@ describe('bosses', () => {
   });
 
   it.each(Object.keys(BOSSES) as BossKind[])('%s uses all its moves, threatens the fence and can be beaten', (kind) => {
-    const w = quiet('challenge', 3);
+    const w = quiet(3);
     w.fence.hearts = w.fence.max = 1000;
     const e = w.addEnemy(kind);
     e.hp = e.maxHp = 1e6;
@@ -341,7 +343,7 @@ describe('bosses', () => {
   });
 
   it.each(['slime', 'frostking'] as const)('%s splits into little ones twice', (kind) => {
-    const w = quiet('easy');
+    const w = quiet();
     const e = w.addEnemy(kind);
     for (let t = 0; t < 60 && e.hp > 0; t += DT) { w.fence.hearts = 9; w.step(DT, { bean: { ...IDLE, move: { x: 0, y: 0 } } }); }
     expect([e.hp, e.boss!.helpers]).toEqual([0, 2]);
@@ -351,7 +353,7 @@ describe('bosses', () => {
 describe('upgrades', () => {
   const ids = Object.keys(COST) as UpgradeId[];
   it.each(ids)('%s can be bought during a wave, up to the top level', (id) => {
-    const w = quiet('challenge');
+    const w = quiet();
     expect(w.upgrade(id)).toBe(false); // no coins yet
     w.coins = 999;
     const before = w.fence.max;
@@ -360,13 +362,6 @@ describe('upgrades', () => {
     expect(n).toBe(COST[id].length);
     expect(w.coins).toBe(999 - COST[id].reduce((a, b) => a + b, 0));
     if (id === 'house') expect(w.fence.max).toBe(before + n * HOUSE_HEARTS);
-  });
-
-  it('Easy gives one free pick after a wave', () => {
-    const w = quiet('easy');
-    for (let t = 0; t < 2; t += DT) w.step(DT, {});
-    expect([w.phase, w.freePicks]).toEqual(['cleared', 1]);
-    expect([w.upgrade('cannon'), w.upgrade('cannon'), w.coins]).toEqual([true, false, 0]);
   });
 
   it.each(['sprinkler', 'tower', 'cannon'] as const)('the %s hurts visitors by itself', (id) => {
@@ -392,7 +387,7 @@ describe('building paths', () => {
 
   it.each((Object.keys(PATHS) as PathId[]).flatMap((id) => [[id, 0], [id, 1]] as [PathId, 0 | 1][]))('%s, direction %i, does something of its own', (id, path) => {
     const run = (p?: 0 | 1) => {
-      const w = quiet('easy', 4);
+      const w = quiet(4);
       w.kids.be.rest = 9999;
       w.buildings[id] = 2;
       if (p !== undefined) w.paths[id] = p;
@@ -457,7 +452,7 @@ describe('outfits', () => {
   });
 
   it('change the rules a little', () => {
-    const run = (bean: string) => quiet('easy', 1, { outfits: { bean } });
+    const run = (bean: string) => quiet(1, { outfits: { bean } });
     const go: KidInput = { ...IDLE, move: { x: 1, y: 0 } };
     const far = (o: string) => { const w = run(o); w.step(0.5, { bean: go }); return w.kids.bean.pos.x; };
     expect(far('bean-2')).toBeGreaterThan(far('bean-1'));
@@ -465,13 +460,13 @@ describe('outfits', () => {
     wet.rings.push({ id: 1, pos: { ...wet.kids.bean.pos }, vel: { x: 0, y: 0 }, life: 1 });
     wet.step(DT, { bean: IDLE });
     expect(wet.kids.bean.slow).toBe(0);
-    expect(new World('easy', 'be', seeded(1), { outfits: { be: 'be-5' } }).kids.be.maxHearts).toBe(MODES.easy.kidHearts + 1);
+    expect(new World('be', seeded(1), { outfits: { be: 'be-5' } }).kids.be.maxHearts).toBe(RULES.kidHearts + 1);
   });
 });
 
 describe('special moves', () => {
   const ready = (hero: 'bean' | 'be', apart: boolean) => {
-    const w = new World('challenge', hero, seeded(2));
+    const w = new World(hero, seeded(2));
     Object.assign(w, { queue: [], bossTimer: 0 });
     w.kids[hero].pos = { x: 5, y: 6 };
     w.kids[hero === 'bean' ? 'be' : 'bean'].pos = apart ? { x: 0.6, y: 5.2 } : { x: 5.8, y: 6 };
@@ -499,9 +494,10 @@ describe('special moves', () => {
 
 describe('Mom and Dad', () => {
   const run = (w: World, seconds: number) => { for (let i = 0; i < seconds * 60; i++) w.step(DT, { bean: IDLE, be: IDLE }); };
+  const homeOf = (form: FormId): PlaceId => (helpersOf('garden').some((p) => p === FORMS[form].who) ? 'garden' : 'school');
   /** A parent in a chosen outfit, with one sturdy visitor in the yard. */
   function helped(form: FormId, kind: VisitorKind = 'zombie', hp = 1000) {
-    const w = quiet('challenge');
+    const w = quiet(1, { place: homeOf(form) });
     const e = w.addEnemy(kind);
     Object.assign(e, { hp, maxHp: hp, pos: { x: 5.5, y: 6 }, entry: { x: 5.5, y: 7.4 }, state: 'approach' });
     w.love = 1;
@@ -519,20 +515,31 @@ describe('Mom and Dad', () => {
     w.love = 0.9;
     expect(w.call('mom')).toBe(false);
     w.love = 1;
-    w.step(DT, { bean: { ...IDLE, call: 'mom' }, be: IDLE });
+    w.step(DT, { bean: { ...IDLE, call: 1 }, be: IDLE });
     expect(w.guardian?.who).toBe('mom');
     expect(w.love).toBe(0);
     expect(w.call('dad')).toBe(false); // one at a time
   });
 
-  it('never wear the same outfit twice in a row, and wear all three', () => {
-    for (const who of ['dad', 'mom'] as ParentId[]) {
-      const w = quiet();
+  it('never wear the same outfit twice in a row, and wear all of them', () => {
+    for (const who of ['dad', 'mom', 'sir', 'miss'] as ParentId[]) {
+      const w = quiet(1, { place: ['dad', 'mom'].includes(who) ? 'garden' : 'school' });
       w.addEnemy('dog');
       const worn: FormId[] = [];
       for (let i = 0; i < 40; i++) { w.guardian = null; w.love = 1; w.call(who); worn.push(w.guardian!.form); }
       expect(worn.every((f, i) => FORMS[f].who === who && f !== worn[i - 1])).toBe(true);
-      expect(new Set(worn).size).toBe(3);
+      expect(new Set(worn).size).toBe(FORM_IDS.filter((f) => FORMS[f].who === who).length);
+    }
+  });
+
+  it('stay at home while the teachers help in the School Yard', () => {
+    for (const place of PLACE_IDS) {
+      const w = quiet(1, { place });
+      w.addEnemy('dog');
+      for (const who of ['dad', 'mom', 'sir', 'miss'] as ParentId[]) {
+        Object.assign(w, { love: 1, guardian: null });
+        expect(w.call(who)).toBe((place === 'school') === (who === 'sir' || who === 'miss'));
+      }
     }
   });
 
@@ -555,7 +562,7 @@ describe('Mom and Dad', () => {
   });
 
   it.each(FORM_IDS)('%s is a big help against a boss but does not win alone', (form) => {
-    const w = quiet('easy');
+    const w = quiet(1, { place: homeOf(form) });
     w.fence = { hearts: 99, max: 99 };
     const boss = w.addEnemy('trash');
     Object.assign(boss, { pos: { x: 5.5, y: 6 }, state: 'boss' });
@@ -570,7 +577,7 @@ describe('Mom and Dad', () => {
   });
 
   it.each(FORM_IDS.flatMap((f) => [1, 2, 3, 4].map((seed) => [f, seed] as const)))('%s keeps moving, runs out over the fence and visits everybody (%i)', (form, seed) => {
-    const w = quiet('challenge', seed);
+    const w = quiet(seed, { place: homeOf(form) });
     const spots = [{ x: 1.5 + seed * 0.8, y: 8.6 }, { x: 4.5 + seed * 0.4, y: 6.6 - seed * 0.5 }, { x: 8.7, y: 1.5 + seed }];
     const foes = spots.map(() => Object.assign(w.addEnemy('zombie'), { hp: 1000, maxHp: 1000 }));
     w.love = 1;
@@ -599,11 +606,11 @@ describe('Mom and Dad', () => {
   });
 
   it('can be called about once in every wave', () => {
-    const w = new World('easy', 'bean', seeded(5));
+    const w = new World('bean', seeded(5));
     w.fence = { hearts: 999, max: 999 };
     let calls = 0;
     for (let i = 0; i < 60 * 1500 && w.phase !== 'won'; i++) {
-      w.step(DT, { bean: { ...IDLE, call: 'dad' } });
+      w.step(DT, { bean: { ...IDLE, call: 0 } });
       calls += w.takeEvents().filter((e) => e.type === 'guardian').length;
       if (w.phase === 'cleared') w.nextWave();
     }
@@ -620,7 +627,7 @@ describe('stars and bonus rounds', () => {
     return w;
   };
   it('come for finishing, for a strong fence and for the special move', () => {
-    expect([finish(0, true), finish(1), finish(2, true), finish(2)].map((w) => w.stars[0])).toEqual([3, 2, 2, 1]);
+    expect([finish(0, true), finish(STARS.fenceLoss), finish(STARS.fenceLoss + 1, true), finish(STARS.fenceLoss + 1)].map((w) => w.stars[0])).toEqual([3, 2, 2, 1]);
   });
   it.each(Object.entries(BONUS.after))('after wave index %s comes a round of %s', (wave, kind) => {
     const w = quiet();
@@ -641,43 +648,31 @@ describe('stars and bonus rounds', () => {
 describe('balance', () => {
   const seeds = Array.from({ length: 8 }, (_, i) => i + 10);
 
-  it('Easy: a so-so player wins and finds every weapon', () => {
-    const runs = seeds.map((s) => playAll('easy', s, casual));
-    report('easy', runs);
+  it.each(PLACE_IDS)('%s: a so-so player who holds the button wins and finds every weapon', (place) => {
+    const runs = seeds.slice(0, 4).map((s) => playAll(s, casual, true, place));
+    report(`${place} button`, runs);
     for (const r of runs) {
-      expect(r.w.phase).toBe('won');
-      expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(1);
-      expect(r.met.size).toBe(castOf('garden').length + 1); // and the balloons
+      expect([r.w.phase, r.timeouts[0]]).toEqual(['won', 0]);
+      expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(3);
       expect(Object.keys(r.w.arsenal)).toHaveLength(WEAPON_IDS.length);
     }
+    // Everybody comes. Only the helpers that a boss calls may be missing: some bosses are beaten before they call anyone.
+    const met = new Set(runs.flatMap((r) => [...r.met]));
+    expect([...PLACES[place].waves.flat(), ...PLACES[place].bosses, 'balloon'].filter((k) => !met.has(k as VisitorKind))).toEqual([]);
   });
 
-  it('Easy: a child who never moves or shops still gets past the first wave', () => {
-    const runs = seeds.map((s) => playAll('easy', s, () => IDLE, false));
-    report('easy idle', runs);
-    for (const r of runs) expect([r.w.phase, r.timeouts[0]]).toEqual(['won', 0]);
-  });
-
-  it.each(PLACE_IDS)('%s can be won in both modes, and wave 1 is kind', (place) => {
-    const easy = seeds.slice(0, 4).map((s) => playAll('easy', s, casual, true, place));
-    const hard = seeds.slice(0, 4).map((s) => playAll('challenge', s, handAimed(s), true, place));
-    report(place + ' easy', easy);
-    report(place + ' challenge', hard);
-    for (const r of [...easy, ...hard]) expect([r.w.phase, r.timeouts[0]]).toEqual(['won', 0]);
-    for (const r of easy) expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(1);
-    for (const r of hard) expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(4);
-  });
-
-  it('Challenge: hard but fair, and nobody is stuck in wave 1', () => {
-    const hand = seeds.map((s) => playAll('challenge', s, handAimed(s)));
-    report('challenge', hand);
-    for (const r of hand) {
-      expect(r.w.phase).toBe('won');
-      expect(r.timeouts[0]).toBe(0);
+  it.each(PLACE_IDS)('%s: hard but fair when aiming by hand, and nobody is stuck in wave 1', (place) => {
+    const runs = seeds.slice(0, place === 'garden' ? 8 : 4).map((s) => playAll(s, handAimed(s), true, place));
+    report(`${place} by hand`, runs);
+    for (const r of runs) {
+      expect([r.w.phase, r.timeouts[0]]).toEqual(['won', 0]);
       expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(4);
     }
-    const lazy = seeds.map((s) => playAll('challenge', s, () => HOLD_FIRE)); // stands still, holds the fire key
-    report('challenge standing still', lazy);
-    for (const r of lazy) expect([r.w.phase, r.timeouts[0] <= 1]).toEqual(['won', true]);
+  });
+
+  it('a child who only stands still and holds the button still gets through', () => {
+    const runs = seeds.map((s) => playAll(s, () => HOLD_FIRE));
+    report('standing still', runs);
+    for (const r of runs) expect([r.w.phase, r.timeouts[0] <= 1]).toEqual(['won', true]);
   });
 });

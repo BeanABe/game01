@@ -6,3 +6,10 @@ Origins/
 *.log
 playtest-shots/
 __pycache__/
+# The 3D library: the scripts are here, the built files stay on the local machine. npm run pack-models makes the small copies the game uses.
+art3d/blend/
+art3d/glb/
+art3d/pictures/
+art3d/Chars_guide.md
+# Cut-outs and drawings between the original cards and their models.
+art3d/cards/

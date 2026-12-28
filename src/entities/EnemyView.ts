@@ -1,156 +1,236 @@
 // Author: Vu Le Minh
+// One visitor: which movement it shows in every situation, and the marks around it.
 import * as Phaser from 'phaser';
-import { BOSS, BOSSES, ENEMY, FORMS, VISITORS, castOf, type VisitorKind } from '../config/tuning';
-import type { Enemy } from '../logic/types';
-import { SPARKS } from './effects';
+import { visitorModel } from '../config/models';
+import { BOSS, BOSSES, ENEMY, FORMS, VISITORS, type VisitorKind } from '../config/tuning';
+import type { Enemy, Vec } from '../logic/types';
+import { Actor, turnOf, type Move } from '../three/Actor';
+import { boxOf } from '../three/models';
+import type { Stage } from '../three/Stage';
 import { depthOf, toScreen } from './iso';
 
-/** scale, how far it rocks, how high it hops, steps per second, drawn facing right?
- *  floats: height above the ground; rolls: tumbles over when it charges */
-export const LOOK: Record<VisitorKind, { scale: number; rock: number; hop: number; pace: number; right: boolean; floats?: number; rolls?: true }> = {
-  dog: { scale: 0.56, rock: 0.07, hop: 7, pace: 13, right: true },
-  cat: { scale: 0.52, rock: 0.05, hop: 4, pace: 11, right: true },
-  thief: { scale: 0.48, rock: 0.08, hop: 4, pace: 8, right: true },
-  dizzy: { scale: 0.48, rock: 0.24, hop: 3, pace: 5, right: false },
-  thug: { scale: 0.54, rock: 0.07, hop: 3, pace: 6, right: true },
-  alien: { scale: 0.48, rock: 0.05, hop: 0, pace: 3, right: true, floats: 22 },
-  zombie: { scale: 0.48, rock: 0.1, hop: 2, pace: 5, right: false },
-  jelly: { scale: 0.17, rock: 0.04, hop: 14, pace: 7, right: true },
-  balloon: { scale: 0.6, rock: 0.08, hop: 6, pace: 3, right: true },
-  slime: { scale: 0.46, rock: 0.03, hop: 22, pace: 5, right: true },
-  trash: { scale: 0.46, rock: 0.07, hop: 5, pace: 7, right: true },
-  pumpkin: { scale: 0.46, rock: 0.09, hop: 7, pace: 7, right: true, rolls: true },
-  ufo: { scale: 0.5, rock: 0.05, hop: 0, pace: 2, right: true, floats: 46 },
-  robot: { scale: 0.5, rock: 0.04, hop: 5, pace: 6, right: true },
-  frostling: { scale: 0.5, rock: 0.04, hop: 14, pace: 7, right: true },
-  imp: { scale: 0.52, rock: 0.09, hop: 9, pace: 10, right: true },
-  fox: { scale: 0.52, rock: 0.05, hop: 7, pace: 13, right: false },
-  penguin: { scale: 0.48, rock: 0.13, hop: 3, pace: 8, right: true },
-  spirit: { scale: 0.5, rock: 0.06, hop: 0, pace: 3, right: false, floats: 24 },
-  bear: { scale: 0.54, rock: 0.07, hop: 4, pace: 6, right: true },
-  frostking: { scale: 0.92, rock: 0.03, hop: 22, pace: 5, right: true },
-  snowman: { scale: 0.64, rock: 0.05, hop: 12, pace: 6, right: true },
-  yeti: { scale: 0.76, rock: 0.08, hop: 9, pace: 8, right: true, rolls: true },
-  golem: { scale: 0.72, rock: 0.05, hop: 4, pace: 5, right: true },
-  snowbot: { scale: 0.6, rock: 0.02, hop: 2, pace: 12, right: true },
-};
-
-const BALLOONS = [0xff7b7b, 0x6fc3f2, 0x8fdc6b, 0xf7cf55, 0xd59bf0];
-const PALE = new Set(castOf('snow')); // white fur turns blue all over with the usual tint
 const isBig = (kind: VisitorKind) => kind in BOSSES;
+/** Small visitors are drawn a little bigger than life next to the house, so that children see them well. */
+const SIZE: Partial<Record<VisitorKind, number>> = {
+  dog: 1.55, cat: 1.5, fox: 1.5, jelly: 1.35, frostling: 1.4, balloon: 1.35, thug: 1.25, bear: 1.25, waffle: 1.25, thief: 1.3, dizzy: 1.35, zombie: 1.35, eraser: 1.3, cookie: 1.3, donut: 1.25, pudding: 1.4,
+  kappa: 1.3, rainboy: 1.35, terubozu: 1.3, kasa: 1.2, toad: 1.25, amabie: 1.35, sawagani: 1.3, umibozu: 1.2, namazu: 1.25,
+  slime: 1.15, frostking: 1.15, ufo: 1.15, snowman: 1.05, yeti: 1.15, golem: 1.1, snowbot: 1.05, robot: 1.1, trash: 1.2, pumpkin: 1.15, bellmecha: 1.15, cakeking: 1.05, aquadragon: 1.1,
+  nurikabe: 1.3, azuki: 1.3, moonface: 1.3, karakasa: 1.25, kodama: 1.35, yatai: 1.25, andon: 1,
+};
+export const sizeOf = (kind: VisitorKind) => SIZE[kind] ?? 1.4;
+/** How fast the legs go for one tile per second. */
+const PACE = 0.95;
 
 export class EnemyView {
-  private shadow: Phaser.GameObjects.Image;
-  private body: Phaser.GameObjects.Image;
+  private actor: Actor;
+  private size: number;
+  private high: number;
+  private wide: number;
   private loot: Phaser.GameObjects.Image;
   private stars: Phaser.GameObjects.Image;
   private bar: Phaser.GameObjects.Graphics;
   private lane: Phaser.GameObjects.Graphics;
-  private bubble: Phaser.GameObjects.Image;
-  private ice: Phaser.GameObjects.Image;
-  private bits: Phaser.GameObjects.Image[]; // flames, petals and so on around the body
+  private smoke = 0; // seconds until the next flame or feather
+  private roaring = 0;
+  private steps = 0;
   private flash = 0;
-  private left: boolean;
-  private lastX: number | null = null;
+  private jolt = 0; // seconds left of the jump after a hit
+  private calm = 0; // seconds until it may jump again
+  private blow = 0; // seconds left of a bump or a throw
+  private last: Vec | null = null;
+  private speed = 0;
+  private heading = 0;
+  private lastTimer = 0;
+  private lastAct: string | null = null;
+  private spin = 0;
 
-  constructor(scene: Phaser.Scene, private kind: VisitorKind) {
-    this.shadow = scene.add.image(0, 0, 'shadow').setScale(isBig(kind) ? 2.1 : VISITORS[kind].heavy ? 1.2 : 0.95);
-    this.body = scene.add.image(0, 0, kind).setOrigin(0.5, 0.97);
+  constructor(scene: Phaser.Scene, private stage: Stage, private kind: VisitorKind, id: number) {
+    const name = visitorModel(kind, id);
+    this.size = sizeOf(kind);
+    this.actor = new Actor(name, { size: this.size });
+    const box = boxOf(name);
+    this.high = box.max.y * this.size;
+    this.wide = Math.min(box.max.x - box.min.x, 1.7) * this.size * 79;
+    stage.add(this.actor.group);
     this.loot = scene.add.image(0, 0, 'coin').setScale(0.32).setVisible(false);
     this.stars = scene.add.image(0, 0, 'spiral').setVisible(false);
     this.bar = scene.add.graphics();
     this.lane = scene.add.graphics().setDepth(21);
-    this.bubble = scene.add.image(0, 0, 'bubble-ball').setVisible(false);
-    this.ice = scene.add.image(0, 0, 'ice-block').setOrigin(0.5, 1).setVisible(false);
-    this.bits = [0, 1, 2].map(() => scene.add.image(0, 0, 'flame').setVisible(false));
-    this.left = false;
   }
 
-  get faceLeft() { return this.left; }
+  /** Which way it looks, for whoever takes over from here. */
+  get turn() { return this.actor.turn; }
 
-  hit() { this.flash = 0.14; }
+  isAt(kind: VisitorKind, at: Vec) { return kind === this.kind && !!this.last && Math.hypot(this.last.x - at.x, this.last.y - at.y) < 0.3; }
+
+  /** The way a boss says hello. */
+  roar(seconds: number) {
+    this.roaring = seconds;
+    this.actor.restart('attack', seconds * 0.8);
+    this.actor.squash(4);
+  }
+
+  hit() {
+    this.flash = 0.12;
+    this.actor.squash(isBig(this.kind) ? 1.4 : 7);
+    if (this.calm > 0 || this.blow > 0 || isBig(this.kind)) return;
+    this.jolt = 0.3;
+    this.calm = 0.75;
+    this.actor.restart('hurt', 0.45);
+  }
 
   update(e: Enemy, dt: number) {
-    const look = LOOK[this.kind];
-    this.flash = Math.max(0, this.flash - dt);
-    const p = toScreen(e.pos);
-    const dx = this.lastX === null ? (e.outward.x ? -1 : 1) : p.x - this.lastX;
-    if (Math.abs(dx) > 0.12 && this.flash === 0) this.left = dx < 0;
-    if (e.state === 'ram') this.left = e.outward.x > 0; // face the fence
-    this.lastX = p.x;
+    for (const k of ['flash', 'jolt', 'calm', 'blow', 'roaring'] as const) this[k] = Math.max(0, this[k] - dt);
+    if (this.last && dt > 0) {
+      const step = { x: e.pos.x - this.last.x, y: e.pos.y - this.last.y };
+      const v = Math.hypot(step.x, step.y) / dt;
+      this.speed += (v - this.speed) * Math.min(1, dt * 10);
+      if (v > 0.15 && this.flash === 0) this.heading = turnOf(step);
+    } else if (!this.last) this.heading = turnOf({ x: -e.outward.x, y: -e.outward.y });
+    this.last = { ...e.pos };
 
-    const still = e.stun > 0 || e.state === 'steal';
-    const step = still ? 0 : Math.sin(e.age * look.pace);
-    let lift = Math.abs(step) * look.hop;
-    if (look.floats) lift = look.floats + Math.sin(e.age * 2.7) * 7;
-    if (this.kind === 'balloon') lift = 38 + Math.sin(e.age * 3) * 8;
-    if (e.bubble > 0) lift += 16 + Math.sin(e.age * 5) * 4 + Math.min(1, e.bubble * 2) * 8;
-    if (e.state === 'climbIn' || e.state === 'climbOut') lift += Math.sin((e.timer / ENEMY.climbTime) * Math.PI) * 62;
-    const lunge = e.state === 'ram' && e.timer < 0.25 && !still ? (0.25 - e.timer) * 60 : 0;
-    const depth = depthOf(e.pos);
-    let [wide, tall] = [1 + Math.abs(step) * 0.03, 1 - Math.abs(step) * 0.04];
-    let turn = step * look.rock;
     const b = e.boss;
-    if (b && !still) {
-      const wound = b.act ? Phaser.Math.Clamp(1 - b.wind / b.windTotal, 0, 1) : 0;
-      if (b.act === 'stomp') { // up in the air, then down with a bang
-        lift += Math.sin(wound * Math.PI) * 90;
-        if (wound > 0.8) { wide *= 1.12; tall *= 0.85; }
-      } else if (b.act === 'charge') {
-        if (b.wind > 0) { wide *= 1 + wound * 0.12; tall *= 1 - wound * 0.14; turn = Math.sin(e.age * 40) * 0.03; } // crouches and shivers
-        else turn = look.rolls ? this.body.rotation + (this.left ? -1 : 1) * dt * 14 : (this.left ? -0.25 : 0.25);
-      }
-    }
-    if (e.state === 'ram' && b && !still) {
-      const t = 1 - Math.min(1, e.timer / 0.7);
-      lift += Math.sin(t * Math.PI) * 60;
-    }
-    this.drawLane(e, p);
+    const still = e.stun > 0;
     const fx = e.fx?.kind;
-    if (fx) { // what Mom or Dad's weapon does to it, softer on a boss
-      const k = Math.min(1, e.fx!.time * 4, (FORMS[fx].time - e.fx!.time) * 8 + 0.3) * (b ? 0.4 : 1);
-      if (fx === 'laser') { wide *= 1 - 0.45 * k; tall *= 1 - 0.45 * k; turn += Math.sin(e.age * 50) * 0.05; }
-      if (fx === 'pan') { wide *= 1 + 0.4 * k; tall *= 1 - 0.58 * k; lift = 0; }
-      if (fx === 'shuttle') turn += Math.sin(e.age * 16) * 0.35 * k;
-      if (fx === 'fire') { lift += Math.abs(Math.sin(e.age * 13)) * 20 * k; turn += Math.sin(e.age * 26) * 0.08; }
+    const { actor } = this;
+    let lift = this.kind === 'balloon' ? 0.55 + Math.sin(e.age * 3) * 0.1 : 0;
+    if (e.bubble > 0) lift += 0.25 + Math.sin(e.age * 5) * 0.06 + Math.min(1, e.bubble * 2) * 0.12;
+    if (e.state === 'climbIn' || e.state === 'climbOut') lift += Math.sin((e.timer / ENEMY.climbTime) * Math.PI) * 0.95;
+    let [wide, tall, lean] = [1, 1, 0];
+    let goal = this.heading;
+    let push = 0;
+
+    // ---- the movement for what it is doing
+    let move: Move = { name: 'walk', pace: Phaser.Math.Clamp((this.speed / this.size) * PACE, 0.7, 2.6) };
+    if (['steal', 'hover', 'drift'].includes(e.state) || this.speed < 0.12) move = { name: 'idle' };
+    if (e.state === 'ram') {
+      goal = turnOf({ x: -e.outward.x, y: -e.outward.y });
+      // The timer jumps up at every bump: that is the moment to hit.
+      if (e.timer > this.lastTimer + 0.5 && !still) { this.blow = 0.5; actor.restart('attack', 0.55); }
+      // Leans back and crouches, then throws itself against the fence.
+      const wind = still || this.blow > 0.2 ? 0 : Phaser.Math.Clamp((0.5 - e.timer) / 0.36, 0, 1);
+      const lunge = this.blow > 0.3 ? Math.sin(((0.5 - this.blow) / 0.2) * Math.PI) : 0;
+      push = lunge * 0.34 - wind * 0.2;
+      wide *= 1 + wind * 0.08;
+      tall *= 1 - wind * 0.15;
+      lean = wind * Math.sin(e.age * 46) * 0.03;
+      if (b && !still) lift += Math.sin((1 - Math.min(1, e.timer / 0.7)) * Math.PI) * 0.9;
     }
-    const y = p.y - lift - lunge * 0.5;
+    this.lastTimer = e.timer;
+    if (b) {
+      if (b.act !== this.lastAct && b.act) {
+        if (b.act === 'stomp') actor.restart('jump', b.windTotal * 1.05);
+        else if (b.act !== 'charge') { this.blow = Math.min(1, b.windTotal); actor.restart('attack', Math.min(1.1, b.windTotal)); }
+      }
+      this.lastAct = b.act;
+      const wound = b.act ? Phaser.Math.Clamp(1 - b.wind / b.windTotal, 0, 1) : 0;
+      if (b.act && b.act !== 'stomp' && b.act !== 'charge') { // deep breath, then up on the toes
+        const breath = Math.sin(Math.min(1, wound * 1.25) * Math.PI * 1.5) * 0.12;
+        wide *= 1 + breath * 0.6;
+        tall *= 1 - breath;
+      }
+      if (b.act === 'stomp') { move = { name: 'jump', blend: 30 }; lift += Math.sin(wound * Math.PI) * 0.7; }
+      if (b.act === 'charge') {
+        if (b.lane) goal = turnOf({ x: b.lane.x - e.pos.x, y: b.lane.y - e.pos.y });
+        if (b.wind > 0) { wide = 1 + wound * 0.12; tall = 1 - wound * 0.14; lean = Math.sin(e.age * 40) * 0.03; move = { name: 'idle' }; } // crouches and shivers
+        else move = actor.can('roll') ? { name: 'roll', pace: 1.3, blend: 20 } : { name: 'walk', pace: 2.6 };
+      } else if (this.speed < 0.3 && e.state === 'boss') goal = Math.PI / 4; // looks at the viewer
+    }
+    if (this.blow > 0 && move.name !== 'jump') move = { name: 'attack', blend: 30 };
+    if (still) { move = { name: 'idle', pace: 1.6 }; goal = actor.turn; lean = Math.sin(e.age * 6) * 0.12; }
+    if (this.jolt > 0) move = { name: 'hurt', blend: 30 };
+    if (this.roaring > 0) {
+      move = { name: 'attack', blend: 30 };
+      goal = Math.PI / 4;
+      const swell = Math.sin(Math.min(1, this.roaring * 2.5) * (Math.PI / 2));
+      tall *= 1 + 0.12 * swell;
+      wide *= 1 + 0.05 * swell + Math.sin(e.age * 60 + this.roaring * 70) * 0.012;
+    }
+    if (move.name === 'walk') { // hops and waddles along
+      const step = actor.phase('walk');
+      lift += Math.abs(Math.sin(step * Math.PI * 2)) * 0.05 * this.size;
+      lean += Math.sin(step * Math.PI * 2) * (b ? 0.045 : 0.06);
+      if (Math.floor(step * 2) !== this.steps) { this.steps = Math.floor(step * 2); if (b) this.stage.fx.spray('dust', { x: e.pos.x, y: 0.1, z: e.pos.y }, { count: 3, reach: 0.7, size: 0.3, time: 0.45, up: 0.2 }); }
+    }
+    if (e.slow > 0 && move.pace) move.pace *= 0.6;
+    if (fx === 'ice' || fx === 'ruler') move = { ...move, pace: 0 };
 
-    this.shadow.setPosition(p.x, p.y).setDepth(20);
-    this.body.setPosition(p.x + (this.left ? -lunge : lunge), y).setDepth(depth)
-      .setFlipX(this.left === look.right)
-      .setRotation(turn + (this.flash > 0 ? (b ? 0.03 : 0.16) * (this.left ? -1 : 1) : 0))
-      .setScale(look.scale * wide, look.scale * tall);
-    if (fx === 'ice') this.body.setTint(0x9fdcff);
-    else if (fx === 'laser') this.body.setTint(Math.sin(e.age * 40) > 0 ? 0x5fe9f5 : 0xc8fbff);
-    else if (fx === 'fire') this.body.setTint(Math.sin(e.age * 20) > 0 ? 0xff9a6b : 0xffcf9a);
-    else if (this.flash > 0) this.body.setTint(PALE.has(this.kind) ? 0xd9f0ff : 0x9fdcff);
-    else if (e.slow > 0) this.body.setTint(0xd8c8ff);
-    else if (b && e.hp < e.maxHp / 2 && Math.sin(e.age * 7) > 0) this.body.setTint(0xffc2b0); // angry
-    else if (this.kind === 'balloon') this.body.setTint(BALLOONS[e.id % BALLOONS.length]);
-    else this.body.clearTint();
+    // ---- what a grown-up's weapon does to it, softer on a boss
+    if (fx) {
+      const k = Math.min(1, e.fx!.time * 4, (FORMS[fx].time - e.fx!.time) * 8 + 0.3) * (b ? 0.4 : 1);
+      if (fx === 'laser') { wide *= 1 - 0.45 * k; tall *= 1 - 0.45 * k; lean += Math.sin(e.age * 50) * 0.05; }
+      if (fx === 'pan') { wide *= 1 + 0.4 * k; tall *= 1 - 0.58 * k; lift = 0; }
+      if (fx === 'shuttle' || fx === 'slugger') this.spin += dt * 9 * k;
+      if (fx === 'ruler') { wide *= 1 - 0.24 * k; tall *= 1 + 0.24 * k; } // stands up straight
+      if (fx === 'chalk') lean += Math.sin(e.age * 38) * 0.05 * k;
+      if (fx === 'fire') { lift += Math.abs(Math.sin(e.age * 13)) * 0.28 * k; lean += Math.sin(e.age * 26) * 0.08; }
+    } else this.spin = 0;
 
-    const top = y - this.body.displayHeight;
-    const round = Math.max(this.body.displayWidth, this.body.displayHeight) * 1.25;
-    this.ice.setVisible(fx === 'ice').setPosition(p.x, y + 8).setDepth(depth + 0.06).setAlpha(b ? 0.6 : 0.85)
-      .setDisplaySize(this.body.displayWidth * 1.15, this.body.displayHeight * 1.12);
-    this.bits.forEach((bit, i) => {
-      bit.setVisible(!!fx && fx !== 'ice' && fx !== 'pan');
-      if (!bit.visible) return;
-      const a = e.age * (fx === 'fire' ? 0 : 4) + (i * Math.PI * 2) / 3;
-      const [w, h] = [this.body.displayWidth, this.body.displayHeight];
-      bit.setTexture(SPARKS[fx!]).setDepth(depth + 0.07);
-      if (fx === 'fire') bit.setOrigin(0.5, 1).setPosition(p.x + (i - 1) * w * 0.27, top + h * (0.13 + 0.06 * (i % 2))).setScale((b ? 1.25 : 0.7) * (0.85 + Math.sin(e.age * 17 + i * 2) * 0.2)).setRotation(Math.sin(e.age * 9 + i) * 0.15);
-      else bit.setOrigin(0.5).setPosition(p.x + Math.cos(a) * w * 0.55, top + h * 0.4 + Math.sin(a) * h * 0.18).setScale(b ? 1 : 0.7).setRotation(a);
-    });
-    this.bubble.setVisible(e.bubble > 0).setPosition(p.x, y - this.body.displayHeight * 0.48).setDisplaySize(round, round).setDepth(depth + 0.05);
-    this.loot.setVisible(e.loot > 0).setPosition(p.x, top - 16).setDepth(depth + 0.1);
-    this.stars.setVisible(e.stun > 0 || e.slow > 0).setPosition(p.x, top - 4).setRotation(Math.sin(e.age * 6) * 0.3).setDepth(depth + 0.1);
-    this.bar.clear();
-    if (e.hp < e.maxHp && e.hp > 0 && !b) { // a boss has its own big bar
-      const w = VISITORS[this.kind].heavy ? 64 : 44;
-      this.bar.setDepth(depth + 0.1).fillStyle(0x4a3528).fillRoundedRect(p.x - w / 2 - 2, top - 14, w + 4, 10, 5);
-      this.bar.fillStyle(0x7ed957).fillRoundedRect(p.x - w / 2, top - 12, Math.max(6, (w * e.hp) / e.maxHp), 6, 3);
+    const { figure, look } = actor;
+    actor.face(goal, dt, b ? 7 : 11);
+    if (this.spin) figure.rotation.y = actor.turn + this.spin;
+    figure.rotation.z = lean;
+    figure.scale.set(wide, tall, wide);
+    actor.at({ x: e.pos.x - e.outward.x * push, y: e.pos.y - e.outward.y * push }, lift);
+    actor.play([move], dt);
+
+    look.tint.setRGB(1, 1, 1);
+    look.wash.set(1, 1, 1, 0);
+    if (fx === 'ice') look.wash.set(0.36, 0.75, 1, 0.5);
+    else if (fx === 'laser') look.wash.set(0.2, 0.85, 0.95, Math.sin(e.age * 40) > 0 ? 0.6 : 0.3);
+    else if (fx === 'fire') look.wash.set(1, 0.25, 0.05, Math.sin(e.age * 20) > 0 ? 0.4 : 0.2);
+    else if (fx === 'squirter') look.wash.set(0.3, 0.62, 1, 0.34);
+    else if (fx === 'chalk') look.wash.set(1, 1, 1, 0.55);
+    else if (this.flash > 0) look.wash.set(1, 1, 1, b ? 0.22 : 0.45);
+    else if (e.slow > 0) look.wash.set(0.55, 0.4, 1, 0.25);
+    else if (b && e.hp < e.maxHp / 2 && Math.sin(e.age * 7) > 0) look.wash.set(1, 0.12, 0.05, 0.18); // angry
+
+    this.wrapped(e, lift, tall, dt);
+    this.marks(e, lift, tall);
+    this.drawLane(e, toScreen(e.pos));
+  }
+
+  /** Bubble, ice, flames and feathers around the body. */
+  private wrapped(e: Enemy, lift: number, tall: number, dt: number) {
+    const { fx: show } = this.stage;
+    const high = this.high * tall;
+    const middle = { x: e.pos.x, y: lift + high * 0.5, z: e.pos.y };
+    const girth = this.wide / 79;
+    if (e.bubble > 0) {
+      const wobble = Math.sin(e.age * 9) * 0.03;
+      const r = Math.max(girth, high) * 1.32 * Math.min(1, 0.4 + e.age * 4);
+      show.show('bubble', middle, { size: [r * (1 + wobble), r * (1 - wobble), r * (1 + wobble)], color: 0xbfe6ff });
+    }
+    const fx = e.fx?.kind;
+    if (!fx) return;
+    const big = e.boss ? 1.5 : 1;
+    if (fx === 'ice') show.show('ice', { x: e.pos.x, y: lift, z: e.pos.y }, { size: [girth * 1.25, high * 1.05, girth * 1.25], color: 0x9fdcff, turn: e.id, alpha: 0.95 });
+    this.smoke -= dt;
+    if (this.smoke > 0) return;
+    this.smoke = fx === 'fire' ? 0.035 : 0.09;
+    const a = e.age * 7;
+    const side = { x: e.pos.x + Math.cos(a) * girth * 0.45, y: lift + high * (0.25 + 0.6 * Math.random()), z: e.pos.y + Math.sin(a) * girth * 0.45 };
+    if (fx === 'fire') {
+      show.spray('flame', { ...side, y: lift + high * (0.3 + 0.6 * Math.random()) }, { count: 1, reach: 0.25, size: 0.42 * big, time: 0.5, up: 1.4 });
+      show.halo(middle, high * 2.2, 0xff8a30, 0.5);
+    } else if (fx !== 'pan') show.spray(({ shuttle: 'feather', sword: 'petal', laser: 'glint', ice: 'ice', slugger: 'star', squirter: 'water', ruler: 'star', chalk: 'snowdust' } as const)[fx], side, { count: 1, reach: 0.4, size: 0.22 * big, time: 0.6 });
+  }
+
+  /** The flat things around it: loot, stars and the health bar. */
+  private marks(e: Enemy, lift: number, tall: number) {
+    const { kind, loot, stars, bar } = this;
+    const depth = depthOf(e.pos);
+    const foot = this.stage.toScreen({ x: e.pos.x, y: lift, z: e.pos.y });
+    const { y: top } = this.stage.toScreen({ x: e.pos.x, y: lift + this.high * tall * 0.97, z: e.pos.y });
+    const { x } = foot;
+    const big = !!e.boss;
+    loot.setVisible(e.loot > 0).setPosition(x, top - 16).setDepth(depth + 0.1);
+    stars.setVisible(e.stun > 0 || e.slow > 0).setPosition(x, top - 6).setRotation(Math.sin(e.age * 6) * 0.3).setDepth(depth + 0.1);
+    bar.clear();
+    if (e.hp < e.maxHp && e.hp > 0 && !big) { // a boss has its own big bar
+      const long = VISITORS[kind].heavy ? 64 : 44;
+      bar.setDepth(depth + 0.1).fillStyle(0x4a3528).fillRoundedRect(x - long / 2 - 2, top - 16, long + 4, 10, 5);
+      bar.fillStyle(0x7ed957).fillRoundedRect(x - long / 2, top - 14, Math.max(6, (long * e.hp) / e.maxHp), 6, 3);
     }
   }
 
@@ -169,6 +249,7 @@ export class EnemyView {
   }
 
   destroy() {
-    for (const o of [this.shadow, this.body, this.loot, this.stars, this.bar, this.lane, this.bubble, this.ice, ...this.bits]) o.destroy();
+    this.actor.destroy();
+    for (const o of [this.loot, this.stars, this.bar, this.lane]) o.destroy();
   }
 }

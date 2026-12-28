@@ -1,66 +1,96 @@
 // Author: Vu Le Minh
-// Mom or Dad, as big as a boss: a body and a weapon arm that swings, plus a speech bubble.
+// Mom, Dad or a teacher, as big as a boss, with a weapon in the right hand and a speech bubble.
 import * as Phaser from 'phaser';
-import { PARENT_ART } from '../config/parents';
+import { MathUtils, Vector3, type Object3D } from 'three';
+import { parentModel, parentWeapon } from '../config/models';
 import { GUARDIAN, YARD, type FormId } from '../config/tuning';
 import type { Guardian, Vec } from '../logic/types';
+import { Actor, turnOf } from '../three/Actor';
+import type { Paint } from '../three/material';
+import { boxOf, discard, spawn } from '../three/models';
+import { edge } from '../view';
+import type { Stage } from '../three/Stage';
 import { depthOf, toScreen } from './iso';
 import { COLOR, label } from './look';
 
-const SCALE = 0.5;
-const GLOW: Record<FormId, number> = { shuttle: 0xffffff, sword: 0xffd978, laser: 0x7df3fa, pan: 0xffd978, fire: 0xff9a4a, ice: 0xa9e4ff };
-/** How far the arm winds up and swings, and how long that takes. */
-const SWING: Record<FormId, { back: number; out: number; time: number }> = {
-  shuttle: { back: 0.45, out: 1.1, time: 0.36 }, sword: { back: 0.5, out: 1.7, time: 0.38 }, laser: { back: 0, out: 0.75, time: 0.4 },
-  pan: { back: 0.4, out: 1.5, time: 0.42 }, fire: { back: 0.15, out: 0.42, time: 0.45 }, ice: { back: 0.15, out: 0.42, time: 0.45 },
+const SIZE = 1.95;
+const TOY = 1.25; // the weapon, compared with the hand
+const GLOW: Record<FormId, number> = { shuttle: 0xffffff, sword: 0xffd978, laser: 0x7df3fa, pan: 0xffd978, fire: 0xff9a4a, ice: 0xa9e4ff, slugger: 0xffd978, squirter: 0x9fdcff, ruler: 0xffe9a8, chalk: 0xffffff };
+const BLOW: Record<FormId, { move: string; time: number }> = {
+  shuttle: { move: 'swing', time: 0.42 }, sword: { move: 'swing', time: 0.4 }, pan: { move: 'swing', time: 0.46 },
+  laser: { move: 'shoot', time: 0.3 }, fire: { move: 'cheer', time: 0.5 }, ice: { move: 'cheer', time: 0.5 },
+  slugger: { move: 'swing', time: 0.46 }, ruler: { move: 'swing', time: 0.44 }, chalk: { move: 'swing', time: 0.34 }, squirter: { move: 'shoot', time: 0.22 },
 };
 
 export class GuardianView {
-  private shadow: Phaser.GameObjects.Image;
+  private actor: Actor;
+  private weapon: { root: Object3D; paint: Paint };
+  private tipAt: Vector3;
   private glow: Phaser.GameObjects.Image;
-  private doll: Phaser.GameObjects.Container;
-  private arm: Phaser.GameObjects.Image;
-  private legs: Phaser.GameObjects.Image[];
-  private walk = 0;
   private hop = 0;
   private bubble: Phaser.GameObjects.Container | null = null;
   private bubbleLeft = 0;
   private age = 0;
+  private steps = 0;
   private swing = 9; // seconds since the last blow began
-  private readonly weaponSide: 1 | -1; // where the weapon is in the picture
-  private flip = 1;
-  private head: Vec = { x: 640, y: 200 };
+  private pos: Vec = { x: 0, y: 0 };
+  private leaving = 0; // seconds since saying goodbye
+  private gone = false;
 
-  constructor(private scene: Phaser.Scene, readonly form: FormId) {
-    const art = PARENT_ART[form];
-    const put = (img: Phaser.GameObjects.Image, [x, y]: number[]) => img.setOrigin(x / img.width, y / img.height);
-    const body = put(scene.add.image(0, 0, `parent-${form}`), art.feet);
-    this.arm = put(scene.add.image(art.joint[0] - art.feet[0], art.joint[1] - art.feet[1], `parent-${form}-arm`), art.grip);
-    this.legs = art.legs.map(({ hip, top }, i) => put(scene.add.image(hip[0] - art.feet[0], hip[1] - art.feet[1], `parent-${form}-leg-${i ? 'r' : 'l'}`), top));
-    const trunk = art.front ? [body, ...this.legs] : [...this.legs, body];
-    this.doll = scene.add.container(0, 0, art.behind ? [this.arm, ...trunk] : [...trunk, this.arm]);
-    this.shadow = scene.add.image(0, 0, 'shadow').setDepth(20);
+  constructor(private scene: Phaser.Scene, private stage: Stage, readonly form: FormId, wave: number) {
+    this.actor = new Actor(parentModel(form), { size: SIZE, half: true });
+    const name = parentWeapon(form, wave);
+    this.weapon = spawn(name);
+    this.weapon.root.scale.setScalar(TOY);
+    this.actor.bones.gripR.add(this.weapon.root);
+    const { max } = boxOf(name);
+    this.tipAt = (max.y > max.z ? new Vector3(0, max.y, 0) : new Vector3(0, 0, max.z)).multiplyScalar(TOY);
+    stage.add(this.actor.group);
     this.glow = scene.add.image(0, 0, 'glow').setTint(GLOW[form]).setBlendMode(Phaser.BlendModes.ADD).setScale(1.5);
-    this.weaponSide = art.tip[0] + art.joint[0] < art.feet[0] ? -1 : 1;
   }
 
-  /** The tip of the weapon on the screen. */
-  tip(): Vec {
-    const { tip } = PARENT_ART[this.form];
-    const [c, s] = [Math.cos(this.arm.rotation), Math.sin(this.arm.rotation)];
-    const [x, y] = [this.arm.x + tip[0] * c - tip[1] * s, this.arm.y + tip[0] * s + tip[1] * c];
-    return { x: this.doll.x + x * this.doll.scaleX, y: this.doll.y + y * this.doll.scaleY };
+  /** The tip of the weapon in the yard. */
+  tip(): Vector3 {
+    const bone = this.actor.bones.gripR;
+    bone.updateWorldMatrix(true, false);
+    return bone.localToWorld(this.tipAt.clone());
   }
 
-  attack() { this.swing = 0; }
+  attack() {
+    this.swing = 0;
+    this.actor.squash(1.4);
+    const { move, time } = BLOW[this.form];
+    this.actor.restart(`${move}:high`, time);
+  }
 
-  say(text: string, seconds = 2.8) {
+  /** A round bubble for the kids, or a jagged one with red letters, shouted at the visitors. */
+  say(text: string, seconds = 2.8, shout = false) {
     this.bubble?.destroy();
-    const words = label(this.scene, 0, 0, text, 25);
-    const [w, h] = [words.width + 44, 58];
+    const words = label(this.scene, 0, 0, text, shout ? 34 : 25, shout ? '#d3201a' : undefined);
+    const [w, h] = shout ? [words.width * 1.2 + 90, 108] : [words.width + 44, 58];
     const g = this.scene.add.graphics();
+    if (shout) {
+      const points: Phaser.Math.Vector2[] = [];
+      const spikes = Math.round(w / 26);
+      for (let i = 0; i < spikes * 2; i++) {
+        const a = (i / (spikes * 2)) * Math.PI * 2;
+        const far = i % 2 ? 0.8 : 1 + Math.sin(i * 7) * 0.07;
+        // Between a box and an oval, so that the ends of the words stay inside.
+        const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.62;
+        points.push(new Phaser.Math.Vector2(round(Math.cos(a)) * (w / 2) * far, round(Math.sin(a)) * (h / 2) * far));
+      }
+      g.fillStyle(0xfff3a8).lineStyle(5, COLOR.outline).fillPoints(points, true).strokePoints(points, true, true);
+      g.fillTriangle(-15, h / 2 - 15, 15, h / 2 - 15, 0, h / 2 + 20).lineBetween(-14, h / 2 - 8, 0, h / 2 + 20).lineBetween(14, h / 2 - 8, 0, h / 2 + 20);
+      this.show(g, words, w, h, seconds);
+      this.scene.tweens.add({ targets: [g, words], x: 5, y: -3, duration: 45, yoyo: true, repeat: 9 });
+      return;
+    }
     g.fillStyle(0xffffff).lineStyle(4, COLOR.outline).fillRoundedRect(-w / 2, -h / 2, w, h, 26).strokeRoundedRect(-w / 2, -h / 2, w, h, 26);
     g.fillStyle(0xffffff).fillTriangle(-13, h / 2 - 5, 13, h / 2 - 5, 0, h / 2 + 17).lineBetween(-13, h / 2 - 1, 0, h / 2 + 17).lineBetween(13, h / 2 - 1, 0, h / 2 + 17);
+    this.show(g, words, w, h, seconds);
+  }
+
+  private show(g: Phaser.GameObjects.Graphics, words: Phaser.GameObjects.Text, w: number, h: number, seconds: number) {
     this.bubble = this.scene.add.container(0, 0, [g, words]).setSize(w, h).setDepth(760).setScale(0);
     this.scene.tweens.add({ targets: this.bubble, scale: 1, duration: 220, ease: 'Back.out' });
     this.bubbleLeft = seconds;
@@ -69,61 +99,55 @@ export class GuardianView {
 
   update(g: Guardian, dt: number) {
     this.age += dt;
-    const p = toScreen(g.pos);
+    this.swing += dt;
+    this.pos = { ...g.pos };
     const drop = Math.max(0, g.enter) / GUARDIAN.enter;
-    const to = toScreen({ x: g.pos.x + g.aim.x, y: g.pos.y + g.aim.y });
-    if (Math.abs(to.x - p.x) > 8) this.flip = (to.x > p.x ? 1 : -1) * this.weaponSide;
-    this.walk = g.moving ? this.walk + dt * 15 : 0;
-    const step = Math.sin(this.walk);
-    this.stepLegs(step, g.moving ? Math.cos(this.walk) : 0);
     // Over the fence in one big jump.
     const [fx, fy] = [Math.abs(g.pos.x - YARD.size), Math.abs(g.pos.y - YARD.size)];
     const gap = Math.min(g.pos.y < YARD.size + 0.5 ? fx : 9, g.pos.x < YARD.size + 0.5 ? fy : 9);
-    const jump = gap < 0.6 ? Math.cos((gap / 0.6) * (Math.PI / 2)) * 80 : 0;
+    const jump = gap < 0.6 ? Math.cos((gap / 0.6) * (Math.PI / 2)) * 1.2 : 0;
     this.hop += (jump - this.hop) * Math.min(1, dt * 22);
-    const breath = Math.sin(this.age * 3) * 0.012;
-    const lift = drop * drop * 520 + Math.abs(step) * 5 + this.hop;
-    const squash = drop === 0 ? Math.max(0, 0.18 - Math.max(0, this.age - GUARDIAN.enter)) : 0; // lands with bent knees
+    const lift = drop * drop * 7.5 + this.hop;
 
-    this.swing += dt;
-    const { back, out, time } = SWING[this.form];
-    const t = this.swing / time;
-    let turn = Math.sin(this.age * 2.4) * 0.04;
-    if (t < 1) turn = t < 0.25 ? -back * (t / 0.25) : t < 0.5 ? -back + (back + out) * ((t - 0.25) / 0.25) : out * (1 - (t - 0.5) / 0.5);
-    if (this.form === 'laser') turn = this.swing < 0.5 ? out : out * Math.max(0, 1 - (this.swing - 0.5) * 3); // keeps the light on
-    this.arm.setRotation(turn * this.weaponSide);
-
-    const lean = t < 1 ? Math.sin(t * Math.PI) * 0.09 * this.weaponSide : 0;
-    this.doll.setPosition(p.x, p.y - lift).setDepth(depthOf(g.pos)).setRotation((step * 0.05 + lean) * this.flip)
-      .setScale(SCALE * this.flip * (1 + squash), SCALE * (1 + breath - squash));
-    this.shadow.setPosition(p.x, p.y).setScale(2 * (1 - drop * 0.6)).setAlpha(1 - drop * 0.7);
-    this.glow.setPosition(p.x, p.y - lift - 110).setDepth(depthOf(g.pos) - 0.1).setAlpha(0.5 + Math.sin(this.age * 4) * 0.12);
-    // Fades a little just before going home.
-    this.doll.setAlpha(g.time < 1 && Math.sin(this.age * 18) > 0 ? 0.75 : 1);
+    const { move, time } = BLOW[this.form];
+    const busy = this.swing < time;
+    const calm = this.form === 'laser' || this.form === 'squirter' ? 'aim' : 'hold';
+    const { actor } = this;
+    actor.at(g.pos, lift);
+    if (g.moving) {
+      const step = actor.phase('walk:low');
+      actor.figure.position.y = Math.abs(Math.sin(step * Math.PI * 2)) * 0.04;
+      if (Math.floor(step * 2) !== this.steps) { this.steps = Math.floor(step * 2); this.stage.fx.spray('dust', { x: g.pos.x, y: 0.08, z: g.pos.y }, { count: 2, reach: 0.4, size: 0.22, time: 0.4, up: 0.25 }); }
+    }
+    actor.face(turnOf(g.aim), dt, 14);
+    actor.play([{ name: g.moving ? 'walk:low' : 'idle:low', pace: g.moving ? 2.1 : 1 }, { name: `${busy ? move : calm}:high`, blend: busy ? 40 : 14 }], dt);
+    // Flickers a little just before going home.
+    actor.look.wash.set(1, 1, 1, g.time < 1 && Math.sin(this.age * 18) > 0 ? 0.35 : 0);
+    const p = toScreen(g.pos);
+    this.glow.setPosition(p.x, p.y - 100 - lift * 60).setDepth(depthOf(g.pos) - 60).setAlpha(0.3 + Math.sin(this.age * 4) * 0.08);
+    if (this.form === 'laser' || this.form === 'fire' || this.form === 'ice') this.stage.fx.halo(this.tip(), 0.9 + Math.sin(this.age * 9) * 0.08, GLOW[this.form], 0.75);
     this.follow(dt);
   }
 
-  private stepLegs(stride: number, lift: number) {
-    const { legs, front } = PARENT_ART[this.form];
-    const k = front ? 0.55 : 1;
-    this.legs.forEach((leg, i) => {
-      const s = i ? -stride : stride;
-      leg.setRotation(s * (s > 0 ? 0.42 : 0.24) * k).setY(legs[i].hip[1] - PARENT_ART[this.form].feet[1] - Math.max(0, i ? -lift : lift) * (front ? 7 : 22));
-    });
+  /** Waves goodbye and floats away; cleans up after itself. Call part() every frame meanwhile. */
+  leave(text: string) {
+    this.leaving = 0.0001;
+    this.say(text, 9);
+    this.scene.tweens.add({ targets: this.glow, alpha: 0, duration: 1300 });
+    this.scene.tweens.add({ targets: this.bubble, alpha: 0, delay: 2100, duration: 300 });
   }
 
-  /** Waves goodbye and floats away; cleans up after itself. */
-  leave(text: string) {
-    this.doll.setAlpha(1);
-    this.arm.setRotation(0);
-    this.stepLegs(0, 0);
-    this.say(text, 9);
-    const { scene } = this;
-    scene.tweens.add({ targets: this.arm, rotation: 0.35 * this.weaponSide, duration: 170, yoyo: true, repeat: 3 });
-    scene.tweens.add({ targets: this.glow, alpha: 0, duration: 1300 });
-    scene.tweens.add({ targets: this.bubble, alpha: 0, delay: 2100, duration: 300 });
-    scene.tweens.add({ targets: this.shadow, alpha: 0, delay: 1400, duration: 400 });
-    scene.tweens.add({ targets: this.doll, y: this.doll.y - 260, alpha: 0, delay: 1400, duration: 900, ease: 'Quad.in', onComplete: () => this.destroy() });
+  /** One frame of the goodbye. Returns false when it is over. */
+  part(dt: number): boolean {
+    if (this.gone) return false;
+    this.leaving += dt;
+    const up = Math.max(0, this.leaving - 1.5);
+    this.actor.look.wash.set(1, 1, 1, 0);
+    this.actor.at(this.pos, up * up * 7);
+    this.actor.face(Math.PI / 4, dt, 10);
+    this.actor.play([{ name: 'idle:low' }, { name: 'wave:high', pace: 1.4 }], dt);
+    if (this.leaving > 3.2) { this.destroy(); return false; }
+    return true;
   }
 
   private follow(dt: number) {
@@ -135,13 +159,17 @@ export class GuardianView {
 
   private placeBubble() {
     if (!this.bubble) return;
-    this.head = { x: this.doll.x, y: this.doll.y - 262 };
+    const p = toScreen(this.pos);
     const half = this.bubble.width / 2 + 12;
-    this.bubble.setPosition(Phaser.Math.Clamp(this.head.x, half, 1280 - half), Math.max(172, this.head.y));
+    this.bubble.setPosition(MathUtils.clamp(p.x, edge.left + half, edge.right - half), Math.max(172, p.y - 262));
   }
 
   destroy() {
-    for (const o of [this.shadow, this.glow, this.doll]) o.destroy();
+    if (this.gone) return;
+    this.gone = true;
+    discard(this.weapon.root, this.weapon.paint);
+    this.actor.destroy();
+    this.glow.destroy();
     this.bubble?.destroy();
     this.bubble = null;
   }
