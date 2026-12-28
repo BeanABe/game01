@@ -29,7 +29,7 @@ The game fills a screen of any shape: a wider or taller one shows more of the la
 
 On an iPad or iPhone the best way is the Home Screen. Open the game in Safari, tap Share, then Add to Home Screen. Started from that icon, the game has no browser bars, and a swipe does not leave full screen.
 
-Space or the yellow Upgrades button opens the upgrades at any time, also in the middle of a wave. Coins pay for a better weapon, a stronger house and fence, two garden lamps, a sprinkler, an arrow tower and a smoke cannon. Everything looks different after an upgrade: the wooden fence becomes a stone wall and then steel plates, and the house ends up as a fortress. New weapons drop from visitors; walk over them to add them to the bar. The weapon in your hand changes only when you change it. The second level of a lamp, sprinkler, tower or cannon asks you to pick one of two directions.
+Space or the yellow Upgrades button opens the upgrades at any time, also in the middle of a wave. Coins pay for a better weapon, a stronger house and fence, two garden lamps, a sprinkler, an arrow tower and a smoke cannon. Everything looks different after an upgrade: the wooden fence becomes a stone wall and then steel plates, and the house ends up as a fortress. New weapons drop from visitors; walk over them to add them to the bar. The weapon in your hand changes only when you change it, and each one is good at something else (see [Weapons and visitors](#weapons-and-visitors)). The second level of a lamp, sprinkler, tower or cannon asks you to pick one of two directions.
 
 Helpers can stand anywhere on the grass. Press M, or tap Move helpers in the upgrades, and drag them; a ring shows how far each one reaches. The game waits meanwhile.
 
@@ -39,7 +39,7 @@ A big boss closes every wave: Jelly King, Trash Muncher, Grumpy Pumpkin, Mother 
 
 The light changes from wave to wave, from morning to night, when windows and lanterns start to glow.
 
-Snowy Day has visitors of its own: Frosty Slime, Snowball Imp, Arctic Fox, Penguin Bandit, Frost Spirit and Polar Bear. The imp stops at the fence and throws snowballs at the kids, so step off the red mark. The bosses there are Frost King, Grumpy Snowman, Baby Yeti, Icicle Golem and Snow Blower Bot.
+Snowy Day has visitors of its own: Frosty Slime, Snowball Imp, Arctic Fox, Penguin Bandit, Frost Spirit and Polar Bear. The imp stays outside the fence and throws snowballs at the kids, so step off the red mark. The bosses there are Frost King, Grumpy Snowman, Baby Yeti, Icicle Golem and Snow Blower Bot.
 
 The Rainy Day belongs to water spirits, many of them from Japanese folk tales: a kappa that sneaks in to steal, a one-eyed umbrella that hops over the fence, a toad that throws water balls, a crab in a straw hat, a big catfish that takes many hits, and five more. Aqua-Doragon, a water dragon, closes the last wave.
 
@@ -52,6 +52,34 @@ In the Evening Park the old things of a summer festival wake up: a giggling pape
 The yard goes with the seasons. The cherry tree in the Home Garden is in full bloom, and its petals drift over the grass. The Evening Park is in autumn, with a red and yellow maple tree, piles of leaves and more leaves in the wind. In the School Yard two golden ginkgo trees stand next to a maple.
 
 Bean's special move drops water balloons on visitors, and Be's puts them in bubbles. When the two kids stand close together, both moves happen at once and the fence is mended.
+
+## Weapons and visitors
+
+The right weapon hits one and a half times as hard, the wrong one half as hard.
+
+| Weapon | Great against | Weak against |
+|---|---|---|
+| Water Blaster | works the same on everybody | |
+| Tomato | little groups and throwers, who cannot throw for 3 seconds | jumpers |
+| Baseball Bat | anyone inside the yard; sends jumpers and thieves flying back over the fence | anyone outside, flyers, giants |
+| Marble Blaster | little groups and jumpers | giants |
+| Plunger Bow | flyers and throwers; reaches furthest | anyone close by: the arrow bounces off |
+| Bubble Blaster | holds jumpers and thieves in the air for a moment, slows down the others | |
+| Giant Radish | giants, and thieves inside the yard | flyers, and anyone but giants and jumpers outside |
+
+Visitors come in seven groups, and every place has its own:
+
+| Group | What they do | In the Home Garden |
+|---|---|---|
+| Giants | Slow, take very many hits, bump the fence now and then | Big Guy |
+| Jumpers | Leap over the fence and pounce on the kids. They crouch first: step aside | Sneaky Cat |
+| Rammers | Bump the fence, two hearts at a time | Naughty Dog, Dizzy Man |
+| Thieves | Climb in and steal coins | Coin Thief |
+| Flyers | Hover over the yard and send slowing rings | Little Alien |
+| Throwers | Stay outside the fence and throw at a red mark | nobody; they come to the other places |
+| Swarms | Three small ones at a time, one hit is often enough | Sleepy Zombie |
+
+When another weapon would work better on the nearest visitor, it glows in the bar with an arrow above it. Big golden stars mean the weapon was right, a small grey puff means it was not. The card at the start of a wave and the Sticker Book show the fitting weapon next to each visitor.
 
 ## Mom and Dad
 
@@ -108,7 +136,8 @@ The note button mutes all sound. Music and voices have their own switches on the
 
 ## Change the game
 
-- `src/config/tuning.ts` has the hearts, speeds, weapons, visitors, waves and prices.
+- `src/config/tuning.ts` has the hearts, speeds, weapons, visitors, waves and prices. A new visitor names its group in `ENEMIES` and only what is special about it.
+- `src/logic/fit.ts` says which weapon fits which group.
 - `src/config/text.ts` has all the on-screen words.
 - `src/audio/` makes the sound effects and music while the game runs. The tunes are written as notes in `music.ts`.
 - `tools/voices/` has the short Japanese shouts of the family and the teachers. To use your own recordings, replace the mp3 files and run `npm run pack-voices`. `tools/make_voices.py` makes new ones with VOICEVOX.

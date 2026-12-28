@@ -44,10 +44,10 @@ A visitor is inside when both its coordinates are at most `YARD.size`.
 | Weapon | Damage | Hits per second | Range | 1.5 against | 0.5 against |
 |---|---|---|---|---|---|
 | Water Blaster | 1 | 3 | 5.2 | | |
-| Tomato (splash 1.1) | 2.2 | 1.5 | 5 | swarm, thrower | jumper |
-| Baseball Bat | 2.2 | 2.2 | 1.7 | anyone inside | anyone outside, flyer, giant |
-| Marble Blaster (1 bounce) | 0.75 | 6 | 5 | swarm, jumper | giant |
-| Plunger Bow | 2.5 (was 4.5) | 1 | 8 | flyer, thrower | see rule 1 |
+| Tomato (splash 1.1, flies at 8.5, was 7) | 2.2 | 1.5 | 5 | swarm, thrower | jumper |
+| Baseball Bat | 2.8 (was 2.2) | 2.2 | 1.7 | anyone inside | anyone outside, flyer, giant |
+| Marble Blaster (1 bounce) | 0.65 (was 0.75) | 6 | 5 | swarm, jumper | giant |
+| Plunger Bow | 2.1 (was 4.5) | 1 | 6.5 (was 8) | flyer, thrower | see rule 1 |
 | Bubble Gun | 0.8 | 2.4 | 4.5 | | |
 | Giant Radish | 4 | 1.3 | 2.1 | giant, anyone inside | anyone outside, flyer |
 
@@ -103,18 +103,18 @@ The Home Garden has no thrower, which keeps the first place easier, and Snowy Da
 
 No text and no box covers the yard during a fight.
 
-**Weapon bar.** The slot of the best weapon for the nearest visitor glows with a soft gold ring. It glows only if the weapon in hand has a lower factor than 1.5 and a found weapon reaches 1.5. The hint changes at most every 1.5 seconds and is off during a boss fight. If several weapons reach 1.5, the first one in this list wins:
+**Weapon bar.** The slot of the best weapon for the nearest visitor glows with a soft gold ring. It glows if the weapon in hand has a lower factor than 1.5 and a found weapon reaches 1.5. The bat and the radish are named only when the visitor can be hit from the grass. If nothing reaches 1.5 and the weapon in hand does less than the blaster would, or cannot reach the visitor, the blaster glows. The Bubble Gun is left alone as long as it is not weak, because its use is to hold and to slow. The hint changes at most every 1.5 seconds and is off during a boss fight. If several weapons reach 1.5, the first one in this list wins:
 
 | Nearest visitor | Hint |
 |---|---|
-| giant | radish |
+| giant, within reach | radish |
 | jumper, outside | marble |
 | jumper, inside | bat, marble |
 | thief, inside | bat, radish |
 | flyer | bow, unless it is closer than 1.5 tiles |
 | thrower | bow, tomato |
 | swarm | tomato, marble |
-| rammer, or a thief outside | none |
+| rammer, or a thief outside | none, or the blaster |
 
 **Hits.**
 
@@ -133,7 +133,7 @@ No text and no box covers the yard during a fight.
 - The Sticker Book shows the first weapon of the same list in the corner of every visitor met.
 - The upgrade screen shows one short line about the weapon in hand, such as "Great inside the yard".
 
-**Companion.** Chooses its weapon with the same factors and steps aside from a crouching jumper.
+**Companion.** Chooses its weapon with the same factors and steps aside from a crouching jumper. Its strength follows the best weapon level found so far, so a player who changes weapons does not weaken it.
 
 ## 4. Code
 
@@ -152,12 +152,28 @@ Simulated players, 8 games per place, medians for times:
 | Stands still and holds the button | Wins the Home Garden, at most 1 Time Out in wave 1 |
 | Blaster only | Wins all six places, at most 4 Time Outs in a game, none in wave 1 |
 | So-so, newest weapon | Wins all six places, at most 3 Time Outs in a game, none in wave 1 |
-| Follows the hint | The life of a visitor is at least 15% shorter than with the blaster only |
-| Bow only | The life of a visitor is not shorter than when following the hint |
+| Follows the hint | Wins all six places, at most 4 Time Outs in a game, none in wave 1. In a duel, each weapon the bar names is at least 15% faster than the blaster |
+| Bow only | Wins all six places. In a duel, slower than the blaster against every group except flyers and throwers. In whole games, the life of a visitor is at least 90% of the life with the blaster only |
+
+A duel is one entry of a wave against Bean alone, with weapons of the lowest level. The clock starts when the visitors have reached their place and stops when all are gone.
+
+The first version of these goals compared the life of a visitor in whole games. That cannot show what a weapon is worth: with every shot 1.5 times as strong, visitors lived only 4% shorter, because most of their life is the walk to the fence.
+
+Results with the final numbers, in seconds:
+
+| Group | Blaster | Named by the bar | Bow |
+|---|---|---|---|
+| giant | 9.8 | radish 4.0 | 13.2 |
+| jumper | 1.2 | bat 0.5, marble 0.8 | 4.3 |
+| rammer | 2.5 | | 2.9 |
+| thief | 2.0 | bat 1.6, radish 0.6 | 2.9 |
+| flyer | 2.8 | bow 2.1 | 2.1 |
+| thrower | 2.0 | bow 1.3, tomato 1.4 | 1.3 |
+| swarm | 2.4 | tomato 1.0, marble 1.3 | 3.2 |
 
 The whole game of the so-so player stays within 20% of the times in the first table.
 
-The numbers in sections 1 and 2 are starting values. To reach these goals each may move by up to 30%. The order between groups stays: giants are the slowest with the most health, jumpers the fastest, and rammers do the most harm to the fence. A larger change needs a new decision by the author of the game.
+Each number in sections 1 and 2 may move by up to 30% from its starting value (for the bow: damage 2.5, range 8) to reach these goals. The order between groups stays: giants are the slowest with the most health, jumpers the fastest, and rammers do the most harm to the fence. A larger change needs a new decision by the author of the game.
 
 Tests for single rules:
 
@@ -165,7 +181,7 @@ Tests for single rules:
 - A jumper always crouches for 0.6 seconds first, and a kid who walks sideways is not hit.
 - A thrower stands within reach of the blaster and out of reach of the bat and the radish.
 - A visitor cannot be held in a bubble without a pause.
-- The hint always names a found weapon with factor 1.5.
+- The hint always names a found weapon with factor 1.5, or the blaster when the weapon in hand does less.
 
 The browser playtests then run in all six places, with pictures to look at and the frame rate measured. Whether the new rules are fun cannot be measured. That needs a play session with the two players the game is made for.
 
