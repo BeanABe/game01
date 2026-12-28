@@ -121,6 +121,14 @@ export function makeTextures(scene: Phaser.Scene) {
     g.fillStyle(0xffffff, 0.95).fillCircle(17, 16, 5);
   });
   draw('glow', 256, 256, (g) => { for (let r = 126; r > 0; r -= 6) g.fillStyle(0xffd978, 0.022).fillCircle(128, 128, r); });
+  if (!scene.textures.exists('patch')) { // a soft spot that takes any colour
+    const canvas = scene.textures.createCanvas('patch', 128, 128)!;
+    const spot = canvas.context.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (const [at, a] of [[0, 1], [0.35, 0.8], [0.7, 0.25], [1, 0]]) spot.addColorStop(at, `rgba(255,255,255,${a})`);
+    canvas.context.fillStyle = spot;
+    canvas.context.fillRect(0, 0, 128, 128);
+    canvas.refresh();
+  }
   draw('fence-icon', 40, 40, (g) => {
     for (const x of [5, 16, 27]) {
       g.fillStyle(COLOR.woodLight).fillRect(x, 12, 8, 24).fillTriangle(x, 12, x + 8, 12, x + 4, 4);

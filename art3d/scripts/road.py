@@ -22,26 +22,32 @@ WIDE = 2.2          # of the road, and the length of one repeat
 BOW = 0.71          # radius of the curved rows
 SLABS = 4           # in one repeat
 GATE = (2.3, 7.5)   # where the road begins, in tiles of the yard
-LONG = 12.4
+LONG = 13.6
+FADE = 0.36         # how far the gravel strays into the lawn
 
 # The view of the game: see src/entities/iso.ts. CUT is the part of the sheet that the picture shows, SHARP its points for a point of the sheet.
 ISO = {'x': 640, 'y': 158, 'w': 56, 'h': 29}
-CUT = (-264, 366, 512, 816)
+CUT = (-264, 366, 512, 890)
 SHARP = 2
 
 LOOKS = {
     'garden': {'title': 'Home Garden', 'gravel': ['#cbbda7', '#b9aa95', '#ddd2bf', '#a59783', '#c4b8a8'], 'bed': '#a89a84', 'slab': ('#7b838b', '#98a0a6'), 'curb': ('#828a90', '#a0a7aa'),
-               'moss': ['#7aad34', '#8fbf40', '#679a2a'], 'grass': ['#5fa52c', '#7cc03e'], 'petals': 26},
+               'moss': ['#7aad34', '#8fbf40', '#679a2a'], 'grass': ['#5fa52c', '#7cc03e'], 'petals': 26,
+               'blades': ['#93c15c', '#a0cc6a', '#86b650', '#a9d374'], 'soil': '#8d8850', 'lawn': '#a9d478', 'pale': '#9ac86a'},
     'rain': {'title': 'Rainy Day', 'gravel': ['#958b7d', '#847a6d', '#a79c8c', '#746b60', '#8c8579'], 'bed': '#6f6558', 'slab': ('#4c5a68', '#66788a'), 'curb': ('#566471', '#71818d'),
-             'moss': ['#5fa03a', '#78b848', '#4a8a30'], 'grass': ['#458f38', '#60aa4a'], 'wet': 0.24, 'puddles': True},
+             'moss': ['#5fa03a', '#78b848', '#4a8a30'], 'grass': ['#458f38', '#60aa4a'], 'wet': 0.24, 'puddles': True,
+             'blades': ['#74a868', '#82b676', '#669c5a', '#8cc080'], 'soil': '#5d5a40', 'under': '#4f5c3c', 'lawn': '#8fbf86', 'pale': '#82b07a'},
     'snow': {'title': 'Snowy Day', 'gravel': ['#a9adb4', '#969ba4', '#bcc1c8', '#8b9099'], 'bed': '#a4abb6', 'slab': ('#78889c', '#93a3b6'), 'curb': ('#8293a6', '#9fafbf'),
-             'moss': [], 'grass': ['#7f9c8c', '#9db7aa'], 'snow': True},
+             'moss': [], 'grass': ['#7f9c8c', '#9db7aa'], 'snow': True, 'lawn': '#e4edf5'},
     'school': {'title': 'School Yard', 'gravel': ['#d8c4a0', '#c7b18c', '#e6d6b8', '#b39d79', '#cdbb9b'], 'bed': '#b29a74', 'slab': ('#85868a', '#a3a29f'), 'curb': ('#8f8f90', '#b0ada6'),
-               'moss': ['#a5ae3e', '#bcc250', '#8d9a34'], 'grass': ['#8fa038', '#aab64a'], 'leaves': (30, ['#f2c230', '#f7d356', '#e9ac22', '#ee8b2c', '#d9502c'])},
+               'moss': ['#a5ae3e', '#bcc250', '#8d9a34'], 'grass': ['#8fa038', '#aab64a'], 'leaves': (30, ['#f2c230', '#f7d356', '#e9ac22', '#ee8b2c', '#d9502c']),
+               'blades': ['#a9b560', '#b7c270', '#9aa852', '#c3cf7c'], 'soil': '#a0935a', 'under': '#a98a58', 'lawn': '#c3cf84', 'pale': '#b2bd76'},
     'sweets': {'title': 'Sweet Shop', 'gravel': ['#ffc4d6', '#ffdde7', '#f7d58c', '#a9dfc8', '#ffcbb0', '#ffb3ca'], 'bed': '#ee9fb6', 'slab': ('#d49a55', '#e9b871'), 'curb': None,
-               'moss': ['#ffc4d8', '#ffdbe7', '#ffb0cb'], 'grass': ['#6cc48c', '#8cdaa4'], 'sweet': True},
+               'moss': ['#ffc4d8', '#ffdbe7', '#ffb0cb'], 'grass': ['#6cc48c', '#8cdaa4'], 'sweet': True,
+               'blades': ['#94c682', '#a4d292', '#86ba76', '#b0dca0'], 'under': '#d99bb0', 'lawn': '#b4dba0', 'pale': '#a4c990'},
     'park': {'title': 'Evening Park', 'gravel': ['#bb9a74', '#a58460', '#cfb08a', '#8f7050', '#b3946f'], 'bed': '#8f6f4c', 'slab': ('#7d7672', '#9c938b'), 'curb': ('#877f79', '#a69c92'),
-             'moss': ['#93903a', '#a9a34a', '#7c7a2e'], 'grass': ['#a88a30', '#c2a244'], 'leaves': (75, ['#d9402a', '#e4572e', '#c8321f', '#f28c28', '#f2b134'])},
+             'moss': ['#93903a', '#a9a34a', '#7c7a2e'], 'grass': ['#a88a30', '#c2a244'], 'leaves': (75, ['#d9402a', '#e4572e', '#c8321f', '#f28c28', '#f2b134']),
+             'blades': ['#b79e4c', '#c6ae5c', '#a68c3e', '#d2bc6a'], 'soil': '#94773f', 'under': '#94773f', 'lawn': '#d3bd6c', 'pale': '#c0aa5e'},
 }
 
 
@@ -73,13 +79,16 @@ class Paint:
         self.tree.links.new(a, b)
 
 
-def plain(name, color=None, rough=0.75, bump=0.0, size=30.0, glow=0.0):
-    """One colour, or the colours painted on the corners."""
+def plain(name, color=None, rough=0.75, bump=0.0, size=30.0, glow=0.0, fade=False):
+    """One colour, or the colours painted on the corners. `fade`: how clear it is stands there too."""
     p = Paint(name)
     if color:
         p.skin.inputs['Base Color'].default_value = rgb(color)
     else:
-        p.link(p.new('Attribute', attribute_name='Col').outputs['Color'], p.skin.inputs['Base Color'])
+        own = p.new('Attribute', attribute_name='Col')
+        p.link(own.outputs['Color'], p.skin.inputs['Base Color'])
+        if fade:
+            p.link(own.outputs['Alpha'], p.skin.inputs['Alpha'])
     p.skin.inputs['Roughness'].default_value = rough
     if glow:
         p.skin.inputs['Emission Color'].default_value, p.skin.inputs['Emission Strength'].default_value = rgb(color), glow
@@ -139,7 +148,8 @@ class Heap:
         verts = np.asarray(verts, float)
         self.verts.append(verts)
         self.faces += [tuple(self.n + i for i in f) for f in faces]
-        self.colors.append(np.tile(color if len(color) == 4 else rgb(color), (len(verts), 1)))
+        color = np.asarray(rgb(color) if isinstance(color, str) else color, float)
+        self.colors.append(color if color.ndim == 2 else np.tile(color, (len(verts), 1)))
         self.n += len(verts)
 
     def mesh(self, name, material, root, smooth=True, line=0.0, bevel=0.0):
@@ -254,6 +264,68 @@ def leaf(heap, rnd, shape, u, v, z, size, color):
     heap.add([at(x, y) for x, y in shape] + [at(0, 0)], [((i + 1) % n, i, n) for i in range(n)], color)
 
 
+# ---- where the road ends ------------------------------------------------------------------------
+
+smooth = lambda t: (lambda k: k * k * (3 - 2 * k))(max(0.0, min(1.0, t)))
+
+
+class Border:
+    """The gravel ends at the curved rows, and between them it strays into the lawn."""
+
+    def __init__(self, rnd, seed):
+        self.seed, self.half = seed, WIDE / 2
+        self.bays = {(k, side): (k * WIDE + self.half + rnd.uniform(-0.09, 0.09), BOW * rnd.uniform(0.86, 1.04)) for k in range(-2, 9) for side in (-1, 1)}
+
+    def bay(self, v, side):
+        return self.bays[max(-2, min(8, math.floor(v / WIDE))), side]
+
+    def inside(self, u, v):
+        """Metres to the border (less than 0 in the lawn), and how freely the gravel strays there."""
+        side = 1 if u > 0 else -1
+        x, (m, r) = abs(u), self.bay(v, side)
+        if x < self.half:
+            free = smooth((x - self.half + 0.2) / 0.25)
+            return min(self.half - x + 0.05, math.hypot(x - self.half, v - m) - r), free
+        return -math.hypot(x - self.half, max(0.0, r - abs(v - m))), 1.0
+
+    def gravel(self, u, v):
+        """How much of the ground is gravel: 1 on the road, 0 in the lawn, in uneven tongues between."""
+        s, free = self.inside(u, v)
+        if s > 0.3:
+            return 1.0
+        rough = noise.noise(Vector((u * 2.6, v * 2.6, self.seed))) * 0.75 + noise.noise(Vector((u * 7, v * 7, self.seed + 4))) * 0.4
+        return smooth(0.92 + (s - 0.06 * free) / (0.07 + (FADE - 0.07) * free) + rough * free)
+
+
+    def cream(self, u, v):
+        """Metres to the edge of the icing under the sugar, which has run into the lawn in round tongues."""
+        s, free = self.inside(u, v)
+        return s + 0.02 + free * (0.2 + 0.26 * noise.noise(Vector((u * 2.2, v * 2.6, self.seed + 9))))
+
+
+def unseen(o):
+    """Something thin that fades out throws no shadow on the lawn, or a dark seam would show."""
+    o.visible_shadow = o.visible_diffuse = False
+
+
+def mixed(a, b, t, clear):
+    a, b = rgb(a), rgb(b)
+    return (*(p + (q - p) * t for p, q in zip(a[:3], b[:3])), clear)
+
+
+def sheet(us, vs, at):
+    """A net of corners; at(u, v) gives the height and the colour of each."""
+    verts, colors = [], []
+    for v in vs:
+        for u in us:
+            z, color = at(u, v)
+            verts.append((u, -v, z))
+            colors.append(color)
+    m = len(us)
+    faces = [(k * m + i, (k + 1) * m + i, (k + 1) * m + i + 1, k * m + i + 1) for k in range(len(vs) - 1) for i in range(m - 1)]
+    return verts, [f for f in faces if max(colors[i][3] for i in f) > 0.004], np.array(colors)
+
+
 # ---- the road -----------------------------------------------------------------------------------
 
 def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
@@ -267,7 +339,8 @@ def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
     half = WIDE / 2
     wave = lambda v, side: 0 if earth else 0.05 * noise.noise(Vector((v * 2.3, side * 7.7, seed)))
     edge = lambda v, side: half + wave(v, side)
-    rows = [k * WIDE + half for k in range(-2, 9)]  # where the middles of the curved rows are
+    border = None if earth else Border(random.Random(seed + 1), seed)
+    rows = [(k * WIDE + half, BOW, side) for k in range(-2, 9) for side in (-1, 1)] if earth else [(*b, side) for (_, side), b in border.bays.items()]  # the curved rows
 
     # ---- slabs
     slabs = []
@@ -283,61 +356,80 @@ def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
     skin = stone('slab', *look['slab'], wet or (0.45 if snow else 0.72))
     stones.mesh('slabs', skin, root, smooth=False, line=0.011, bevel=0.012)
     if inner:  # the slabs in the yard lie in a little soil
-        soil = Heap()
+        soil, color = Heap(), '#9fb0c4' if snow else look.get('under', '#6f6a34')
         for s in slabs[-3:]:
-            n = len(s.rim)
-            soil.add([(s.u + x * 1.1 + 0.012, -(s.v + y * 1.13 + 0.02), 0.003) for x, y in s.rim] + [(s.u, -s.v, 0.003)], [((i + 1) % n, i, n) for i in range(n)], '#c98aa0' if sweet else '#9fb0c4' if snow else '#6f5f3e')
-        soil.mesh('soil under slabs', plain('under', None, 0.95), root, smooth=False)
+            def at(x, y):
+                far = math.hypot(x / 0.36, y / 0.25) + 0.3 * noise.noise(Vector((x * 7 + s.v, y * 7, 1)))
+                return 0.003, mixed(color, color, 0, 0.75 * (1 - smooth((far - 0.95) / 0.45)))
+            verts, faces, colors = sheet(np.arange(-0.65, 0.651, 0.03), np.arange(-0.5, 0.501, 0.03), at)
+            soil.add(np.array(verts) + (s.u, -s.v, 0), faces, colors)
+        unseen(soil.mesh('soil under slabs', plain('under', None, 0.95, fade=True), root, smooth=False))
     on_slab = lambda u, v, more=0.0: next((s for s in slabs if s.holds(u, v, more)), None)
 
     # ---- curved rows
     curb, curb_spots = Heap(), []
     count = 11
-    for m in rows:
-        for side in (-1, 1):
-            for i in range(count):
-                a = (i + 0.5) / count * math.pi - math.pi / 2
-                u, v = side * (half - BOW * math.cos(a)), m + BOW * math.sin(a)
-                if not v0 + 0.04 < v < v1 - 0.04:
-                    continue
-                color = rgb(('#ff9fbf', '#fffaf5', '#a8e6cf', '#fffaf5')[i % 4]) if sweet else gray(rnd.uniform(0.86, 1.1))
-                curb.add(*block(u, v, -side * a + (math.pi / 2), 0.185, 0.15, 0.085 * rnd.uniform(0.92, 1.12), rnd), color)
-                curb_spots.append((u, v, a, side))
+    for m, bow, side in rows:
+        for i in range(count):
+            a = (i + 0.5) / count * math.pi - math.pi / 2
+            u, v = side * (half - bow * math.cos(a)), m + bow * math.sin(a)
+            if not v0 + 0.04 < v < v1 - 0.04:
+                continue
+            sunk = 0 if earth else 0.03 * rnd.random() * (i in (0, count - 1))  # the ends sink into the lawn
+            color = rgb(('#ff9fbf', '#fffaf5', '#a8e6cf', '#fffaf5')[i % 4]) if sweet else gray(rnd.uniform(0.86, 1.1))
+            curb.add(*block(u, v, -side * a + (math.pi / 2), 0.185 * bow / BOW, 0.15, 0.085 * rnd.uniform(0.92, 1.12) - sunk, rnd), color)
+            curb_spots.append((u, v, a, side, bow))
     curb.mesh('curved rows', plain('candy', None, 0.22) if sweet else stone('curb', *look['curb'], wet or 0.75), root, smooth=False, line=0.01, bevel=0.022)
 
     # ---- the bed and its gravel
     bed, n = Heap(), max(4, round((v1 - v0) * 12))
     lines = [v0 + (v1 - v0) * i / n for i in range(n + 1)]
-    bed.add([p for v in lines for p in ((-edge(v, -1), -v, 0.004), (edge(v, 1), -v, 0.004))], [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)], look['bed'])
-    bed.mesh('bed', plain('bed', None, (wet or 0) * 2 + 0.3 if wet else 0.9, 0.5, 40), root, smooth=False)
-    if not earth:  # a rim of soil, where the lawn ends
-        rim = Heap()
-        rim.add([p for v in lines for p in ((-edge(v, -1) - 0.045 - 0.02 * rnd.random(), -v, 0.001), (edge(v, 1) + 0.045 + 0.02 * rnd.random(), -v, 0.001))], [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)],
-                '#e59bb4' if sweet else '#c3cfdd' if snow else '#7a6242')
-        rim.mesh('rim', plain('rim', None, 0.9), root, smooth=False)
+    reach = 0.8 if snow else half + 0.7
+    if earth:
+        bed.add([p for v in lines for p in ((-edge(v, -1), -v, 0.004), (edge(v, 1), -v, 0.004))], [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)], look['bed'])
+    else:  # towards the lawn it turns into soil and fades away
+        def icing(u, v):
+            d = border.cream(u, v)
+            return 0.004 + 0.03 * math.sqrt(smooth(d / 0.09)), mixed('#f0a3bd', '#f7bccd', smooth(d / 0.12), smooth(d / 0.02 + 0.5))
+
+        def at(u, v):
+            g = 1.0 if snow else border.gravel(u, v)
+            return 0.004, mixed(look.get('soil', look['bed']), look['bed'], smooth(g * 1.4 - 0.3), smooth(g * 1.25))
+        fine = 0.02 if sweet else 0.04
+        bed.add(*sheet(np.arange(-reach, reach + 0.01, fine), np.arange(v0, v1 + 0.01, fine), icing if sweet else at))
+    iced = bool(sweet) and not earth
+    bed = bed.mesh('bed', plain('bed', None, 0.3 if iced else (wet or 0) * 2 + 0.3 if wet else 0.9, 0 if iced else 0.5, 40, fade=not earth), root, smooth=iced)
+    if not earth:
+        unseen(bed)
     puddles = []
     if look.get('puddles'):
-        for k in range(-1, 9):  # where the road is wide, and in some of the bays
+        if not earth:  # in the mouths between the rows they reach into the lawn
+            for k in range(1, 7):
+                side = 1 if k % 2 else -1
+                puddles += [(side * rnd.uniform(1.12, 1.24), k * WIDE + rnd.uniform(-0.08, 0.08), 0.36, 0.31, rnd.uniform(0, 9)), (-side * 0.76, k * WIDE + rnd.uniform(-0.06, 0.06), 0.2, 0.19, rnd.uniform(0, 9))]
+        for k in range(-1, 9) if earth else ():  # where the road is wide, and in some of the bays
             for u, v, size in ((0.74, k * WIDE + rnd.uniform(-0.1, 0.1), 1), (-0.76, k * WIDE + rnd.uniform(-0.1, 0.1), 0.85), (rnd.choice((-0.86, 0.86)), (k + 0.5) * WIDE, 0.7)):
                 if v0 + 0.25 < v < v1 - 0.25:
                     puddles.append((u, v, 0.25 * size, 0.24 * size, rnd.uniform(0, 9)))
     in_puddle = lambda u, v: any(((u - a) / b) ** 2 + ((v - c) / d) ** 2 < 0.9 for a, c, b, d, _ in puddles)
     gravel = Heap()
-    for _ in range(round((v1 - v0) * WIDE * 1150)):
-        u, v = rnd.uniform(-half - 0.03, half + 0.03), rnd.uniform(v0, v1)
-        if abs(u) > edge(v, 1 if u > 0 else -1) + 0.01 or on_slab(u, v) or in_puddle(u, v):
+    broad = half + 0.03 if earth else reach
+    for _ in range(round((v1 - v0) * broad * 2 * 1150)):
+        u, v = rnd.uniform(-broad, broad), rnd.uniform(v0, v1)
+        if (abs(u) > half + 0.01 if earth else rnd.random() > border.gravel(u, v) ** 1.6 + 0.012) or on_slab(u, v) or in_puddle(u, v):
             continue
         r = rnd.uniform(0.013, 0.03) * (1.25 if sweet else 1)
         a = rnd.uniform(0, math.pi)
         c, s, flat = math.cos(a), math.sin(a), 1 if sweet else rnd.uniform(0.65, 1)
         p = PEBBLE[0] * (r, r * flat, r * (0.9 if sweet else 0.6))
-        gravel.add(np.column_stack([p[:, 0] * c - p[:, 1] * s + u, p[:, 0] * s + p[:, 1] * c - v, p[:, 2] + 0.007]), PEBBLE[1], rnd.choice(look['gravel']))
+        up = 0.027 if sweet and not earth and border.cream(u, v) > 0.06 else 0
+        gravel.add(np.column_stack([p[:, 0] * c - p[:, 1] * s + u, p[:, 0] * s + p[:, 1] * c - v, p[:, 2] + 0.007 + up]), PEBBLE[1], rnd.choice(look['gravel']))
     gravel.mesh('gravel', plain('gravel', None, 0.35 if wet or sweet else 0.85), root)
 
     # ---- moss behind the rows, and grass
     moss, grass = Heap(), Heap()
-    for u, v, a, side in curb_spots:
-        out = lambda d: (side * (half - (BOW - d) * math.cos(a)), v + (-d) * math.sin(a))
+    for u, v, a, side, bow in curb_spots:
+        out = lambda d: (side * (half - (bow - d) * math.cos(a)), v + (-d) * math.sin(a))
         if look['moss'] and noise.noise(Vector((u * 2, v * 1.3, 3))) > -0.28:
             for _ in range(rnd.randint(22, 32)):
                 x, y = out(0.07 + 0.15 * rnd.random() ** 1.5 if not sweet else rnd.uniform(0.08, 0.15))
@@ -350,9 +442,7 @@ def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
             if v0 + 0.05 < y < v1 - 0.05 and abs(x) < half + 0.05 and not on_slab(x, y):
                 tuft(grass, rnd, x, y, rnd.uniform(0.13, 0.2), look['grass'], '#f4f8fd' if snow else None)
     if not earth:
-        for _ in range(round((v1 - v0) * 5)):  # the lawn grows over the rim here and there
-            side, v = rnd.choice((-1, 1)), rnd.uniform(v0 + 0.3, v1)
-            tuft(grass, rnd, side * (edge(v, side) + 0.03), v, rnd.uniform(0.1, 0.17), look['grass'], '#f4f8fd' if snow else None)
+        verge(root, rnd, look, v0, v1, border, grass, [s for s in slabs if s.v < 0] if place in ('garden', 'rain', 'park') else [], in_puddle)
     moss.mesh('moss', plain('moss', None, 0.8 if not sweet else 0.35, 0.4 if not sweet else 0, 90), root)
     grass.mesh('grass', plain('grass', None, 0.7), root, line=0)
 
@@ -371,23 +461,26 @@ def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
         shore.mesh('shore', plain('shore', None, 0.4), root, smooth=False)
         water.mesh('water', plain('water', None, 0.08), root, smooth=False)
     if snow:
-        blanket(root, rnd, v0, v1, edge, slabs, on_slab, curb_spots, earth)
+        blanket(root, rnd, v0, v1, edge, slabs, border, curb_spots, earth)
     if look.get('petals'):
         petals = Heap()
-        for _ in range(round((v1 - v0) / WIDE * look['petals'] / 3)):
-            u, v = rnd.uniform(-half, half), rnd.uniform(v0 + 0.1, v1 - 0.1)
+        for _ in range(round((v1 - v0) / WIDE * look['petals'] / (3 if earth else 2))):
+            u, v = rnd.uniform(-half, half) if earth else rnd.uniform(-1.9, 1.9), rnd.uniform(v0 + 0.1, v1 - 0.1)
             leaf(petals, rnd, PETAL, u, v, 0.08 if on_slab(u, v) else 0.02, rnd.uniform(0.075, 0.1), rnd.choice(['#ffb7cf', '#ffd3e1', '#ff9fbe']))
         petals.mesh('petals', plain('petal', None, 0.6), root, smooth=False)
     if look.get('leaves'):
         many, colors = look['leaves']
         leaves = Heap()
-        for _ in range(round((v1 - v0) / WIDE * many)):
+        for _ in range(round((v1 - v0) / WIDE * many * (1 if earth else 1.15))):
             v = rnd.uniform(v0 + 0.1, v1 - 0.1)
             u = rnd.choice((-1, 1)) * half * (1 - rnd.random() ** 1.6) if rnd.random() < 0.75 else rnd.uniform(-half, half)  # the wind sweeps them to the sides
+            if not earth and rnd.random() < 0.72:  # most of them against the rows and in the grass, ever fewer further out
+                u = rnd.choice((-1, 1)) * (half * 0.86 + abs(rnd.gauss(0, 0.42)) - 0.12)
             color = rnd.choice(colors)
             shape = GINKGO if place == 'school' and color in colors[:3] else MAPLE
-            leaf(leaves, rnd, shape, u, v, 0.085 if on_slab(u, v, 0.03) else rnd.uniform(0.025, 0.05), rnd.uniform(0.15, 0.21), color)
-        leaves.mesh('leaves', plain('leaf', None, 0.65), root, smooth=False, line=0.004)
+            low = rnd.uniform(0.025, 0.05) if earth else rnd.uniform(0.0, 0.012) + 0.012 * border.gravel(u, v)
+            leaf(leaves, rnd, shape, u, v, 0.085 if on_slab(u, v, 0.03) else low, rnd.uniform(0.15, 0.21) if earth else rnd.uniform(0.24, 0.33), color)
+        leaves.mesh('leaves', plain('leaf', None, 0.65), root, smooth=False, line=0.004 if earth else 0.007)
     if sweet:
         chips = Heap()
         for s in slabs:
@@ -401,30 +494,90 @@ def road(place, v0, v1, at=(0, 0), seed=7, inner=False, earth=False):
     return root
 
 
-def blanket(root, rnd, v0, v1, edge, slabs, on_slab, curb_spots, earth):
+def verge(root, rnd, look, v0, v1, border, grass, inner, in_puddle):
+    """The lawn along the road: short grass that thins out, taller tufts at the stones, and a few stones that lie in it."""
+    half, snow = WIDE / 2, look.get('snow')
+    if snow:
+        for _ in range(round((v1 - v0) * 1.6)):  # dry grass that looks out of the snow, in bunches
+            side, v = rnd.choice((-1, 1)), rnd.uniform(v0 + 0.4, v1)
+            for _ in range(rnd.randint(1, 3)):
+                tuft(grass, rnd, side * (half + rnd.uniform(-0.25, 0.45)), v + rnd.uniform(-0.12, 0.12), rnd.uniform(0.1, 0.17), look['grass'], '#f4f8fd')
+    else:
+        lawn = Heap()
+        blades = look.get('blades', look['grass'])
+        for _ in range(round((v1 - v0) * 2 * 1.75 * 520)):
+            u, v = rnd.choice((-1, 1)) * rnd.uniform(0.35, 2.1), rnd.uniform(v0 + 0.03, v1)
+            s, free = border.inside(u, v)
+            if s > 0.1 or in_puddle(u, v) or (look.get('sweet') and border.cream(u, v) > -0.02):
+                continue
+            patch = noise.noise(Vector((u * 1.7, v * 1.7, 21)))
+            thick = (1 - smooth((-s - 0.12) / 0.75) + 0.02) * smooth(0.75 + patch * 1.3)
+            if rnd.random() < thick * (1 - 0.85 * border.gravel(u, v)):
+                far = smooth((-s - 0.1) / 0.8)  # further out it is shorter and has the colour of the lawn
+                tuft(lawn, rnd, u, v, rnd.uniform(0.055, 0.1) * (1 - 0.35 * far), [mixed(c, look.get('pale', c), 0.8 * far, 1) for c in blades])
+        for s in inner:
+            for _ in range(46):
+                a, k = rnd.uniform(0, 2 * math.pi), 1.08 + 0.4 * rnd.random() ** 1.6
+                u, v = s.u + math.cos(a) * 0.35 * k, s.v + math.sin(a) * 0.25 * k
+                if v < -0.12 and not any(q.holds(u, v, 0.02) for q in inner):
+                    tuft(lawn, rnd, u, v, rnd.uniform(0.04, 0.075), blades)
+        unseen(lawn.mesh('lawn', plain('blade', None, 0.8), root))
+        for _ in range(round((v1 - v0) * 4)):
+            u, v = rnd.choice((-1, 1)) * (half + rnd.uniform(-0.3, 0.25)), rnd.uniform(v0 + 0.3, v1)
+            if border.gravel(u, v) < 0.6 and not in_puddle(u, v):
+                tuft(grass, rnd, u, v, rnd.uniform(0.1, 0.16), look['grass'])
+    stray = Heap()
+    for _ in range(round((v1 - v0) * 1.5)):
+        u, v = rnd.choice((-1, 1)) * (half + rnd.uniform(0.05, 0.6)), rnd.uniform(v0 + 0.5, v1)
+        size = rnd.uniform(0.05, 0.11)
+        if in_puddle(u, v):
+            continue
+        if look.get('sweet'):  # gumdrops
+            stray.add(ROUND[0] * (size * 0.75, size * 0.75, size * 0.8) + (u, -v, size * 0.3), ROUND[1], rnd.choice(['#ff9fbf', '#a8e6cf', '#ffd98a', '#c9b3f2']))
+            continue
+        n = Slab(rnd, u, v, size, size * rnd.uniform(0.65, 0.85))
+        n.into(stray, size * 0.75)
+        if not snow:
+            for _ in range(5):
+                a = rnd.uniform(0, 2 * math.pi)
+                tuft(grass, rnd, u + math.cos(a) * size * 1.1, v + math.sin(a) * size, rnd.uniform(0.05, 0.09), look.get('blades', look['grass']))
+    if look.get('sweet'):
+        stray.mesh('gumdrops', plain('gum', None, 0.25), root, line=0.009)
+    else:
+        stray.mesh('stray stones', stone('stray', *look['curb'], 0.75), root, smooth=False, line=0.009, bevel=0.012)
+
+
+SNOW = '#c3ccd5'  # looks like the snow of the game (field in src/entities/themes.ts) in this light
+
+
+def blanket(root, rnd, v0, v1, edge, slabs, border, curb_spots, earth):
     """Fresh snow: over the gravel, in caps on the stones, trodden down where people walk."""
     white = plain('snow', '#d9e4f0', 0.7, 0.3, 14)
+    drift = white if earth else plain('drift', None, 0.8, 0.25, 9, fade=True)
     fine = 0.035
-    us, vs = np.arange(-1.16, 1.161, fine), np.arange(v0, v1 + fine / 2, fine)
-    sheet = Heap()
-    verts, high = [], []
+    us, vs = np.arange(-1.16, 1.161, fine) if earth else np.arange(-2.4, 2.41, fine * 1.2), np.arange(v0, v1 + fine / 2, fine)
+    cover = Heap()
+    verts, high, colors = [], [], []
     for v in vs:
         v = min(v, v1)
         for u in us:
-            lim = edge(v, 1 if u > 0 else -1) + (0 if earth else 0.02)
-            x = max(-lim, min(lim, u))
+            lim = edge(v, 1 if u > 0 else -1)
+            x = max(-lim, min(lim, u)) if earth else u
             soft = noise.noise(Vector((x * 2.1, v * 2.1, 5.0))) * 0.6 + noise.noise(Vector((x * 6, v * 6, 9.0))) * 0.3
-            h = 0.036 + 0.06 * soft + 0.03 * max(0, abs(x) - 0.45)
+            h = 0.036 + 0.06 * soft + 0.03 * max(0, min(abs(x), 1.1) - 0.45)
             near = min((math.hypot((x - s.u) / 0.36, (v - s.v) / 0.24) for s in slabs), default=9)
             h -= 0.075 * max(0, 1 - max(0, near - 1.02) / 0.42)  # melted and trodden around the slabs
             if not earth:
-                h = min(h, 0.002 + 0.5 * (lim - abs(x)) + 0.012)
+                h += 0.03 * smooth(-border.inside(x, v)[0] / 0.3) * (1 - smooth((abs(x) - 1.0) / 0.6))  # it lies deeper behind the rows
             verts.append((x, -v, h))
             high.append(h)
+            colors.append((*rgb(SNOW)[:3], 1 - smooth((abs(x) - 1.05 + 0.35 * soft) / 1.0)))
     m = len(us)
     faces = [(k * m + i, (k + 1) * m + i, (k + 1) * m + i + 1, k * m + i + 1) for k in range(len(vs) - 1) for i in range(m - 1)]
-    sheet.add(verts, [f for f in faces if max(high[i] for i in f) > -0.01], '#ffffff')
-    sheet.mesh('snow', white, root)
+    cover.add(verts, [f for f in faces if max(high[i] for i in f) > -0.01], '#ffffff' if earth else np.array(colors))
+    cover = cover.mesh('snow', drift, root)
+    if not earth:
+        unseen(cover)
     caps = Heap()
 
     def cap(u, v, a, b, z, tall):
@@ -435,7 +588,7 @@ def blanket(root, rnd, v0, v1, edge, slabs, on_slab, curb_spots, earth):
     for i, s in enumerate(slabs):
         if i % 4 != 3:
             cap(s.u + rnd.choice((-1, 1)) * 0.13, s.v - 0.07 * rnd.random(), rnd.uniform(0.13, 0.19), rnd.uniform(0.09, 0.13), 0.072, 0.045)
-    for u, v, a, side in curb_spots:
+    for u, v, *_ in curb_spots:
         if rnd.random() < 0.8:
             cap(u, v, rnd.uniform(0.07, 0.095), rnd.uniform(0.07, 0.09), 0.08, 0.042)
     caps.mesh('caps', white, root)
@@ -495,6 +648,10 @@ def picture(place):
     scene = fresh()
     road(place, 0.0, LONG, at=(GATE[0], -GATE[1]), inner=True)
     light(scene)
+    lawn = Heap()  # only the shadows on it are in the picture
+    lawn.add([(-9, -8, 0), (9, -8, 0), (9, 30, 0), (-9, 30, 0)], [(0, 1, 2, 3)], LOOKS[place].get('lawn', '#a9d478'))
+    lawn = lawn.mesh('lawn', plain('ground', None, 1.0), None)
+    lawn.location, lawn.is_shadow_catcher = (GATE[0], -GATE[1] - 22, 0), True
     x0, y0, x1, y1 = CUT
     a, b = ((x0 + x1) / 2 - ISO['x']) / ISO['w'], ((y0 + y1) / 2 - ISO['y']) / ISO['h']
     rise = math.asin(ISO['h'] / ISO['w'])
@@ -519,7 +676,7 @@ def picture(place):
         except TypeError:
             continue
     scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.max_bounces, scene.cycles.transparent_max_bounces = 96, True, 4, 16
-    r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.quality = 'WEBP', 'RGBA', 88
+    r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.quality = 'WEBP', 'RGBA', 82
     PICTURES.mkdir(parents=True, exist_ok=True)
     r.filepath = str(PICTURES / f'{place}.webp')
     bpy.ops.render.render(write_still=True)

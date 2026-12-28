@@ -23,8 +23,13 @@ const SCHOOL = { x: 1.8, y: 2.98 }; // its porch reaches further
 const HOUSE_SIZE: Record<BuildingModel, number> = { house: 0.78, schoolhouse: 0.8, kiosk: 0.86, 'sweet-shop': 0.72 };
 /** Where the golden star of a finished building stands on its roof, in metres of the model. */
 const STAR_AT: Record<Exclude<BuildingModel, 'house'>, [number, number, number]> = { schoolhouse: [0, 4.37, 1.5], kiosk: [-1.2, 2.14, 1.4], 'sweet-shop': [0, 4, 0] };
-/** The part of the sheet that the picture of the road covers: CUT in art3d/scripts/road.py. */
-const ROAD = { x0: -264, y0: 366, x1: 512, y1: 816 };
+/** Where the picture of the road lies on the sheet, and how big: CUT and SHARP in art3d/scripts/road.py. */
+const ROAD = { x: -264, y: 366, scale: 0.5 };
+/** The curved rows of stones along the road: the first one behind the gate, and how far apart they are. */
+const BAYS = { first: 1.1, step: 2.2, count: 5 };
+/** Puddles in the rain: painted ones, and [x, y] of those in the picture of the road that reach into the lawn. */
+const PUDDLES = [[5.4, 5.7, 1], [6.2, 3, 0.7], [1, 5.9, 0.6], [9.2, 5, 1], [4.9, 9.6, 0.8]];
+const ROAD_PUDDLES = [1, 2, 3, 4, 5].map((k) => [YARD.gate.x + (k % 2 ? 1.18 : -1.18), YARD.size + k * BAYS.step]);
 type G = Phaser.GameObjects.Graphics;
 
 /** Decorations stand on the free lawn on both sides of the house, and turn to the viewer. */
@@ -146,7 +151,8 @@ export class YardView {
   private ground() {
     const g = this.scene.add.graphics().setDepth(0);
     const c = this.theme;
-    g.fillStyle(c.field).fillRect(640 - COVER.w / 2, 360 - COVER.h / 2, COVER.w, COVER.h);
+    this.scene.add.rectangle(640, 360, COVER.w, COVER.h, c.field).setDepth(-0.2);
+    this.patches();
     const area = (x0: number, y0: number, x1: number, y1: number) =>
       [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }].map(toScreen);
     this.quad(g, area(-0.3, -0.3, N + 0.3, N + 0.3), c.edge);
@@ -158,19 +164,30 @@ export class YardView {
     this.placeMarks(g);
   }
 
+  /** Soft lighter and darker spots, so that the field is not one flat colour. The yard is drawn over them. */
+  private patches() {
+    const { patches } = this.theme;
+    const rnd = new Phaser.Math.RandomDataGenerator(['patches']);
+    for (let i = 0; i < 64; i++) {
+      const size = rnd.realInRange(0.9, 2.6);
+      this.scene.add.image(rnd.realInRange(640 - COVER.w / 2, 640 + COVER.w / 2), rnd.realInRange(360 - COVER.h / 2, 360 + COVER.h / 2), 'patch')
+        .setScale(size * rnd.realInRange(1, 1.6), size * 0.5).setTint(patches[i % 2]).setAlpha(rnd.realInRange(0.25, 0.5)).setDepth(-0.1);
+    }
+  }
+
   /** The road to the gate and the slabs behind it: a picture for every place, made by art3d/scripts/road.py from where the camera stands. */
   private road() {
     if (!this.scene.textures.exists(`road-${this.place}`)) return;
-    const { x0, y0, x1, y1 } = ROAD;
-    this.scene.add.image(x0, y0, `road-${this.place}`).setOrigin(0).setDisplaySize(x1 - x0, y1 - y0).setDepth(0.5);
+    this.scene.add.image(ROAD.x, ROAD.y, `road-${this.place}`).setOrigin(0).setScale(ROAD.scale).setDepth(0.5);
   }
 
   /** Puddles in the rain, a painted ring in the school yard. */
   private placeMarks(g: G) {
     if (this.place === 'rain') {
-      for (const [x, y, r] of [[5.4, 5.7, 1], [6.2, 3, 0.7], [1, 5.9, 0.6], [9.2, 5, 1], [4.9, 9.6, 0.8]]) {
+      for (const [x, y, r] of PUDDLES) { // like those on the road
         const p = toScreen({ x, y });
-        g.fillStyle(0x7fb4cf, 0.75).fillEllipse(p.x, p.y, 110 * r, 46 * r).fillStyle(0xd3ecf7, 0.8).fillEllipse(p.x - 18 * r, p.y - 6 * r, 34 * r, 9 * r);
+        g.fillStyle(0x5a6b52, 0.55).fillEllipse(p.x, p.y + 1, 116 * r, 52 * r).fillStyle(0x7cb8de).fillEllipse(p.x, p.y, 108 * r, 45 * r).fillStyle(0x93cbec).fillEllipse(p.x, p.y, 78 * r, 32 * r);
+        g.lineStyle(1.5, 0xe2f3fb, 0.9).strokeEllipse(p.x + 8 * r, p.y, 30 * r, 13 * r).strokeEllipse(p.x + 8 * r, p.y, 54 * r, 23 * r);
       }
     } else if (this.place === 'school') {
       const p = toScreen({ x: 5.6, y: 5.2 });
@@ -187,7 +204,7 @@ export class YardView {
     const free = (x: number, y: number) => {
       const inside = x > -0.4 && y > -0.4 && x < N + 0.4 && y < N + 0.4;
       const onPath = Math.abs(x - YARD.gate.x) < 1.35 && y > 0;
-      return !inside && !onPath && !(Object.keys(DECOR_SPOTS) as DecorId[]).map((id) => decorSpot(id, this.place)).some((d) => Math.hypot(d.x - x, d.y - y) < 1.35);
+      return !inside && !onPath && !this.inPuddle(x, y) && !(Object.keys(DECOR_SPOTS) as DecorId[]).map((id) => decorSpot(id, this.place)).some((d) => Math.hypot(d.x - x, d.y - y) < 1.35);
     };
     for (let i = 0; i < (this.place === 'park' ? 230 : 330); i++) {
       const { x, y: z } = toTile(rnd.realInRange(640 - COVER.w / 2, 640 + COVER.w / 2), rnd.realInRange(-100, 340 + COVER.h / 2));
@@ -196,8 +213,29 @@ export class YardView {
       const big = kind.startsWith('leaf') ? 1.35 : 1;
       spots.get(kind)!.push({ x, z, turn: rnd.realInRange(0, 6.28), size: big * rnd.realInRange(0.85, 1.25) });
     }
+    this.verge(rnd, often, rare, spots);
     if (spots.has('grass-small')) spots.get('grass-small')!.push(...[4.4, 5.9].map((x) => ({ x, z: 0.45, size: 0.9 })));
     for (const [kind, list] of spots) this.scatter(kind, list, { line: 0.012, sway: 0.09 });
+  }
+
+  private inPuddle(x: number, y: number) {
+    return this.place === 'rain' && (PUDDLES.some(([a, b, r]) => Math.hypot(a - x, b - y) < 1.15 * r) || ROAD_PUDDLES.some(([a, b]) => Math.hypot(a - x, b - y) < 0.6));
+  }
+
+  /** Bunches of grass and flowers behind the curved rows of stones, where the road meets the lawn. */
+  private verge(rnd: Phaser.Math.RandomDataGenerator, often: readonly string[], rare: readonly string[], spots: Map<string, Spot[]>) {
+    for (let k = 0; k < BAYS.count; k++) {
+      for (const side of [-1, 1]) {
+        if (k === 0 && side < 0) continue; // the mailbox
+        const mid = N + BAYS.first + k * BAYS.step + rnd.realInRange(-0.2, 0.2);
+        for (let i = 0; i < 3 + (k + side + 1) % 2; i++) {
+          const kind = i % 3 === 1 ? rare[(k * 2 + (side > 0 ? 1 : 0)) % rare.length] : often[(i + k) % often.length];
+          const [x, z] = [YARD.gate.x + side * rnd.realInRange(0.95, 1.4), mid + rnd.realInRange(-0.42, 0.42)];
+          const [turn, size] = [rnd.realInRange(0, 6.28), rnd.realInRange(0.6, 0.9)];
+          if (!this.inPuddle(x, z)) spots.get(kind)!.push({ x, z, turn, size });
+        }
+      }
+    }
   }
 
   /** Petals or leaves under the tree, and a few that the wind carried into the yard. */
