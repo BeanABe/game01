@@ -1,8 +1,7 @@
 // Author: Vu Le Minh
 // Mom or Dad in the yard: how they move and what their weapons do.
 import { FORMS, GUARDIAN, YARD, type FormId } from '../config/tuning';
-import { route } from './companion';
-import { dist, towards } from './geometry';
+import { dist, towards, route } from './geometry';
 import type { Enemy, GameEvent, Guardian, Vec } from './types';
 
 /** The parts of the World a parent needs. */

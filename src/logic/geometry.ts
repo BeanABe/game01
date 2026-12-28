@@ -29,3 +29,21 @@ export function nearest<T extends { pos: Vec }>(from: Vec, items: readonly T[], 
   }
   return best;
 }
+
+/** True when the house stands between two spots. */
+export function houseBetween(from: Vec, to: Vec): boolean {
+  const { house } = YARD;
+  const left = (p: Vec) => p.x < house.x;
+  const back = (p: Vec) => p.y < house.y;
+  return (left(from) && back(to)) || (back(from) && left(to));
+}
+
+/** Straight there, or round the corner of the house when it is in the way. */
+export function route(from: Vec, to: Vec): Vec {
+  const { house } = YARD;
+  if (houseBetween(from, to)) {
+    const corner = { x: house.x + 0.5, y: house.y + 0.5 };
+    if (dist(from, corner) > 0.5) return corner;
+  }
+  return to;
+}

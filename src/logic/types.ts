@@ -32,7 +32,10 @@ export interface Kid {
   switchIn: number;
 }
 
-export type EnemyState = 'approach' | 'ram' | 'climbIn' | 'prowl' | 'steal' | 'flee' | 'climbOut' | 'leave' | 'hover' | 'boss' | 'drift';
+export type EnemyState = 'approach' | 'ram' | 'climbIn' | 'prowl' | 'steal' | 'flee' | 'climbOut' | 'leave' | 'hover' | 'boss' | 'drift'
+  | 'hunt' | 'crouch' | 'pounce' // a jumper after a kid
+  | 'throw' // a thrower outside the fence
+  | 'flung'; // on its way out, sent by the bat
 
 export interface BossState {
   act: BossAct | null; // the move being prepared or done
@@ -62,7 +65,9 @@ export interface Enemy {
   slow: number;
   bubble: number; // seconds left inside a bubble
   loot: number;
-  turn: number; // bumps and throws so far
+  aim: Vec | null; // where a pounce or a fling will end
+  hush: number; // seconds in which a thrower cannot throw
+  held: number; // seconds until a bubble can hold it again
   /** What a parent's weapon did to this visitor. */
   fx: { kind: FormId; time: number; tick: number; burn: number } | null;
 }
@@ -81,7 +86,7 @@ export interface Guardian {
 
 export type ShotLook = WeaponId | FormId | 'arrow' | 'giant' | 'smoke';
 export interface Shot {
-  id: number; look: ShotLook; pos: Vec; vel: Vec; life: number; damage: number;
+  id: number; look: ShotLook; from: Vec; pos: Vec; vel: Vec; life: number; damage: number;
   push: number; hitRadius: number; splash: number; stun: number; slow: number; bounce: number; hit: number[]; form?: FormId;
 }
 /** A marked spot on the ground where something lands when the timer runs out. */
@@ -95,7 +100,8 @@ export type Phase = 'playing' | 'bonus' | 'cleared' | 'timeout' | 'won';
 
 export type GameEvent =
   | { type: 'attack'; kid: KidId; weapon: WeaponId }
-  | { type: 'hit'; pos: Vec; enemy: number; look: ShotLook }
+  | { type: 'hit'; pos: Vec; enemy: number; look: ShotLook; fit: number }
+  | { type: 'leap' | 'crouch' | 'pounce' | 'fling' | 'scatter'; pos: Vec }
   | { type: 'boom'; pos: Vec; look: ShotLook }
   | { type: 'pop'; pos: Vec; kind: VisitorKind; look: ShotLook }
   | { type: 'guardian' | 'guardBye'; who: ParentId; form: FormId }

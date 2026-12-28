@@ -1,8 +1,9 @@
 // Author: Vu Le Minh
 // The kid nobody is steering. It guards the yard on its own: picks the most urgent visitor,
 // keeps the right distance for its weapon, steps out of danger and changes weapons to fit.
-import { COMPANION, ENEMY, VISITORS, WEAPONS, YARD, type WeaponId } from '../config/tuning';
-import { dist, keepInYard, nearest, towards } from './geometry';
+import { COMPANION, ENEMY, VISITORS, WEAPONS, type WeaponId } from '../config/tuning';
+import { fitOf } from './fit';
+import { dist, houseBetween, keepInYard, nearest, route, towards } from './geometry';
 import { isBoss } from './boss';
 import type { Enemy, Kid, Pickup, Vec, Zone } from './types';
 
@@ -21,7 +22,9 @@ function urgency(e: Enemy, s: Scene): number {
   let u = 3;
   if (e.state === 'flee' || e.state === 'climbOut') u = e.loot > 0 ? 9 : 2; // running off with the coins
   else if (e.state === 'steal' || e.state === 'prowl') u = 8;
+  else if (e.state === 'hunt' || e.state === 'crouch' || e.state === 'pounce') u = 7; // after one of the kids
   else if (e.state === 'ram') u = 6 + def.power;
+  else if (e.state === 'throw') u = 6.5;
   else if (e.state === 'boss' || e.state === 'hover') u = 6;
   else if (e.state === 'leave') return -99;
   else u = 5 - 0.5 * dist(e.pos, e.entry); // still on the way
@@ -47,6 +50,8 @@ export function pickTarget(s: Scene): Enemy | null {
 export function pickWeapon(s: Scene, e: Enemy): WeaponId {
   const near = keepInYard(e.pos);
   const reach = dist(near, e.pos) - e.size; // how far it stays from any grass
+  const gap = Math.max(reach, dist(s.kid.pos, e.pos) - e.size);
+  const holds = VISITORS[e.kind].group === 'jumper' || VISITORS[e.kind].group === 'thief';
   const crowd = (r: number) => s.enemies.filter((o) => o.hp > 0 && dist(o.pos, e.pos) <= r).length;
   let best: WeaponId = 'blaster';
   let top = 0;
@@ -56,9 +61,9 @@ export function pickWeapon(s: Scene, e: Enemy): WeaponId {
     let hits = 1;
     if (w.splash) hits = Math.min(3, crowd(w.splash));
     else if (w.bounce) hits = Math.min(2, crowd(3));
-    let score = Math.min(w.damage, Math.max(0.5, e.hp)) * w.rate * hits;
+    let score = Math.min(w.damage, Math.max(0.5, e.hp)) * w.rate * hits * fitOf(id, e, gap);
     if (w.type === 'shot') score *= 0.7 + w.range * 0.05;
-    if (w.slow && e.slow === 0 && !isBoss(e)) score += e.state === 'flee' ? 5 : 1.5 * crowd(1.5);
+    if (w.slow && (holds ? e.held : e.slow) === 0 && !isBoss(e)) score += e.state === 'flee' ? 5 : holds ? 1.5 : 1.5 * crowd(1.5);
     if (id === s.kid.weapon) score *= 1.1; // no fidgeting
     if (score > top) { best = id; top = score; }
   }
@@ -74,42 +79,29 @@ function danger(s: Scene): Vec {
     out.x += (d.x || 0.7) * k;
     out.y += (d.y || 0.7) * k;
   };
+  /** Sideways out of the way of a charge or a pounce. */
+  const aside = (from: Vec, to: Vec, width: number) => {
+    const dir = towards(from, to);
+    const along = (me.x - from.x) * dir.x + (me.y - from.y) * dir.y;
+    const side = (me.x - from.x) * -dir.y + (me.y - from.y) * dir.x;
+    if (along < -0.5 || along > dist(from, to) + 1 || Math.abs(side) >= width) return;
+    const k = side >= 0 ? 4 : -4;
+    out.x += -dir.y * k;
+    out.y += dir.x * k;
+  };
   for (const z of s.zones) if (z.look !== 'splash' && dist(z.pos, me) < z.r + 0.35) flee(z.pos, 4);
   for (const e of s.enemies) {
     if (e.hp <= 0 || e.bubble > 0 || e.kind === 'balloon') continue;
+    if (VISITORS[e.kind].group === 'jumper') { // only the pounce hurts: step aside when it crouches
+      if (e.aim && (e.state === 'crouch' || e.state === 'pounce')) aside(e.pos, e.aim, 1);
+      continue;
+    }
     const d = dist(e.pos, me) - e.size;
     const close = ENEMY.bumpRadius + 0.35;
     if (d < close) flee(e.pos, 3 * (1 - d / close) + 0.6);
-    const lane = e.boss?.lane;
-    if (!lane) continue;
-    // Step sideways out of a charge.
-    const dir = towards(e.pos, lane);
-    const along = (me.x - e.pos.x) * dir.x + (me.y - e.pos.y) * dir.y;
-    const side = (me.x - e.pos.x) * -dir.y + (me.y - e.pos.y) * dir.x;
-    if (along > -0.5 && along < dist(e.pos, lane) + 1 && Math.abs(side) < 1.6) {
-      const k = side >= 0 ? 4 : -4;
-      out.x += -dir.y * k;
-      out.y += dir.x * k;
-    }
+    if (e.boss?.lane) aside(e.pos, e.boss.lane, 1.6);
   }
   return out;
-}
-
-/** Straight there, or round the corner of the house when it is in the way. */
-function houseBetween(from: Vec, to: Vec): boolean {
-  const { house } = YARD;
-  const left = (p: Vec) => p.x < house.x;
-  const back = (p: Vec) => p.y < house.y;
-  return (left(from) && back(to)) || (back(from) && left(to));
-}
-
-export function route(from: Vec, to: Vec): Vec {
-  const { house } = YARD;
-  if (houseBetween(from, to)) {
-    const corner = { x: house.x + 0.5, y: house.y + 0.5 };
-    if (dist(from, corner) > 0.5) return corner;
-  }
-  return to;
 }
 
 /** Where to go and what to shoot. Movement has length 0..1. */

@@ -228,7 +228,7 @@ export class EnemyView {
     stars.setVisible(e.stun > 0 || e.slow > 0).setPosition(x, top - 6).setRotation(Math.sin(e.age * 6) * 0.3).setDepth(depth + 0.1);
     bar.clear();
     if (e.hp < e.maxHp && e.hp > 0 && !big) { // a boss has its own big bar
-      const long = VISITORS[kind].heavy ? 64 : 44;
+      const long = VISITORS[kind].group === 'giant' ? 64 : 44;
       bar.setDepth(depth + 0.1).fillStyle(0x4a3528).fillRoundedRect(x - long / 2 - 2, top - 16, long + 4, 10, 5);
       bar.fillStyle(0x7ed957).fillRoundedRect(x - long / 2, top - 14, Math.max(6, (long * e.hp) / e.maxHp), 6, 3);
     }

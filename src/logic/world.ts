@@ -3,14 +3,16 @@
 // a scene calls step() every frame, draws the state and reacts to the events.
 import {
   BONUS, BOSS, BOSSES, BOSS_HITS, BREAK_REPAIR, COMPANION, COST, ENEMY, FORMS, FORM_IDS, GUARDIAN, helpersOf, HIT_RADIUS, HOUSE_HEARTS, ITEM, KID, OUTFITS, PATHS, PERK, RULES,
-  PLACES, RETRY, SPECIAL, SPOTS, SPOT_GAP, SPOT_OWNER, STARS, TOWERS,
+  PLACES, RETRY, SPECIAL, SPOTS, SPOT_GAP, SPOT_OWNER, STARS, THROWER, TOWERS, TRICKS,
   VISITORS, WEAPONS, WEAPON_IDS, YARD, weaponPower, isPath,
   type BonusKind, type BuildingId, type EnemyKind, type FormId, type ParentId, type PathId, type Perk, type Place, type PlaceId, type SpotId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../config/tuning';
 import { isBoss, stepBoss, type BossHost } from './boss';
 import { pickWeapon, planCompanion, SWITCH_EVERY } from './companion';
 import { afflict, stepGuardian, type GuardianHost } from './guardian';
+import { fitOf, isInside } from './fit';
 import { dist, keepInYard, nearest, towards } from './geometry';
+import { fling, interrupt, isHarmless, stepVisitor, type VisitorHost } from './visitors';
 import type { Enemy, GameEvent, Guardian, Kid, KidId, KidInput, Phase, Pickup, Ring, Shot, Vec, Zone } from './types';
 
 export const BUILDINGS: readonly BuildingId[] = ['house', 'lamp', 'sprinkler', 'tower', 'cannon'];
@@ -81,7 +83,7 @@ export class World {
   get waveCount() { return this.place.waves.length; }
   get bossKind() { return this.place.bosses[this.wave]; }
   /** Enemies still to deal with, on the field or waiting. */
-  get remaining() { return this.queue.length + this.enemies.length + (this.bossTimer > 0 ? 1 : 0); }
+  get remaining() { return this.queue.reduce((n, kind) => n + membersOf(kind), 0) + this.enemies.length + (this.bossTimer > 0 ? 1 : 0); }
   get boss(): Enemy | null { return this.enemies.find((e) => isBoss(e)) ?? null; }
 
   takeEvents(): GameEvent[] {
@@ -253,7 +255,15 @@ export class World {
     this.spawnTimer -= dt;
     if (this.spawnTimer > 0) return;
     this.spawnTimer = RULES.spawnEvery;
-    this.addEnemy(this.queue.shift()!);
+    const kind = this.queue.shift()!;
+    const first = this.addEnemy(kind);
+    // The small ones come side by side.
+    for (let i = 1; i < membersOf(kind); i++) {
+      const aside = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.6;
+      const move = ({ x, y }: Vec) => ({ x: x + first.outward.y * aside, y: y + first.outward.x * aside });
+      const e = this.addEnemy(kind);
+      Object.assign(e, { entry: move(first.entry), pos: move(first.pos), outward: { ...first.outward } });
+    }
   }
 
   addEnemy(kind: VisitorKind): Enemy {
@@ -264,22 +274,23 @@ export class World {
     const boss = kind in BOSSES ? BOSSES[kind as keyof typeof BOSSES] : null;
     const def = VISITORS[kind];
     const rammer = def.style === 'ram';
+    const away = rammer ? 0.65 : def.style === 'lob' ? THROWER.stand : 0; // how far from the fence it stops
     if (boss) entry = { x: YARD.gate.x, y: N + (rammer ? 0.9 : 0) };
     else if (rammer && (def.gate || roll < 0.5)) {
       const lane = (this.nextId % 3) - 1; // three fit side by side at the gate
-      entry = { x: YARD.gate.x + lane * 0.75, y: N + 0.65 };
+      entry = { x: YARD.gate.x + lane * 0.75, y: N + away };
     } else if (roll < (rammer ? 0.7 : 0.5)) {
-      entry = { x: 4 + this.random() * 2.8, y: N + (rammer ? 0.65 : 0) };
+      entry = { x: 4 + this.random() * 2.8, y: N + away };
     } else {
-      entry = { x: N + (rammer ? 0.65 : 0), y: 1.8 + this.random() * 4.8 };
+      entry = { x: N + away, y: 1.8 + this.random() * 4.8 };
       outward = { x: 1, y: 0 };
     }
     const hp = (boss ? BOSS_HITS[this.wave] : def.hits) * this.softness;
     const enemy: Enemy = {
       id: this.nextId++, kind, hp, maxHp: hp, state: 'approach', timer: 0, age: this.random() * 6, entry, outward,
       pos: { x: entry.x + outward.x * ENEMY.spawnDistance, y: entry.y + outward.y * ENEMY.spawnDistance },
-      push: { x: 0, y: 0 }, stun: 0, slow: 0, bubble: 0, loot: 0, turn: 0, fx: null,
-      size: boss?.size ?? 0,
+      push: { x: 0, y: 0 }, stun: 0, slow: 0, bubble: 0, loot: 0, fx: null,
+      aim: null, hush: 0, held: 0, size: boss?.size ?? 0,
       boss: boss ? { act: null, turn: 0, wind: 0, windTotal: 1, rest: 1, lane: null, helpers: 0 } : undefined,
     };
     this.enemies.push(enemy);
@@ -356,7 +367,8 @@ export class World {
     const pace = (this.perks[kid.id] === 'quick' ? PERK.quick : 1) * (isCompanion ? COMPANION.fireRateFactor : 1) * (kid.energy > 0 ? ITEM.energyRate : 1);
     kid.cooldown = 1 / (w.rate * pace);
     const water = id === 'blaster' || id === 'bubble' ? this.place.water : 1;
-    const damage = w.damage * water * weaponPower(Math.max(this.arsenal[id]!, isCompanion ? this.arsenal[this.chosen]! : 0));
+    // The companion keeps up with the best weapon there is, so changing weapons never makes it weaker.
+    const damage = w.damage * water * weaponPower(isCompanion ? Math.max(...Object.values(this.arsenal)) : this.arsenal[id]!);
     this.events.push({ type: 'attack', kid: kid.id, weapon: id });
     if (w.type === 'melee') {
       for (const e of this.enemies) {
@@ -478,7 +490,7 @@ export class World {
     hitRadius?: number; splash?: number; stun?: number; slow?: number; bounce?: number; form?: FormId;
   }) {
     this.shots.push({
-      id: this.nextId++, look, pos: { ...from }, vel: { x: dir.x * o.speed, y: dir.y * o.speed },
+      id: this.nextId++, look, from: { ...from }, pos: { ...from }, vel: { x: dir.x * o.speed, y: dir.y * o.speed },
       life: o.range / o.speed, damage: o.damage, push: o.push, hitRadius: o.hitRadius ?? HIT_RADIUS,
       splash: o.splash ?? 0, stun: o.stun ?? 0, slow: o.slow ?? 0, bounce: o.bounce ?? 0, hit: [], form: o.form,
     });
@@ -497,9 +509,10 @@ export class World {
       if (s.splash) this.events.push({ type: 'boom', pos: { ...enemy.pos }, look: s.look });
       for (const e of wet) {
         if (!e.boss) e.stun = Math.max(e.stun, s.stun); // bosses shrug this off
-        e.slow = Math.max(e.slow, s.slow);
+        if (s.look === 'bubble') this.wrap(e, s.slow);
+        else e.slow = Math.max(e.slow, s.slow);
         if (s.form) afflict(e, s.form, GUARDIAN.power[this.wave]);
-        this.hurt(e, s.damage, push, s.look);
+        this.hurt(e, s.damage, push, s.look, dist(s.from, e.pos) - e.size);
       }
       const next = s.bounce > 0 ? nearest(enemy.pos, open.filter((e) => e !== enemy && e.hp > 0), 3.5) : null;
       if (next) {
@@ -555,23 +568,42 @@ export class World {
 
   // ---- enemies
 
-  private hurt(e: Enemy, damage: number, push: Vec, look: Shot['look']) {
+  /** A bubble holds jumpers and thieves in the air for a moment, everybody else gets slow. */
+  private wrap(e: Enemy, slow: number) {
+    const { group } = VISITORS[e.kind];
+    if (group !== 'jumper' && group !== 'thief') { e.slow = Math.max(e.slow, slow); return; }
+    if (e.held > 0 || e.state === 'flung') return;
+    const { hold, pause } = TRICKS.bubble;
+    e.stun = Math.max(e.stun, hold);
+    e.bubble = Math.max(e.bubble, hold);
+    e.held = hold + pause;
+  }
+
+  /** `gap` is the distance from the kid who hits to the edge of the visitor. */
+  private hurt(e: Enemy, damage: number, push: Vec, look: Shot['look'], gap = Infinity) {
     if (e.hp <= 0) return;
     const def = VISITORS[e.kind];
-    e.hp -= damage * (e.boss && e.stun > 0 ? BOSS.dizzyDamage : 1);
-    const heavy = (e.boss ? 0.04 : def.heavy ? 0.35 : 1) * this.place.push;
+    const fit = look in WEAPONS ? fitOf(look as WeaponId, e, gap) : 1;
+    e.hp -= damage * fit * (e.boss && e.stun > 0 ? BOSS.dizzyDamage : 1);
+    const heavy = (e.boss ? 0.04 : def.group === 'giant' ? ENEMY.giantPush : 1) * this.place.push;
     e.push = { x: push.x * heavy, y: push.y * heavy };
-    this.events.push({ type: 'hit', pos: { ...e.pos }, enemy: e.id, look });
+    this.events.push({ type: 'hit', pos: { ...e.pos }, enemy: e.id, look, fit });
+    if (look === 'tomato' && def.group === 'thrower') e.hush = TRICKS.hush;
     if (isBoss(e) && BOSSES[e.kind].splits && e.hp > 0 && e.hp < e.maxHp * (1 - (e.boss!.helpers + 1) / 3)) {
       e.boss!.helpers++;
       for (const kind of BOSSES[e.kind].calls) this.split(kind, e);
     }
-    if (e.hp > 1e-6) return;
+    if (e.hp > 1e-6) {
+      if (look === 'bat' && (def.group === 'jumper' || def.group === 'thief') && isInside(e.pos) && e.state !== 'flung') this.batAway(e);
+      return;
+    }
     e.hp = 0;
     this.popped++;
-    for (const k of [this.kids.bean, this.kids.be]) if (e.kind !== 'balloon') k.charge = Math.min(1, k.charge + SPECIAL.perPop);
-    if (!this.guardian && e.kind !== 'balloon') this.love = Math.min(1, this.love + GUARDIAN.perPop);
-    this.poppedInWave++;
+    const share = 1 / membersOf(e.kind);
+    for (const k of [this.kids.bean, this.kids.be]) if (e.kind !== 'balloon') k.charge = Math.min(1, k.charge + SPECIAL.perPop * share);
+    if (!this.guardian && e.kind !== 'balloon') this.love = Math.min(1, this.love + GUARDIAN.perPop * share);
+    const before = this.poppedInWave;
+    this.poppedInWave = Math.round((before + share) * 6) / 6;
     this.events.push({ type: 'pop', pos: { ...e.pos }, kind: e.kind, look });
     for (let i = 0; i < def.coins + e.loot; i++) this.drop('coin', e.pos);
     if (e.boss) {
@@ -584,7 +616,7 @@ export class World {
     }
     if (this.random() < this.place.coins) this.drop('coin', e.pos);
     if (e.kind === 'balloon') return;
-    if (def.heavy || this.poppedInWave === ITEM.weaponAtPop) this.dropWeapon(e.pos);
+    if (def.group === 'giant' || (before < ITEM.weaponAtPop && this.poppedInWave >= ITEM.weaponAtPop)) this.dropWeapon(e.pos);
     if (def.small) return;
     const luck = this.random();
     const c = ITEM.dropChance;
@@ -592,6 +624,13 @@ export class World {
     else if (luck < c.milk + c.energy) this.drop('energy', e.pos);
     else if (luck < c.milk + c.energy + c.gift) this.drop('gift', e.pos);
     else if (luck < c.milk + c.energy + c.gift + c.wand * (def.lucky ? 8 : 1)) this.drop('wand', e.pos);
+  }
+
+  private batAway(e: Enemy) {
+    for (let i = 0; i < e.loot; i++) this.drop('coin', e.pos);
+    this.events.push({ type: e.loot ? 'scatter' : 'fling', pos: { ...e.pos } });
+    e.loot = 0;
+    fling(e);
   }
 
   /** Little ones hop out of a big one. */
@@ -613,6 +652,18 @@ export class World {
     addRing: (from: Vec, dir: Vec) => w.addRing(from, dir),
     call: (kind: VisitorKind) => { if (w.enemies.length < 5) w.addEnemy(kind); },
     hitFence: (power: number, at: Vec, atGate: boolean) => w.hitFence(power, at, atGate),
+  }))(this);
+
+  private readonly street: VisitorHost = ((w: World) => ({
+    get awake() { return [w.kids.bean, w.kids.be].filter((k) => k.rest === 0); },
+    get pickups() { return w.pickups; },
+    emit: (e: GameEvent) => { w.events.push(e); },
+    addZone: (z: Omit<Zone, 'id' | 'total'>) => w.host.addZone(z),
+    addRing: (from: Vec, dir: Vec) => w.addRing(from, dir),
+    hitFence: (power: number, at: Vec, atGate: boolean) => w.hitFence(power, at, atGate),
+    hurtKid: (kid: Kid) => w.hurtKid(kid),
+    takeCoin: (coin: Pickup) => { w.pickups = w.pickups.filter((p) => p !== coin); },
+    rob: (most: number) => { const n = Math.min(most, w.coins); w.coins -= n; return n; },
   }))(this);
 
   private addRing(from: Vec, dir: Vec) {
@@ -654,119 +705,24 @@ export class World {
     e.push = { x: e.push.x * fade, y: e.push.y * fade };
     e.slow = Math.max(0, e.slow - dt);
     e.bubble = Math.max(0, e.bubble - dt);
-    if (e.stun > 0) { e.stun = Math.max(0, e.stun - dt); return; }
+    e.hush = Math.max(0, e.hush - dt);
+    e.held = Math.max(0, e.held - dt);
+    if (e.stun > 0 && e.state !== 'flung') { interrupt(e); e.stun = Math.max(0, e.stun - dt); return; }
 
     const def = VISITORS[e.kind];
     const lamp = this.buildings.lamp;
     const lit = lamp > 0 && [this.spots.lamp, this.spots.lamp2].some((l) => dist(e.pos, l) < this.lampRadius);
     const speed = def.speed * this.place.foeSpeed * (e.slow > 0 ? (e.boss ? 0.8 : 0.4) : 1) * (lit ? TOWERS.lamp.slow[lamp] : 1);
 
-    switch (e.state) {
-      case 'approach':
-        if (def.sways) {
-          const sway = Math.cos(e.age * 2.4) * 1.3 * dt;
-          e.pos = { x: e.pos.x + e.outward.y * sway, y: e.pos.y + e.outward.x * sway };
-        }
-        if (!this.walk(e, e.entry, speed, dt)) break;
-        if (def.style === 'ram') { e.state = 'ram'; e.timer = ENEMY.ramInterval / 2; }
-        else { e.state = 'climbIn'; e.timer = ENEMY.climbTime; this.events.push({ type: 'climb' }); }
-        break;
-      case 'ram':
-        if (dist(e.pos, e.entry) > 0.3) { this.walk(e, e.entry, speed, dt); break; }
-        e.timer -= dt * (e.slow > 0 ? 0.5 : 1);
-        if (e.timer <= 0) {
-          if (def.lobs && e.turn++ % 2 === 0 && this.lob(e)) { e.timer = ENEMY.ramInterval; break; }
-          e.timer = e.boss ? BOSS.ramInterval : def.small ? BOSS.helperRamInterval : ENEMY.ramInterval;
-          const atGate = e.outward.y > 0 && Math.abs(e.entry.x - YARD.gate.x) < 1;
-          this.hitFence(def.power, { x: Math.min(YARD.size, e.entry.x), y: Math.min(YARD.size, e.entry.y) }, atGate);
-        }
-        break;
-      case 'climbIn':
-      case 'climbOut': {
-        const dir = e.state === 'climbIn' ? -1 : 1;
-        const v = (1.6 / ENEMY.climbTime) * dir;
-        e.pos = { x: e.pos.x + e.outward.x * v * dt, y: e.pos.y + e.outward.y * v * dt };
-        e.timer -= dt;
-        if (e.timer > 0) break;
-        if (dir > 0) { e.state = 'leave'; e.timer = 4; }
-        else { e.state = def.style === 'hover' ? 'hover' : def.style === 'boss' ? 'boss' : 'prowl'; e.timer = 1.5; }
-        break;
-      }
-      case 'prowl': {
-        const coin = nearest(e.pos, this.pickups.filter((p) => p.kind === 'coin' && p.age > 0.6));
-        if (!this.walk(e, coin?.pos ?? YARD.porch, speed, dt)) break;
-        if (coin) {
-          this.pickups = this.pickups.filter((p) => p !== coin);
-          this.grab(e, 1);
-        } else { e.state = 'steal'; e.timer = ENEMY.stealTime; }
-        break;
-      }
-      case 'steal':
-        e.timer -= dt;
-        if (e.timer <= 0) {
-          const taken = Math.min(def.power - e.loot, this.coins);
-          this.coins -= taken;
-          this.grab(e, taken);
-          e.state = 'flee';
-        }
-        break;
-      case 'flee': {
-        const edge = { x: e.entry.x - e.outward.x * 0.6, y: e.entry.y - e.outward.y * 0.6 };
-        if (this.walk(e, edge, speed * 1.15, dt)) {
-          e.state = 'climbOut';
-          e.timer = ENEMY.climbTime;
-          this.events.push({ type: 'climb' });
-        }
-        break;
-      }
-      case 'leave':
-        e.timer -= dt;
-        e.pos = { x: e.pos.x + e.outward.x * speed * 1.5 * dt, y: e.pos.y + e.outward.y * speed * 1.5 * dt };
-        break;
-      case 'hover': {
-        const kid = nearest(e.pos, [this.kids.bean, this.kids.be].filter((k) => k.rest === 0));
-        if (!kid) break;
-        if (dist(e.pos, kid.pos) > 2.4) this.walk(e, kid.pos, speed, dt);
-        e.timer -= dt;
-        if (e.timer > 0) break;
-        e.timer = ENEMY.ringEvery;
-        this.addRing(e.pos, towards(e.pos, kid.pos));
-        break;
-      }
-      case 'boss':
-        if (isBoss(e)) stepBoss(e, this.host, dt, speed / def.speed);
-        break;
-      case 'drift':
-        e.pos = { x: e.pos.x - e.outward.x * def.speed * dt, y: e.pos.y - e.outward.y * def.speed * dt + Math.sin(e.age * 2) * 0.4 * dt };
-        return;
+    if (e.state === 'drift') {
+      e.pos = { x: e.pos.x - e.outward.x * def.speed * dt, y: e.pos.y - e.outward.y * def.speed * dt + Math.sin(e.age * 2) * 0.4 * dt };
+      return;
     }
-    if (['prowl', 'steal', 'flee', 'hover', 'boss'].includes(e.state)) e.pos = keepInYard(e.pos);
+    if (e.state === 'boss') {
+      if (isBoss(e)) stepBoss(e, this.host, dt, speed / def.speed);
+      e.pos = keepInYard(e.pos);
+    } else stepVisitor(e, this.street, dt, speed);
     this.bumpKids(e);
-  }
-
-  /** A snowball over the fence, onto a marked spot next to the nearest kid. */
-  private lob(e: Enemy): boolean {
-    const kid = nearest(e.pos, [this.kids.bean, this.kids.be].filter((k) => k.rest === 0));
-    if (!kid) return false;
-    const { r, timer } = ENEMY.lob;
-    this.host.addZone({ pos: { ...kid.pos }, from: { ...e.pos }, r, timer, look: VISITORS[e.kind].lobs ?? 'snowball' });
-    return true;
-  }
-
-  private grab(e: Enemy, coins: number) {
-    e.loot += coins;
-    if (coins > 0) this.events.push({ type: 'steal' });
-    if (e.loot >= VISITORS[e.kind].power) e.state = 'flee';
-  }
-
-  /** Move towards a point; true once it is reached. */
-  private walk(e: Enemy, to: Vec, speed: number, dt: number): boolean {
-    const d = dist(e.pos, to);
-    if (d < 0.25) return true;
-    const dir = towards(e.pos, to);
-    const s = Math.min(d, speed * dt);
-    e.pos = { x: e.pos.x + dir.x * s, y: e.pos.y + dir.y * s };
-    return false;
   }
 
   get lampRadius() {
@@ -828,6 +784,7 @@ export class World {
   }
 
   private bumpKids(e: Enemy) {
+    if (isHarmless(e)) return;
     for (const kid of [this.kids.bean, this.kids.be]) {
       if (dist(kid.pos, e.pos) - e.size <= ENEMY.bumpRadius) this.hurtKid(kid);
     }
@@ -963,6 +920,9 @@ export class World {
     }
   }
 }
+
+/** How many come at once for one entry of a wave. */
+const membersOf = (kind: VisitorKind) => (VISITORS[kind].trio ? 3 : 1);
 
 /** Like nearest(), but measured to the edge of a big body. */
 function nearestFoe(from: Vec, foes: readonly Enemy[], maxGap = Infinity): Enemy | null {

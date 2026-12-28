@@ -69,10 +69,10 @@ export interface Weapon {
 
 export const WEAPONS: Record<WeaponId, Weapon> = {
   blaster: { type: 'shot', damage: 1, rate: 3, range: 5.2, speed: 9, push: 2 },
-  tomato: { type: 'shot', damage: 2.2, rate: 1.5, range: 5, speed: 7, push: 1, splash: 1.1, stun: 0.9 },
-  bat: { type: 'melee', damage: 2.2, rate: 2.2, range: 1.7, speed: 0, push: 5 },
-  marble: { type: 'shot', damage: 0.75, rate: 6, range: 5, speed: 11, push: 1, bounce: 1 },
-  bow: { type: 'shot', damage: 4.5, rate: 1, range: 8, speed: 14, push: 3 },
+  tomato: { type: 'shot', damage: 2.2, rate: 1.5, range: 5, speed: 8.5, push: 1, splash: 1.1, stun: 0.9 },
+  bat: { type: 'melee', damage: 2.8, rate: 2.2, range: 1.7, speed: 0, push: 5 },
+  marble: { type: 'shot', damage: 0.65, rate: 6, range: 5, speed: 11, push: 1, bounce: 1 },
+  bow: { type: 'shot', damage: 2.1, rate: 1, range: 6.5, speed: 14, push: 3 },
   bubble: { type: 'shot', damage: 0.8, rate: 2.4, range: 4.5, speed: 4.5, push: 0, hitRadius: 0.8, slow: 2.5 },
   radish: { type: 'melee', damage: 4, rate: 1.3, range: 2.1, speed: 0, push: 7 },
 };
@@ -92,75 +92,101 @@ export const TOWERS = {
 export const HOUSE_HEARTS = 3; // extra fence hearts per house level
 export const BREAK_REPAIR = 2; // fence hearts mended after each wave
 
+/** Seven kinds of character. The group decides how a visitor behaves and which weapon fits. */
+export type Group = 'giant' | 'jumper' | 'rammer' | 'thief' | 'flyer' | 'thrower' | 'swarm';
+
 export interface EnemyDef {
+  group?: Group; // bosses and balloons have none
   hits: number; // basic water shots needed
   speed: number;
   coins: number;
-  /** ram: bump the fence; sneak: climb in, steal, run; hover: fly in and shoot slow rings */
-  style: 'ram' | 'sneak' | 'hover' | 'boss' | 'drift';
+  /** ram: bump the fence; sneak: climb in, steal, run; hover: fly in and shoot slow rings;
+   *  jump: leap over the fence and pounce on the kids; lob: stay outside and throw */
+  style: 'ram' | 'sneak' | 'hover' | 'jump' | 'lob' | 'boss' | 'drift';
   power: number; // fence hearts per bump, or coins a thief can carry
+  every?: number; // seconds between two bumps
   gate?: true; // always goes for the gate
-  heavy?: true; // hard to push, always drops a weapon
-  small?: true; // tires quickly at the fence and drops nothing special
+  small?: true; // drops nothing special
+  trio?: true; // one entry of a wave brings three, and the three count as one visitor
   sways?: true; // walks in a zigzag
-  lobs?: 'snowball' | 'paint' | 'cream' | 'water' | 'beans'; // throws this over the fence before every bump
+  lobs?: 'snowball' | 'paint' | 'cream' | 'water' | 'beans'; // what a thrower throws
   lucky?: true; // often drops the magic wand
 }
 
-export const ENEMIES: Record<EnemyKind, EnemyDef> = {
-  dog: { hits: 4, speed: 1.5, coins: 2, style: 'ram', power: 1, gate: true },
-  cat: { hits: 4, speed: 1.9, coins: 2, style: 'sneak', power: 3 },
+export const GROUPS: Record<Group, EnemyDef> = {
+  giant: { hits: 28, speed: 0.65, coins: 7, style: 'ram', power: 1, every: 3, gate: true },
+  jumper: { hits: 4, speed: 2.4, coins: 2, style: 'jump', power: 0 },
+  rammer: { hits: 7, speed: 1.5, coins: 3, style: 'ram', power: 2, every: 2.2 },
   thief: { hits: 6, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
-  dizzy: { hits: 7, speed: 1.1, coins: 3, style: 'ram', power: 1, sways: true },
-  thug: { hits: 18, speed: 0.8, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
-  alien: { hits: 9, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
-  zombie: { hits: 9, speed: 0.75, coins: 3, style: 'ram', power: 1 },
-  frostling: { hits: 4, speed: 1.3, coins: 2, style: 'ram', power: 1, small: true },
-  imp: { hits: 6, speed: 1.3, coins: 3, style: 'ram', power: 1, lobs: 'snowball' },
-  fox: { hits: 4, speed: 2.1, coins: 2, style: 'sneak', power: 3, sways: true },
-  penguin: { hits: 7, speed: 1.2, coins: 4, style: 'sneak', power: 6 },
-  spirit: { hits: 9, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
-  bear: { hits: 18, speed: 0.85, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
-  pencil: { hits: 4, speed: 1.6, coins: 2, style: 'ram', power: 1, gate: true },
-  eraser: { hits: 7, speed: 1.05, coins: 3, style: 'ram', power: 1 },
-  notebook: { hits: 6, speed: 1.2, coins: 3, style: 'ram', power: 1, sways: true },
-  gluestick: { hits: 9, speed: 0.8, coins: 3, style: 'ram', power: 1 },
-  scissors: { hits: 4, speed: 1.9, coins: 2, style: 'sneak', power: 3 },
-  setsquare: { hits: 6, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
-  paperplane: { hits: 7, speed: 1.4, coins: 4, style: 'hover', power: 0, lucky: true },
-  painttube: { hits: 7, speed: 1.1, coins: 3, style: 'ram', power: 1, lobs: 'paint' },
-  schoolbag: { hits: 16, speed: 0.9, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
-  chalkboard: { hits: 19, speed: 0.75, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
-  donut: { hits: 5, speed: 1.5, coins: 2, style: 'ram', power: 1, gate: true },
-  cookie: { hits: 6, speed: 1.2, coins: 3, style: 'ram', power: 1 },
-  cupcake: { hits: 7, speed: 1.1, coins: 3, style: 'ram', power: 1, lobs: 'cream' },
-  gummybear: { hits: 4, speed: 1.9, coins: 2, style: 'sneak', power: 3 },
-  pudding: { hits: 9, speed: 0.85, coins: 3, style: 'ram', power: 1 },
-  macaron: { hits: 6, speed: 1.3, coins: 3, style: 'ram', power: 1, sways: true },
-  lollipop: { hits: 6, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
-  croissant: { hits: 8, speed: 1, coins: 3, style: 'ram', power: 1, sways: true },
-  cottoncandy: { hits: 9, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
-  waffle: { hits: 19, speed: 0.75, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
-  kasa: { hits: 5, speed: 1.5, coins: 2, style: 'ram', power: 1, gate: true },
-  rainboy: { hits: 6, speed: 1.2, coins: 3, style: 'ram', power: 1 },
-  kappa: { hits: 6, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
-  shizuku: { hits: 4, speed: 1.9, coins: 2, style: 'sneak', power: 3 },
-  sawagani: { hits: 8, speed: 1, coins: 3, style: 'ram', power: 1, sways: true },
-  toad: { hits: 7, speed: 1.1, coins: 3, style: 'ram', power: 1, lobs: 'water' },
-  umibozu: { hits: 9, speed: 0.85, coins: 3, style: 'ram', power: 1 },
-  amabie: { hits: 7, speed: 1.3, coins: 4, style: 'hover', power: 0 },
-  terubozu: { hits: 9, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
-  namazu: { hits: 19, speed: 0.75, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
-  chochin: { hits: 5, speed: 1.5, coins: 2, style: 'ram', power: 1, gate: true },
-  getas: { hits: 7, speed: 1.2, coins: 3, style: 'ram', power: 1, sways: true },
-  nurikabe: { hits: 20, speed: 0.7, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
-  azuki: { hits: 7, speed: 1.1, coins: 3, style: 'ram', power: 1, lobs: 'beans' },
-  moonface: { hits: 8, speed: 1.2, coins: 4, style: 'hover', power: 0 },
-  karakasa: { hits: 6, speed: 1.3, coins: 4, style: 'sneak', power: 6 },
-  hinotama: { hits: 9, speed: 1.1, coins: 5, style: 'hover', power: 0, lucky: true },
-  kitsunebi: { hits: 4, speed: 2, coins: 2, style: 'sneak', power: 3 },
-  kodama: { hits: 8, speed: 1, coins: 3, style: 'ram', power: 1 },
-  yatai: { hits: 16, speed: 0.95, coins: 6, style: 'ram', power: 2, gate: true, heavy: true },
+  flyer: { hits: 8, speed: 1.2, coins: 5, style: 'hover', power: 0 },
+  thrower: { hits: 5, speed: 1, coins: 3, style: 'lob', power: 0 },
+  swarm: { hits: 2, speed: 1.7, coins: 1, style: 'ram', power: 1, every: 5, small: true, trio: true },
+};
+export const GROUP_IDS = Object.keys(GROUPS) as Group[];
+
+/** One visitor of a group, and what is special about it: up to 20% more or less health and speed. */
+const one = (group: Group, own: Partial<EnemyDef> = {}): EnemyDef & { group: Group } => ({ ...GROUPS[group], ...own, group });
+
+export const ENEMIES: Record<EnemyKind, EnemyDef & { group: Group }> = {
+  // Home Garden
+  dog: one('rammer', { hits: 6, speed: 1.7, gate: true }),
+  dizzy: one('rammer', { hits: 8, speed: 1.3, sways: true }),
+  cat: one('jumper'),
+  thief: one('thief'),
+  thug: one('giant'),
+  alien: one('flyer', { hits: 9, speed: 1.1, lucky: true }),
+  zombie: one('swarm', { hits: 2.4, speed: 1.4 }),
+  // Snowy Day
+  bear: one('giant', { hits: 30, speed: 0.7 }),
+  fox: one('jumper', { speed: 2.6, sways: true }),
+  penguin: one('thief', { hits: 7, speed: 1.2 }),
+  spirit: one('flyer', { hits: 9, speed: 1.1, lucky: true }),
+  imp: one('thrower', { speed: 1.1, lobs: 'snowball' }),
+  frostling: one('swarm'),
+  // School Yard
+  schoolbag: one('giant', { hits: 24, speed: 0.75 }),
+  chalkboard: one('giant', { hits: 32, speed: 0.6 }),
+  scissors: one('jumper'),
+  notebook: one('rammer', { speed: 1.4, sways: true }),
+  gluestick: one('rammer', { hits: 8.4, speed: 1.2 }),
+  eraser: one('thief', { hits: 7, speed: 1.1 }),
+  setsquare: one('thief'),
+  paperplane: one('flyer', { hits: 7, speed: 1.4, lucky: true }),
+  painttube: one('thrower', { lobs: 'paint' }),
+  pencil: one('swarm', { speed: 1.9 }),
+  // Sweet Shop
+  waffle: one('giant', { hits: 31, speed: 0.6 }),
+  pudding: one('giant', { hits: 24, speed: 0.7 }),
+  gummybear: one('jumper', { hits: 4.5, speed: 2.2 }),
+  donut: one('rammer', { hits: 6, speed: 1.7, gate: true }),
+  macaron: one('rammer', { sways: true }),
+  croissant: one('rammer', { hits: 8, speed: 1.3, sways: true }),
+  lollipop: one('thief'),
+  cottoncandy: one('flyer', { hits: 9, speed: 1.1, lucky: true }),
+  cupcake: one('thrower', { lobs: 'cream' }),
+  cookie: one('swarm', { hits: 2.4, speed: 1.6 }),
+  // Rainy Day
+  umibozu: one('giant', { hits: 26, speed: 0.7 }),
+  namazu: one('giant', { hits: 31, speed: 0.6 }),
+  kasa: one('jumper', { speed: 2.2 }),
+  rainboy: one('rammer', { hits: 6 }),
+  sawagani: one('rammer', { hits: 8, speed: 1.3, sways: true }),
+  kappa: one('thief'),
+  terubozu: one('flyer', { hits: 9, speed: 1.1, lucky: true }),
+  amabie: one('flyer', { hits: 7, speed: 1.4 }),
+  toad: one('thrower', { lobs: 'water' }),
+  shizuku: one('swarm', { speed: 1.9 }),
+  // Evening Park
+  nurikabe: one('giant', { hits: 33, speed: 0.55 }),
+  yatai: one('giant', { hits: 24, speed: 0.75 }),
+  kitsunebi: one('jumper', { hits: 3.5, speed: 2.6 }),
+  getas: one('rammer', { sways: true }),
+  kodama: one('rammer', { hits: 8, speed: 1.3 }),
+  karakasa: one('thief'),
+  moonface: one('flyer'),
+  hinotama: one('flyer', { hits: 9, speed: 1.1, lucky: true }),
+  azuki: one('thrower', { lobs: 'beans' }),
+  chochin: one('swarm'),
 };
 
 /** toss: things fall on marked spots; stomp: shakes the fence; charge: runs in a straight line;
@@ -181,12 +207,12 @@ export const BOSS_HITS: readonly number[] = [
 
 /** Bosses share BOSS_HITS, so any of them can close any wave. */
 export const BOSSES: Record<BossKind, BossDef> = {
-  slime: { hits: BOSS_HITS[0], speed: 1.5, coins: 5, style: 'ram', power: 1, size: 0.55, acts: [], calls: ['jelly', 'jelly'], throws: 'peel', splits: true },
+  slime: { hits: BOSS_HITS[0], speed: 1.5, coins: 5, style: 'ram', power: 1, every: 4.5, size: 0.55, acts: [], calls: ['jelly', 'jelly'], throws: 'peel', splits: true },
   trash: { hits: BOSS_HITS[0], speed: 1.1, coins: 6, style: 'boss', power: 1, size: 0.5, acts: ['toss', 'toss', 'stomp'], calls: [], throws: 'peel' },
   pumpkin: { hits: BOSS_HITS[0], speed: 1.2, coins: 7, style: 'boss', power: 1, size: 0.55, acts: ['charge', 'charge', 'stomp'], calls: [], throws: 'peel' },
   ufo: { hits: BOSS_HITS[0], speed: 1.3, coins: 8, style: 'boss', power: 1, size: 0.6, acts: ['rings', 'call', 'stomp'], calls: ['dog', 'alien'], throws: 'peel' },
   robot: { hits: BOSS_HITS[0], speed: 1.2, coins: 10, style: 'boss', power: 1, size: 0.65, acts: ['toss', 'charge', 'stomp', 'call', 'toss'], calls: ['cat', 'cat'], throws: 'fish' },
-  frostking: { hits: BOSS_HITS[0], speed: 1.5, coins: 5, style: 'ram', power: 1, size: 0.55, acts: [], calls: ['frostling', 'frostling'], throws: 'snowball', splits: true },
+  frostking: { hits: BOSS_HITS[0], speed: 1.5, coins: 5, style: 'ram', power: 1, every: 4.5, size: 0.55, acts: [], calls: ['frostling', 'frostling'], throws: 'snowball', splits: true },
   snowman: { hits: BOSS_HITS[0], speed: 1, coins: 6, style: 'boss', power: 1, size: 0.5, acts: ['toss', 'toss', 'stomp'], calls: [], throws: 'snowball' },
   yeti: { hits: BOSS_HITS[0], speed: 1.4, coins: 7, style: 'boss', power: 1, size: 0.5, acts: ['charge', 'stomp', 'charge'], calls: [], throws: 'snowball' },
   golem: { hits: BOSS_HITS[0], speed: 1, coins: 8, style: 'boss', power: 1, size: 0.6, acts: ['toss', 'rings', 'stomp'], calls: [], throws: 'icicle' },
@@ -200,15 +226,13 @@ export const BOSS_KINDS = Object.keys(BOSSES) as BossKind[];
 
 export const VISITORS: Record<VisitorKind, EnemyDef> = {
   ...ENEMIES, ...BOSSES,
-  jelly: { hits: 3, speed: 1.4, coins: 1, style: 'ram', power: 1, small: true },
+  jelly: { group: 'swarm', hits: 3, speed: 1.4, coins: 1, style: 'ram', power: 1, every: 5, small: true },
   balloon: { hits: 0.5, speed: 1.7, coins: 2, style: 'drift', power: 0 },
 };
 
 export const BOSS = {
   enterDelay: 2.6, // time to read its name
   mend: 2, // fence hearts mended just before it comes
-  ramInterval: 4.5, // the slime needs a breather between hops
-  helperRamInterval: 5, // little ones tire quickly
   warn: 1.2, // seconds between the mark on the ground and the bang
   pause: 1.6,
   angryPace: 1.6, // moves come faster below half health
@@ -219,14 +243,52 @@ export const BOSS = {
 
 export const ENEMY = {
   spawnDistance: 6.5,
-  ramInterval: 2.2,
   climbTime: 0.7,
   stealTime: 1.2,
   bumpRadius: 0.6,
   ringEvery: 3.2,
   ringSpeed: 2.6,
   ringRange: 5,
-  lob: { r: 0.7, timer: 1.4 }, // a small snowball
+  giantPush: 0.2, // how far a giant slides, compared with the others
+} as const;
+
+/** Cat, fox and friends. */
+export const JUMPER = {
+  leapTime: 0.4, // over the fence
+  near: 1.8, // crouches this close to a kid
+  crouch: 0.6, // the kid sees it coming
+  speed: 7,
+  far: 2.2, // longest pounce
+  radius: 0.6, // a kid this close to it loses a heart
+  rest: 1.2,
+} as const;
+
+/** They stay out of reach of the bat and the radish. */
+export const THROWER = {
+  stand: 2.5, // tiles outside the fence
+  first: 1.6,
+  every: 3.2,
+  r: 0.7, timer: 1.4, // the red mark
+} as const;
+
+/** How much a weapon counts. Only one factor applies to a hit, see src/logic/fit.ts. */
+export const FIT = {
+  good: 1.5, bad: 0.5,
+  bowNear: 1.5, bowNearFactor: 0.2, // arrows need room to fly
+  against: {
+    tomato: { swarm: 1.5, thrower: 1.5, jumper: 0.5 },
+    bat: { flyer: 0.5, giant: 0.5 },
+    marble: { swarm: 1.5, jumper: 1.5, giant: 0.5 },
+    bow: { flyer: 1.5, thrower: 1.5 },
+    radish: { giant: 1.5, flyer: 0.5, jumper: 1 },
+  } as Partial<Record<WeaponId, Partial<Record<Group, number>>>>,
+} as const;
+
+/** What a weapon does besides damage. */
+export const TRICKS = {
+  hush: 3, // a tomato keeps a thrower from throwing
+  fling: { out: 1.5, time: 0.35, dizzy: 1 }, // the bat sends jumpers and thieves back over the fence
+  bubble: { hold: 1.5, pause: 3 }, // the bubble gun holds them, but not without end
 } as const;
 
 export const ITEM = {

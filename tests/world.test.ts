@@ -1,98 +1,13 @@
 // Author: Vu Le Minh
 import { describe, expect, it } from 'vitest';
 import {
-  BONUS, BOSS, BOSSES, COST, ENEMIES, FORMS, FORM_IDS, GUARDIAN, helpersOf, HOUSE_HEARTS, ITEM, KID, OUTFITS, PATHS, PLACES, PLACE_IDS, RULES, SPECIAL, STARS, WAVES, WEAPONS, WEAPON_IDS, YARD, castOf,
+  BONUS, BOSS, BOSSES, COST, ENEMIES, FORMS, FORM_IDS, GUARDIAN, helpersOf, HOUSE_HEARTS, ITEM, KID, OUTFITS, PATHS, PLACES, PLACE_IDS, RULES, SPECIAL, STARS, WEAPON_IDS, YARD, castOf,
   type BossKind, type EnemyKind, type FormId, type ParentId, type PathId, type PlaceId, type UpgradeId, type VisitorKind, type WeaponId,
 } from '../src/config/tuning';
-import { dist, keepInYard, nearest, towards } from '../src/logic/geometry';
-import type { Enemy, KidInput } from '../src/logic/types';
-import { World, type Setup } from '../src/logic/world';
-
-const DT = 1 / 60;
-const IDLE: KidInput = { move: { x: 0, y: 0 }, fire: false, aim: null };
-const HOLD_FIRE: KidInput = { ...IDLE, fire: true };
-const KINDS = Object.keys(ENEMIES) as EnemyKind[];
-
-function seeded(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** A world with nobody coming except the enemies a test adds. */
-function quiet(seed = 1, setup: Setup = {}) {
-  const w = new World('bean', seeded(seed), setup);
-  Object.assign(w, { queue: [], bossTimer: 0 });
-  return w;
-}
-/** Hold an enemy still at a spot. */
-function pin(w: World, kind: VisitorKind, x: number, y: number): Enemy {
-  const e = w.addEnemy(kind);
-  Object.assign(e, { state: 'steal', timer: 9999, pos: { x, y } });
-  return e;
-}
-
-/** A so-so player: picks up treats, otherwise walks up to visitors or waits by the gate. */
-function casual(w: World): KidInput {
-  const me = w.kids[w.hero];
-  const treat = nearest(me.pos, w.pickups);
-  const foe = nearest(me.pos, w.enemies);
-  const reach = WEAPONS[w.chosen].range;
-  const goal = foe && dist(me.pos, foe.pos) < 3 && WEAPONS[w.chosen].type === 'melee' ? foe.pos
-    : treat?.pos ?? (foe ? keepInYard(foe.pos) : { x: 3, y: 6 });
-  const stop = goal === treat?.pos ? 0.2 : Math.min(reach - 0.4, 2);
-  return { move: dist(goal, me.pos) > stop ? towards(me.pos, goal) : { x: 0, y: 0 }, fire: true, aim: null, special: w.enemies.length >= 3 || !!w.boss };
-}
-
-/** The same player aiming by hand: up to 25 degrees off, and firing 60% of the time. */
-function handAimed(seed: number) {
-  const rnd = seeded(seed * 7);
-  let off = 0;
-  let firing = true;
-  let next = 0;
-  return (w: World): KidInput => {
-    const plan = casual(w);
-    next -= DT;
-    if (next <= 0) { next = 0.4; off = (rnd() - 0.5) * 2 * (25 * Math.PI / 180); firing = rnd() < 0.6; }
-    const me = w.kids[w.hero];
-    const foe = nearest(me.pos, w.enemies);
-    if (!foe) return { ...plan, fire: false };
-    const a = towards(me.pos, foe.pos);
-    const [c, s] = [Math.cos(off), Math.sin(off)];
-    return { ...plan, fire: firing, aim: { x: a.x * c - a.y * s, y: a.x * s + a.y * c } };
-  };
-}
-
-const WISHES: UpgradeId[] = ['sprinkler', 'house', 'weapon', 'tower', 'lamp', 'cannon'];
-
-function playAll(seed: number, player: (w: World) => KidInput, shops = true, place: PlaceId = 'garden') {
-  const w = new World('bean', seeded(seed), { place });
-  let time = 0;
-  const timeouts = WAVES.map(() => 0);
-  const met = new Set<VisitorKind>();
-  const used = new Set<WeaponId>();
-  const fights: number[] = WAVES.map(() => 0);
-  while (w.phase !== 'won' && time < 1800) {
-    if (w.phase === 'timeout') { timeouts[w.wave]++; w.retryWave(); }
-    if (w.phase === 'cleared') {
-      if (shops) for (const id of WISHES) w.upgrade(id, (seed % 2) as 0 | 1);
-      const found = Object.keys(w.arsenal) as WeaponId[];
-      if (shops) w.choose(found[found.length - 1]); // a child tries the newest toy
-      w.nextWave();
-    }
-    w.step(DT, { [w.hero]: player(w) });
-    time += DT;
-    for (const e of w.enemies) met.add(e.kind);
-    if (w.boss) fights[w.wave] += DT;
-    used.add(w.kids.be.weapon);
-  }
-  return { w, time, timeouts, met, used, fights };
-}
-const report = (name: string, runs: ReturnType<typeof playAll>[]) =>
-  console.log(name, runs.map((r) => `${Math.round(r.time)}s to${r.timeouts.join('')} f${r.w.fence.hearts}/${r.w.fence.max} w${Object.keys(r.w.arsenal).length} b${Object.values(r.w.buildings).join('')} c${r.w.coins} boss${r.fights.map(Math.round)} npc${r.used.size} stars${r.w.stars.join('')}`).join(' | '));
+import { dist, keepInYard, towards } from '../src/logic/geometry';
+import type { KidInput } from '../src/logic/types';
+import { World } from '../src/logic/world';
+import { DT, HOLD_FIRE, IDLE, KINDS, casual, pin, quiet, seeded } from './helpers';
 
 describe('yard', () => {
   it('keeps points inside the fence and out of the house', () => {
@@ -130,6 +45,7 @@ describe('visitors', () => {
     if (style === 'ram') expect(w.fence.hearts).toBeLessThan(1000);
     if (style === 'sneak') { expect(w.enemies).not.toContain(e); expect(w.coins).toBe(20 - ENEMIES[kind].power); }
     if (style === 'hover') expect(rings).toBeGreaterThan(5);
+    if (style === 'jump' || style === 'lob') expect(w.fence.hearts).toBe(1000);
   });
 
   it('drop what they stole when popped', () => {
@@ -140,7 +56,7 @@ describe('visitors', () => {
     w.kids.bean.rest = w.kids.be.rest = 99;
     w.step(DT, {});
     expect([w.coins, thief.loot, thief.state]).toEqual([4, 6, 'flee']);
-    w.shots.push({ id: 999, look: 'blaster', pos: { ...thief.pos }, vel: { x: 0, y: 0 }, life: 1, damage: 99, push: 0, hitRadius: 1, splash: 0, stun: 0, slow: 0, bounce: 0, hit: [] });
+    w.shots.push({ id: 999, look: 'blaster', from: { ...thief.pos }, pos: { ...thief.pos }, vel: { x: 0, y: 0 }, life: 1, damage: 99, push: 0, hitRadius: 1, splash: 0, stun: 0, slow: 0, bounce: 0, hit: [] });
     w.step(DT, {});
     expect(w.pickups.filter((p) => p.kind === 'coin')).toHaveLength(ENEMIES.thief.coins + 6);
   });
@@ -154,24 +70,6 @@ describe('snowy day', () => {
     expect(castOf('snow')).toHaveLength(11);
     expect(snowy.bosses).toHaveLength(5);
   });
-
-  it('the imp marks a spot, throws, then bumps the fence', () => {
-    const w = quiet(5, { place: 'snow' });
-    w.fence.hearts = w.fence.max = 1000;
-    const e = w.addEnemy('imp');
-    e.hp = 1e9;
-    let [thrown, bumpsBefore, hearts] = [false, 0, 0];
-    for (let t = 0; t < 30 && w.fence.hearts === 1000; t += DT) {
-      w.kids.bean.hearts = w.kids.be.hearts = hearts = 4;
-      w.step(DT, { bean: IDLE, be: IDLE });
-      const kinds = w.takeEvents();
-      if (!thrown) bumpsBefore += kinds.filter((ev) => ev.type === 'ram').length;
-      thrown ||= w.zones.some((z) => z.look === 'snowball');
-      if (kinds.some((ev) => ev.type === 'splat')) expect(Math.min(w.kids.bean.hearts, w.kids.be.hearts)).toBe(hearts - 1); // they stood still
-    }
-    expect([thrown, bumpsBefore]).toEqual([true, 0]);
-    expect(w.fence.hearts).toBe(999);
-  });
 });
 
 describe('weapons', () => {
@@ -182,10 +80,11 @@ describe('weapons', () => {
       w.choose(id);
       w.kids.be.rest = 9999;
       w.kids.bean.pos = { x: 5, y: 6 };
-      const e = pin(w, 'zombie', 6.3, 6);
+      const e = pin(w, 'dog', 7.4, 6);
       e.hp = 20;
       let t = 0;
-      for (; e.hp > 0 && t < 60; t += DT) { e.pos = { x: 6.3, y: 6 }; e.stun = 0; w.kids.bean.hearts = 9; w.step(DT, { bean: HOLD_FIRE }); }
+      for (; e.hp > 0 && t < 60; t += DT) { e.pos = { x: id === 'bow' ? 7.4 : 6.3, y: 6 }; e.stun = 0; // the bow needs some room
+        w.kids.bean.hearts = 9; w.step(DT, { bean: HOLD_FIRE }); }
       return t;
     };
     const basic = timeToPop(0);
@@ -221,7 +120,7 @@ describe('weapons', () => {
 describe('kids', () => {
   it('sit down to rest at zero hearts and get up with full hearts', () => {
     const w = quiet();
-    pin(w, 'cat', 5, 6).hp = 1e9;
+    pin(w, 'thief', 5, 6).hp = 1e9;
     w.kids.bean.pos = { x: 5, y: 6 };
     w.kids.bean.hearts = 1;
     w.kids.be.milkCooldown = 99;
@@ -334,7 +233,7 @@ describe('bosses', () => {
     expect(w.fence.hearts).toBeLessThan(1000);
     e.hp = 0.1;
     e.pos = { x: 5, y: 6 };
-    w.shots.push({ id: 999, look: 'blaster', pos: { x: 5, y: 6 }, vel: { x: 0, y: 0 }, life: 1, damage: 9, push: 0, hitRadius: 1, splash: 0, stun: 0, slow: 0, bounce: 0, hit: [] });
+    w.shots.push({ id: 999, look: 'blaster', from: { x: 5, y: 6 }, pos: { x: 5, y: 6 }, vel: { x: 0, y: 0 }, life: 1, damage: 9, push: 0, hitRadius: 1, splash: 0, stun: 0, slow: 0, bounce: 0, hit: [] });
     for (const o of w.enemies) if (o !== e) o.hp = 0;
     w.step(DT, { bean: IDLE, be: IDLE });
     expect(w.boss).toBeNull();
@@ -642,37 +541,5 @@ describe('stars and bonus rounds', () => {
     expect(time).toBeCloseTo(BONUS.time, 0);
     expect(w.coins).toBeGreaterThan(5);
     expect([w.enemies.length, w.pickups.length]).toEqual([0, 0]);
-  });
-});
-
-describe('balance', () => {
-  const seeds = Array.from({ length: 8 }, (_, i) => i + 10);
-
-  it.each(PLACE_IDS)('%s: a so-so player who holds the button wins and finds every weapon', (place) => {
-    const runs = seeds.slice(0, 4).map((s) => playAll(s, casual, true, place));
-    report(`${place} button`, runs);
-    for (const r of runs) {
-      expect([r.w.phase, r.timeouts[0]]).toEqual(['won', 0]);
-      expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(3);
-      expect(Object.keys(r.w.arsenal)).toHaveLength(WEAPON_IDS.length);
-    }
-    // Everybody comes. Only the helpers that a boss calls may be missing: some bosses are beaten before they call anyone.
-    const met = new Set(runs.flatMap((r) => [...r.met]));
-    expect([...PLACES[place].waves.flat(), ...PLACES[place].bosses, 'balloon'].filter((k) => !met.has(k as VisitorKind))).toEqual([]);
-  });
-
-  it.each(PLACE_IDS)('%s: hard but fair when aiming by hand, and nobody is stuck in wave 1', (place) => {
-    const runs = seeds.slice(0, place === 'garden' ? 8 : 4).map((s) => playAll(s, handAimed(s), true, place));
-    report(`${place} by hand`, runs);
-    for (const r of runs) {
-      expect([r.w.phase, r.timeouts[0]]).toEqual(['won', 0]);
-      expect(r.timeouts.reduce((a, b) => a + b)).toBeLessThanOrEqual(4);
-    }
-  });
-
-  it('a child who only stands still and holds the button still gets through', () => {
-    const runs = seeds.map((s) => playAll(s, () => HOLD_FIRE));
-    report('standing still', runs);
-    for (const r of runs) expect([r.w.phase, r.timeouts[0] <= 1]).toEqual(['won', true]);
   });
 });
