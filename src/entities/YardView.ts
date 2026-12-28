@@ -23,6 +23,8 @@ const SCHOOL = { x: 1.8, y: 2.98 }; // its porch reaches further
 const HOUSE_SIZE: Record<BuildingModel, number> = { house: 0.78, schoolhouse: 0.8, kiosk: 0.86, 'sweet-shop': 0.72 };
 /** Where the golden star of a finished building stands on its roof, in metres of the model. */
 const STAR_AT: Record<Exclude<BuildingModel, 'house'>, [number, number, number]> = { schoolhouse: [0, 4.37, 1.5], kiosk: [-1.2, 2.14, 1.4], 'sweet-shop': [0, 4, 0] };
+/** The part of the sheet that the picture of the road covers: CUT in art3d/scripts/road.py. */
+const ROAD = { x0: -264, y0: 366, x1: 512, y1: 816 };
 type G = Phaser.GameObjects.Graphics;
 
 /** Decorations stand on the free lawn on both sides of the house, and turn to the viewer. */
@@ -57,9 +59,9 @@ export class YardView {
     this.snowy = place === 'snow';
     this.home = this.theme.building === 'schoolhouse' ? SCHOOL : HOUSE;
     this.ground();
+    this.road();
     const s = this.snowy ? '-snow' : '';
     this.scatter(`bush${s}`, [{ x: 0.55, z: 5.7, size: 1.15 }, ...(TREES[place] ? [] : [{ x: 5.1, z: 0.6, size: 1.2 }, { x: 6.9, z: 0.5, size: 0.95 }])]);
-    this.scatter(`stepping-stones${s}`, [{ x: 2.05, z: 6.35 }, { x: 2.3, z: 8.3 }, { x: 2.3, z: 9.8 }, { x: 2.3, z: 11.6 }, { x: 2.3, z: 13.4 }]);
     this.scatter(`mailbox${s}`, [{ x: 0.95, z: 7.95, turn: 0.35, size: 1.15 }]);
     this.plants();
     this.fallen();
@@ -147,7 +149,6 @@ export class YardView {
     g.fillStyle(c.field).fillRect(640 - COVER.w / 2, 360 - COVER.h / 2, COVER.w, COVER.h);
     const area = (x0: number, y0: number, x1: number, y1: number) =>
       [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }].map(toScreen);
-    this.quad(g, area(YARD.gate.x - 0.8, N, YARD.gate.x + 0.8, N + 16), c.path); // path to the street
     this.quad(g, area(-0.3, -0.3, N + 0.3, N + 0.3), c.edge);
     this.quad(g, area(0, 0, N, N), c.grass);
     // Hide the hairline where the two halves of the diamond meet.
@@ -157,10 +158,17 @@ export class YardView {
     this.placeMarks(g);
   }
 
+  /** The road to the gate and the slabs behind it: a picture for every place, made by art3d/scripts/road.py from where the camera stands. */
+  private road() {
+    if (!this.scene.textures.exists(`road-${this.place}`)) return;
+    const { x0, y0, x1, y1 } = ROAD;
+    this.scene.add.image(x0, y0, `road-${this.place}`).setOrigin(0).setDisplaySize(x1 - x0, y1 - y0).setDepth(0.5);
+  }
+
   /** Puddles in the rain, a painted ring in the school yard. */
   private placeMarks(g: G) {
     if (this.place === 'rain') {
-      for (const [x, y, r] of [[5.4, 5.7, 1], [6.2, 3, 0.7], [1, 5.9, 0.6], [9.2, 5, 1], [3.4, 9.4, 0.8]]) {
+      for (const [x, y, r] of [[5.4, 5.7, 1], [6.2, 3, 0.7], [1, 5.9, 0.6], [9.2, 5, 1], [4.9, 9.6, 0.8]]) {
         const p = toScreen({ x, y });
         g.fillStyle(0x7fb4cf, 0.75).fillEllipse(p.x, p.y, 110 * r, 46 * r).fillStyle(0xd3ecf7, 0.8).fillEllipse(p.x - 18 * r, p.y - 6 * r, 34 * r, 9 * r);
       }
@@ -178,7 +186,7 @@ export class YardView {
     const spots = new Map<string, Spot[]>([...often, ...rare].map((k) => [k, []]));
     const free = (x: number, y: number) => {
       const inside = x > -0.4 && y > -0.4 && x < N + 0.4 && y < N + 0.4;
-      const onPath = Math.abs(x - YARD.gate.x) < 1.1 && y > 0;
+      const onPath = Math.abs(x - YARD.gate.x) < 1.35 && y > 0;
       return !inside && !onPath && !(Object.keys(DECOR_SPOTS) as DecorId[]).map((id) => decorSpot(id, this.place)).some((d) => Math.hypot(d.x - x, d.y - y) < 1.35);
     };
     for (let i = 0; i < (this.place === 'park' ? 230 : 330); i++) {

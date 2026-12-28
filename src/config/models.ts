@@ -71,7 +71,7 @@ export function modelsFor(place: PlaceId, building: BuildingModel, outfits: stri
   const s = snowy ? '-snow' : '';
   return [
     ...[0, 1, 2].flatMap((l) => [houseModel(building, l, snowy), ...fenceNames(fenceModels(l, snowy, building))]),
-    'roof-star', ...['bush', 'stepping-stones', 'mailbox', 'flower-box'].map((n) => n + s), ...PLANTS[place].often, ...PLANTS[place].rare, ...(FALLEN[place] ?? []), ...(place === 'park' || place === 'school' ? ['leaf-pile'] : []), ...(TREES[place] ?? []).map((t) => t.name),
+    'roof-star', ...['bush', 'mailbox', 'flower-box'].map((n) => n + s), ...PLANTS[place].often, ...PLANTS[place].rare, ...(FALLEN[place] ?? []), ...(place === 'park' || place === 'school' ? ['leaf-pile'] : []), ...(TREES[place] ?? []).map((t) => t.name),
     ...(Object.keys(DECOR) as DecorId[]).map((d) => decorModel(d, place)),
     ...(Object.keys(WAYS) as PathId[]).flatMap((id) => [id, ...[2, 3].flatMap((l) => ([0, 1] as const).map((way) => helperModel(id, l, way)))]),
     ...outfits, ...WEAPON_IDS.flatMap((id) => [0, 1, 2, 3].map((l) => weaponModel(id, l))), 'milk', 'arrow', 'shuttlecock',

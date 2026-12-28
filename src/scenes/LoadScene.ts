@@ -32,7 +32,7 @@ export class LoadScene extends Phaser.Scene {
     const words = label(this, 640, 586, TEXT.loading, 28).setStroke('#ffffff', 8);
     let here = true;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { here = false; });
-    Promise.all([loadModels(names, () => { done++; if (here) draw(); }), loadDecals()]).then(
+    Promise.all([loadModels(names, () => { done++; if (here) draw(); }), loadDecals(), this.road(setup.place)]).then(
       () => { if (here) this.scene.start('game', setup); },
       (e) => {
         console.warn('A model did not arrive.', e);
@@ -41,5 +41,17 @@ export class LoadScene extends Phaser.Scene {
         button(this, 640, 656, 240, 66, 0xcdeaa8, [label(this, 0, 0, TEXT.tryAgain, 28)], () => this.scene.restart(setup));
       },
     );
+  }
+
+  /** The picture of the road of this place. The game stays playable without it. */
+  private road(place: GameSetup['place']) {
+    const key = `road-${place}`;
+    if (this.textures.exists(key)) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      this.load.once(Phaser.Loader.Events.FILE_LOAD_ERROR, () => console.warn(`Picture not found: ${key}. There is only grass.`));
+      this.load.once(Phaser.Loader.Events.COMPLETE, () => resolve());
+      this.load.image(key, `assets/roads/${place}.webp`);
+      this.load.start();
+    });
   }
 }

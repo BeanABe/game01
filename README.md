@@ -181,6 +181,8 @@ npm run draw-pictures -- house bean-1                        # redraw their menu
 
 The rings, arrows, furrows and splats on the grass are drawings on a magenta background. `python art3d/scripts/effect_pictures.py <folder with the drawings>` cuts them out and puts small copies into `public/assets/effects/`. Names of pictures after the folder make only those.
 
+The road to the gate is one picture for each place, seen from where the camera of the game stands. `blender -b --python art3d/scripts/road.py -- garden snow` renders these two into `public/assets/roads/`, or all six without names. With `-- show` it saves a piece of every road side by side in `art3d/blend/showcase/roads.blend`.
+
 `npm run draw-pictures` needs Google Chrome. The coin, the gift, the wand and the energy ball come from the original artwork, which is not in this repository (`tools/cut_assets.py`). The water balloon is drawn in `tools/drawings/`; after changing it, run `node tools/render_drawings.mjs`.
 
 ## Credits
