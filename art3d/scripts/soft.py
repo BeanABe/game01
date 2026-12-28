@@ -1,0 +1,766 @@
+# Author: Vu Le Minh
+"""The second shape kit ("ver02"): soft figures without seams. Runs inside Blender.
+
+A shape is a distance field: a function that tells for many points at once how far they are from the
+surface, negative inside. Fields melt into each other, get puffs, folds and grooves, and are then
+turned into an even net of small faces. Colours are painted on the points, so a colour can fade.
+Axes and bones are those of kit.py; one unit is one metre.
+"""
+import math
+import os
+
+import bpy
+import numpy as np
+from mathutils import Vector
+
+import kit
+
+PAD = 0.05  # a shape farther away than this does not matter to a group of points
+
+
+# ---- fields -----------------------------------------------------------------------------------------
+
+class Form:
+    def __init__(self, fn, lo, hi):
+        self.fn, self.lo, self.hi = fn, np.array(lo, float), np.array(hi, float)
+
+    def __call__(self, p):
+        return self.fn(p)
+
+
+def length(v):
+    return np.sqrt(np.einsum('ij,ij->i', v, v))
+
+
+def fade(v, low, high):
+    t = np.clip((v - low) / (high - low), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def bump(v, at, wide):
+    return np.exp(-((v - at) / wide) ** 2)
+
+
+def spin(rx=0, ry=0, rz=0):
+    return np.array(kit.turned(rx, ry, rz))
+
+
+def egg(center, radius, p=2.0, q=None, rot=None):
+    """A ball, egg or rounded box: p is how boxy it is seen from above, q seen from the side."""
+    c, r, q = np.array(center, float), np.array(radius, float), q or p
+    m = np.eye(3) if rot is None else rot
+
+    def fn(at):
+        x, y, z = (np.abs((at - c) @ m) / r + 1e-9).T
+        u = (x ** p + y ** p) ** (1 / p)
+        f = (u ** q + z ** q) ** (1 / q)
+        k = (u / f) ** (q - 1)
+        g = np.sqrt((k * (x / u) ** (p - 1) / r[0]) ** 2 + (k * (y / u) ** (p - 1) / r[1]) ** 2 + ((z / f) ** (q - 1) / r[2]) ** 2)
+        return (f - 1) / g
+    far = np.abs(m) @ r
+    return Form(fn, c - far, c + far)
+
+
+def curve(points, steps=5, closed=False):
+    """A smooth line through points; extra columns are blended too."""
+    pts = np.array(points, float)
+    if not steps or len(pts) < 3 and not closed:
+        return pts
+    ext = np.vstack([pts[-1], pts, pts[0], pts[1]]) if closed else np.vstack([2 * pts[0] - pts[1], pts, 2 * pts[-1] - pts[-2]])
+    out = []
+    for i in range(len(ext) - 3):
+        a, b, c, d = ext[i:i + 4]
+        for s in range(steps):
+            t = s / steps
+            out.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    return np.array(out + [pts[0] if closed else pts[-1]])
+
+
+def rope(points, steps=5, flat=1.0, side=None, closed=False):
+    """A sausage along (x, y, z, radius) points. flat < 1 squeezes it; it stays wide along `side`."""
+    line = curve(points, steps, closed)
+    line[:, 3] = np.maximum(line[:, 3], 5e-4)
+    a, b = line[:-1, :3], line[1:, :3]
+    ra, rb = line[:-1, 3], line[1:, 3]
+    ab = b - a
+    l2 = np.maximum((ab ** 2).sum(1), 1e-12)
+    frames = None
+    if flat != 1.0:
+        s = np.array(side, float)
+        s = np.broadcast_to(s, ab.shape) if s.ndim == 1 else s[:len(ab)]
+        t = ab / np.sqrt(l2)[:, None]
+        u = s - t * (s * t).sum(1)[:, None]
+        u /= np.maximum(np.linalg.norm(u, axis=1), 1e-6)[:, None]
+        frames = np.cross(t, u)  # the thin way
+
+    def fn(at):
+        best = np.full(len(at), 1e3)
+        for i in range(len(a)):
+            w = at - a[i]
+            t = np.clip(w @ ab[i] / l2[i], 0, 1)
+            w = w - t[:, None] * ab[i]
+            r = ra[i] + (rb[i] - ra[i]) * t
+            if frames is None:
+                d = length(w) - r
+            else:
+                v = w @ frames[i]
+                rest = np.einsum('ij,ij->i', w, w) - v * v
+                f = np.sqrt(np.maximum(rest, 0) + (v / flat) ** 2) + 1e-9
+                g = np.sqrt(np.maximum(rest, 0) + v * v / flat ** 4) / f + 1e-9
+                d = (f - r) / g
+            np.minimum(best, d, out=best)
+        return best
+    r = line[:, 3].max()
+    return Form(fn, line[:, :3].min(0) - r, line[:, :3].max(0) + r)
+
+
+def loft(rows, p=2.2, k=0.01, steps=6):
+    """A body from level slices (z, centre x, centre y, half width, half depth), with ends rounded by k."""
+    line = curve(rows, steps)
+    zs = line[:, 0]
+    z0, z1 = rows[0][0], rows[-1][0]
+
+    def fn(at):
+        z = np.clip(at[:, 2], z0, z1)
+        cx, cy, rx, ry = (np.interp(z, zs, line[:, i]) for i in range(1, 5))
+        x, y = np.abs(at[:, 0] - cx) / rx + 1e-9, np.abs(at[:, 1] - cy) / ry + 1e-9
+        f = (x ** p + y ** p) ** (1 / p)
+        g = np.sqrt(((x / f) ** (p - 1) / rx) ** 2 + ((y / f) ** (p - 1) / ry) ** 2)
+        return smax((f - 1) / g, np.maximum(z0 - at[:, 2], at[:, 2] - z1), k)
+    wide = lambda c, r, s: (line[:, c] + s * line[:, r])
+    return Form(fn, (wide(1, 3, -1).min(), wide(2, 4, -1).min(), z0), (wide(1, 3, 1).max(), wide(2, 4, 1).max(), z1))
+
+
+def smin(a, b, k):
+    if k <= 0:
+        return np.minimum(a, b)
+    h = np.maximum(k - np.abs(a - b), 0) / k
+    return np.minimum(a, b) - h * h * k / 4
+
+
+def smax(a, b, k):
+    return -smin(-a, -b, k)
+
+
+def _gap(p, form):
+    lo, hi = p.min(0), p.max(0)
+    return math.sqrt((np.maximum(0, np.maximum(form.lo - hi, lo - form.hi)) ** 2).sum())
+
+
+def join(k, *forms):
+    """Shapes that melt into each other over about k metres."""
+    forms = [f for g in forms for f in (g if isinstance(g, (list, tuple)) else [g])]
+
+    def fn(at):
+        out, far = None, 1e3
+        for f in forms:
+            gap = _gap(at, f)
+            if gap > PAD + k:
+                far = min(far, gap)
+                continue
+            d = f(at)
+            out = d if out is None else smin(out, d, k)
+        return np.full(len(at), far) if out is None else out
+    return Form(fn, np.min([f.lo for f in forms], 0), np.max([f.hi for f in forms], 0))
+
+
+def cut(k, form, *tools):
+    tool = join(0, *tools)
+
+    def fn(at):
+        d = form(at)
+        return d if _gap(at, tool) > PAD + k else smax(d, -tool(at), k)
+    return Form(fn, form.lo, form.hi)
+
+
+def keep(k, form, *others):
+    """Only what lies inside all of them. The others may be plain functions."""
+    def fn(at):
+        d = others[0](at)
+        for o in others[1:]:
+            d = smax(d, o(at), k)
+        near = d < 0.03 + k  # outside of the others the shape itself does not matter
+        if near.all():
+            return smax(form(at), d, k)
+        if near.any():
+            d[near] = smax(form(at[near]), d[near], k)
+        return d
+    lo, hi = form.lo, form.hi
+    for o in others:
+        if isinstance(o, Form):
+            lo, hi = np.maximum(lo, o.lo), np.minimum(hi, o.hi)
+    return Form(fn, lo, hi)
+
+
+def swell(form, by, most=0.015):
+    """Pushes the surface out by a number or by a function of the points."""
+    return Form(lambda at: form(at) - (by(at) if callable(by) else by), form.lo - most, form.hi + most)
+
+
+def skin_of(form, low, high, k=0.002):
+    """The layer between two depths over a surface: straps, seams, pockets and badges are cut out of it."""
+    mid, half = (low + high) / 2, (high - low) / 2
+    return Form(lambda at: np.abs(form(at) - mid) - half, form.lo - high, form.hi + high)
+
+
+def mirrored(form):
+    """The same thing on the right side as well."""
+    flip = np.array((-1, 1, 1))
+    lo, hi = form.lo, form.hi
+    other = Form(lambda at: form(at * flip), (-hi[0], lo[1], lo[2]), (-lo[0], hi[1], hi[2]))
+    return join(0, form, other)
+
+
+def flat_line(points, axes=(0, 2), steps=5, closed=False):
+    """How far points are from a line drawn on a wall: (u, v) or (u, v, half width)."""
+    line = curve(points, steps, closed)
+    a, b = line[:-1, :2], line[1:, :2]
+    ab = b - a
+    l2 = np.maximum((ab ** 2).sum(1), 1e-12)
+    wide = line[:, 2] if line.shape[1] > 2 else np.zeros(len(line))
+
+    def fn(at):
+        q = at[:, axes]
+        best = np.full(len(at), 1e3)
+        for i in range(len(a)):
+            w = q - a[i]
+            t = np.clip(w @ ab[i] / l2[i], 0, 1)
+            w = w - t[:, None] * ab[i]
+            np.minimum(best, length(w) - (wide[i] + (wide[i + 1] - wide[i]) * t), out=best)
+        return best
+    return fn
+
+
+def flat_shape(points, axes=(0, 2)):
+    """The inside of a closed polygon drawn on a wall."""
+    pts = np.array(points, float)
+    edge = flat_line(np.vstack([pts, pts[:1]]), axes, 0)
+
+    def fn(at):
+        x, y = at[:, axes[0]], at[:, axes[1]]
+        inside = np.zeros(len(at), bool)
+        for (x0, y0), (x1, y1) in zip(pts, np.roll(pts, -1, 0)):
+            if y0 != y1:
+                inside ^= ((y0 > y) != (y1 > y)) & (x < (x1 - x0) * (y - y0) / (y1 - y0) + x0)
+        d = edge(at)
+        return np.where(inside, -d, d)
+    return fn
+
+
+def slits(*lines, depth=0.004, wide=0.005, axes=(0, 2), front=True, fading=False):
+    """How much to press in along lines drawn on the front: a seam or a fold. Use it with swell.
+    A `fading` one is deep in the middle and runs out softly at both ends, as folds do."""
+    made = [(flat_line(l, axes), np.min([q[:2] for q in l], 0) - 3 * wide, np.max([q[:2] for q in l], 0) + 3 * wide, l) for l in lines]
+
+    def fn(at):
+        lo, hi = at[:, axes].min(0), at[:, axes].max(0)
+        near = [(m(at), l) for m, a, b, l in made if (lo < b).all() and (hi > a).all()]
+        if not near:
+            return np.zeros(len(at))
+        d, soft = np.min([m for m, _ in near], 0), 1.0
+        if fading:
+            ends = []
+            for _, l in near:
+                size = 0.4 * np.linalg.norm(np.subtract(l[-1][:2], l[0][:2]))
+                ends.append(np.prod([1 - np.exp(-((at[:, axes] - e[:2]) ** 2).sum(1) / size ** 2) for e in (l[0], l[-1])], 0))
+            soft = np.stack(ends)[np.argmin([m for m, _ in near], 0), np.arange(len(at))]
+        side = 1.0 if front is None else fade(-at[:, 1] if front else at[:, 1], 0.015, 0.055)
+        return depth * (0.45 * np.exp(-((d - 1.7 * wide) / wide) ** 2) - np.exp(-(d / wide) ** 2)) * side * soft  # a crease between two soft ridges
+    return fn
+
+
+# ---- from a field to a net ----------------------------------------------------------------------------
+
+_CORNERS = np.array([(i, j, k) for i in (0, 1) for j in (0, 1) for k in (0, 1)])
+_EDGES = [(a, b) for a in range(8) for b in range(a + 1, 8) if np.abs(_CORNERS[a] - _CORNERS[b]).sum() == 1]
+
+
+def _sample(form, h, block=8):
+    """The field on a grid; only the neighbourhood of the surface is worked out."""
+    lo = form.lo - 2.5 * h
+    blocks = np.ceil((form.hi + 2.5 * h - lo) / (h * block)).astype(int)
+    shape = blocks * block
+    grid = np.empty(shape, np.float32)
+    big = 4  # blocks that are worked out together
+    reach = h * block * 0.87 * 1.7
+    offsets = np.stack(np.meshgrid(*[np.arange(block)] * 3, indexing='ij'), -1).reshape(-1, 3)
+    for corner in np.ndindex(*(-(-blocks // big))):
+        ids = np.stack(np.meshgrid(*[np.arange(c * big, min((c + 1) * big, n)) for c, n in zip(corner, blocks)], indexing='ij'), -1).reshape(-1, 3)
+        d = form(lo + (ids * block + (block - 1) / 2) * h)
+        for i in np.nonzero(np.abs(d) >= reach)[0]:
+            x, y, z = ids[i] * block
+            grid[x:x + block, y:y + block, z:z + block] = d[i]
+        near = ids[np.abs(d) < reach]
+        if len(near):
+            cells = (near[:, None] * block + offsets[None]).reshape(-1, 3)
+            grid[tuple(cells.T)] = form(lo + cells * h)
+    return grid, lo
+
+
+def net(form, h, relax=2):
+    """Points, four-cornered faces and exact directions of the surface."""
+    grid, lo = _sample(form, h)
+    inside = grid < 0
+    count = sum(inside[i:inside.shape[0] - 1 + i, j:inside.shape[1] - 1 + j, k:inside.shape[2] - 1 + k].astype(np.int8) for i, j, k in _CORNERS)
+    cells = np.argwhere((count > 0) & (count < 8))
+    if not len(cells):
+        raise ValueError('an empty shape')
+    corner = np.stack([grid[tuple((cells + c).T)] for c in _CORNERS], 1)
+    total, n = np.zeros((len(cells), 3)), np.zeros(len(cells))
+    for a, b in _EDGES:
+        va, vb = corner[:, a], corner[:, b]
+        cross = (va < 0) != (vb < 0)
+        t = np.where(cross, va / np.where(cross, va - vb, 1), 0)
+        total += (cross[:, None]) * (_CORNERS[a] + t[:, None] * (_CORNERS[b] - _CORNERS[a]))
+        n += cross
+    pts = lo + (cells + total / n[:, None]) * h
+    where = np.full(count.shape, -1, np.int32)
+    where[tuple(cells.T)] = np.arange(len(cells))
+    faces = []
+    for axis in range(3):
+        u, v = [(1, 2), (2, 0), (0, 1)][axis]
+        a = inside
+        first = np.take(a, range(a.shape[axis] - 1), axis)
+        second = np.take(a, range(1, a.shape[axis]), axis)
+        for flip in (False, True):
+            at = np.argwhere((first & ~second) if not flip else (~first & second))
+            at = at[(at[:, u] > 0) & (at[:, v] > 0) & (at[:, u] < count.shape[u]) & (at[:, v] < count.shape[v])]
+            quad = []
+            for du, dv in ((1, 1), (0, 1), (0, 0), (1, 0)):
+                c = at.copy()
+                c[:, u] -= du
+                c[:, v] -= dv
+                quad.append(where[tuple(c.T)])
+            quad = np.stack(quad, 1)
+            faces.append(quad[:, ::-1] if flip else quad)
+    faces = np.concatenate(faces)
+    faces = faces[(faces >= 0).all(1)]
+    pts = _settle(form, pts, h, 2)
+    a, b = np.concatenate([faces[:, i] for i in range(4)]), np.concatenate([faces[:, (i + 1) % 4] for i in range(4)])
+    for _ in range(relax):  # even faces, still exactly on the surface
+        deg = np.bincount(a, minlength=len(pts)) + np.bincount(b, minlength=len(pts))
+        mean = np.stack([(np.bincount(a, pts[b, k], len(pts)) + np.bincount(b, pts[a, k], len(pts))) / np.maximum(deg, 1) for k in range(3)], 1)
+        pts = _settle(form, np.where(deg[:, None] > 0, 0.5 * pts + 0.5 * mean, pts), h, 1)
+    normal = _slope(form, pts, h * 0.35)[1]
+    normal /= np.maximum(length(normal), 1e-9)[:, None]
+    return pts, faces, normal
+
+
+def _calm(pts, faces, share):
+    """Fewer faces: small ones stay where the surface bends, large ones where it is even."""
+    mesh = bpy.data.meshes.new('calm')
+    mesh.from_pydata(pts.tolist(), [], faces.tolist())
+    obj = bpy.data.objects.new('calm', mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    mod = obj.modifiers.new('calm', 'DECIMATE')
+    mod.ratio, mod.use_collapse_triangulate = share, True
+    out = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    out.calc_loop_triangles()
+    p, f = np.empty(len(out.vertices) * 3, np.float32), np.empty(len(out.loop_triangles) * 3, np.int32)
+    out.vertices.foreach_get('co', p)
+    out.loop_triangles.foreach_get('vertices', f)
+    bpy.data.objects.remove(obj)
+    bpy.data.meshes.remove(mesh)
+    return p.reshape(-1, 3).astype(float), f.reshape(-1, 3)
+
+
+def _many(form, pts, size=60000):
+    """Works a long list out in neighbourhoods, so that shapes far away can be skipped."""
+    order = np.lexsort(np.floor(pts / 0.06).astype(int).T)
+    out = np.empty(len(pts))
+    for i in range(0, len(pts), size // 12):
+        part = order[i:i + size // 12]
+        out[part] = form(pts[part])
+    return out
+
+
+def _slope(form, pts, e):
+    g = np.empty((len(pts), 3))
+    for k in range(3):
+        step = np.zeros(3)
+        step[k] = e
+        g[:, k] = (_many(form, pts + step) - _many(form, pts - step)) / (2 * e)
+    return _many(form, pts), g
+
+
+def _settle(form, pts, h, times):
+    for _ in range(times):
+        d, g = _slope(form, pts, h * 0.3)
+        move = (d / np.maximum((g * g).sum(1), 0.2))[:, None] * g
+        pts = pts - np.clip(move, -h, h)
+    return pts
+
+
+# ---- paint ----------------------------------------------------------------------------------------------
+
+def ink(code):
+    """'#rrggbb' as light."""
+    c = np.array([int(code[k:k + 2], 16) / 255 for k in (1, 3, 5)])
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def wash(base, *layers):
+    """A colour with others laid over it: (share, colour); share is a function of the points from 0 to 1."""
+    def paint(p, n):
+        c = base(p, n) if callable(base) else np.broadcast_to(ink(base), (len(p), 3)).copy()
+        for share, color in layers:
+            s = np.clip(share(p), 0, 1)[:, None]
+            c = c * (1 - s) + ink(color) * s
+        return c
+    return paint
+
+
+class Skin:
+    """A finished surface: points, faces, directions, colours, bones and how it is drawn."""
+
+    def __init__(self, pts, faces, normal, color, bones, outline=1.0, look='cloth', shade=1.0):
+        self.pts, self.faces, self.normal, self.color, self.look, self.shade = pts, faces, normal, color, look, shade
+        self.bones = bones  # {bone: share of every point}
+        self.outline = np.broadcast_to(np.asarray(outline, float), (len(pts),)).copy()
+
+
+def _bones(bone, pts):
+    if isinstance(bone, str):
+        return {bone: np.ones(len(pts))}
+    return {b: np.broadcast_to(w, (len(pts),)) for b, w in bone(pts).items()}
+
+
+def sculpt(form, h, paint, bone, outline=1.0, look='cloth', folds=1.0, shade=1.0, relax=2, share=0.26, crisp=True):
+    """Turns a field into a surface. `folds` is how much deeper the colour gets in narrow places;
+    `crisp` keeps the drawn line out of them, `outline` is its share, a number or a function of the points, `share` is how many of the faces stay."""
+    pts, faces, normal = net(form, h, relax)
+    if len(faces) > 500:
+        pts, faces = _calm(pts, faces, share)
+        pts = _settle(form, pts, h, 1)
+        normal = _slope(form, pts, h * 0.35)[1]
+        normal /= np.maximum(length(normal), 1e-9)[:, None]
+    else:
+        faces = np.concatenate([faces[:, :3], faces[:, [0, 2, 3]]])
+    outline = np.full(len(pts), float(outline)) if not callable(outline) else np.array(outline(pts), float)
+    a, b = np.concatenate([faces[:, i] for i in range(3)]), np.concatenate([faces[:, (i + 1) % 3] for i in range(3)])
+    n = np.maximum(np.bincount(a, minlength=len(pts)), 1)
+    for turn in range(7):  # tiny faces that folded over would show as dark specks: pull them flat
+        x, y, z = (pts[faces[:, i]] for i in range(3))
+        way = np.cross(y - x, z - x)
+        way /= np.maximum(length(way), 1e-15)[:, None]
+        bent = np.unique(faces[np.min([np.einsum('ij,ij->i', way, normal[faces[:, i]]) for i in range(3)], 0) < 0.2])
+        if not len(bent):
+            break
+        if turn == 6:
+            outline[bent] = 0
+            break
+        if turn % 2:  # and what is around them
+            bent = np.unique(b[np.isin(a, bent)])
+        mean = np.stack([np.bincount(a, pts[b, k], len(pts)) / n for k in range(3)], 1)
+        pts[bent] = mean[bent]
+        pts[bent] = _settle(form, pts[bent], h, 1) if turn < 4 else pts[bent]
+        slope = _slope(form, pts[bent], h * 0.35)[1]
+        normal[bent] = slope / np.maximum(length(slope), 1e-9)[:, None]
+    color = paint(pts, normal) if callable(paint) else np.broadcast_to(ink(paint), (len(pts), 3)).copy()
+    if folds:
+        deep = 0
+        for e in (0.0035, 0.009):
+            deep = deep + np.clip((e - _many(form, pts + normal * e)) / e, 0, 1)
+        tone = 1 - np.clip(deep * 0.46 * folds, 0, 0.7)
+        if crisp:
+            line = 1 - np.clip(deep * 1.7 - 0.15, 0, 1)
+            a, b = np.concatenate([faces[:, i] for i in range(3)]), np.concatenate([faces[:, (i + 1) % 3] for i in range(3)])
+            n = np.maximum(np.bincount(a, minlength=len(pts)), 1)
+            for _ in range(2):  # a line that fades instead of fraying
+                line = np.minimum(line, np.bincount(a, line[b], len(pts)) / n)
+            outline *= line
+        color = color * tone[:, None] ** np.array((0.92, 1.0, 0.96))
+    return Skin(pts, faces, normal, color, _bones(bone, pts), outline, look, shade)
+
+
+def sheet(at, nu, nv, paint, bone, look='drawn', wrap=False, outline=0.0, shade=0.5):
+    """A thin sticker: at(u, v) gives points for u and v from 0 to 1."""
+    u, v = np.meshgrid(np.arange(nu + (not wrap)) / nu, np.arange(nv + 1) / nv)
+    pts = at(u.ravel(), v.ravel())
+    m = nu if wrap else nu + 1
+    i, j = np.meshgrid(np.arange(nu), np.arange(nv))
+    i, j = i.ravel(), j.ravel()
+    faces = np.stack([j * m + i, j * m + (i + 1) % m, (j + 1) * m + (i + 1) % m, (j + 1) * m + i], 1)
+    a, b, c = pts[faces[:, 0]], pts[faces[:, 1]], pts[faces[:, 2]]
+    way = np.cross(b - a, c - a)
+    if way[:, 1].sum() > 0:
+        faces, way = faces[:, ::-1], -way
+    normal = np.zeros_like(pts)
+    for k in range(4):
+        np.add.at(normal, faces[:, k], way)
+    normal /= np.maximum(length(normal), 1e-12)[:, None]
+    faces = np.concatenate([faces[:, :3], faces[:, [0, 2, 3]]])
+    color = paint(pts, normal) if callable(paint) else np.broadcast_to(ink(paint), (len(pts), 3)).copy()
+    return Skin(pts, faces, normal, color, _bones(bone, pts), outline, look, shade)
+
+
+# ---- into Blender -----------------------------------------------------------------------------------------
+
+LINE = 0.0052  # thinner than ver01 and of a warm brown
+#        how far light creeps round,  shine,  how wide the shine is,  warmth of the shade,  sun on the edge
+LOOKS = {
+    'skin': (0.36, 0.04, 0.5, (0.58, 0.36, 0.32), 0.2),
+    'cloth': (0.20, 0.0, 0.5, (0.33, 0.27, 0.37), 0.16),
+    'puffer': (0.22, 0.10, 0.5, (0.33, 0.27, 0.37), 0.22),
+    'hair': (0.20, 0.045, 0.6, (0.40, 0.30, 0.36), 0.25),
+    'shiny': (0.16, 0.45, 0.24, (0.33, 0.27, 0.37), 0.25),
+    'rubber': (0.2, 0.14, 0.42, (0.42, 0.27, 0.24), 0.2),  # rubber and oilskin
+    'drawn': (0.35, 0.0, 0.5, (0.55, 0.42, 0.45), 0.0),
+    'eye': (0.6, 0.0, 0.3, (0.70, 0.60, 0.66), 0.0),
+}
+PAINT = 'shade'  # the name kit.py and the game know; here it holds the whole colour, and the outline in alpha
+
+
+def _materials():
+    def new(t, kind, *links, **values):
+        n = t.nodes.new(f'ShaderNode{kind}')
+        for k, v in values.items():
+            if hasattr(n, k):
+                setattr(n, k, v)
+            else:
+                n.inputs[k.replace('_', ' ')].default_value = v
+        for slot, source in enumerate(links):
+            if source is not None:
+                if isinstance(source, (int, float, tuple)):
+                    n.inputs[slot].default_value = source
+                else:
+                    t.links.new(source, n.inputs[slot])
+        return n
+
+    def start(name):
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        mat.node_tree.nodes.clear()
+        t = mat.node_tree
+        return mat, t, new(t, 'VertexColor', layer_name=PAINT).outputs[0]
+    looks = {}
+    for name, (creep, shine, wide, warm, edge) in LOOKS.items():
+        mat, t, color = start(name)
+        ramp = new(t, 'ValToRGB', new(t, 'ShaderToRGB', new(t, 'BsdfDiffuse').outputs[0]).outputs[0])
+        ramp.color_ramp.interpolation = 'EASE'
+        stops = ((0.0, 0.0), (0.05 + creep * 0.35, 0.55), (0.12 + creep, 0.85), (0.92, 1.0))
+        while len(ramp.color_ramp.elements) < len(stops):
+            ramp.color_ramp.elements.new(0.5)
+        for e, (at, v) in zip(ramp.color_ramp.elements, stops):
+            e.position, e.color = at, (v, v, v, 1)
+        light = ramp.outputs[0]
+        math_ = lambda op, *v: new(t, 'VectorMath', *v, operation=op).outputs[0]
+        shade = math_('MULTIPLY', color, math_('MULTIPLY_ADD', color, (0.42, 0.42, 0.42), warm))
+        lit = math_('MULTIPLY', color, (1.05, 1.04, 1.02))
+        mix = t.nodes.new('ShaderNodeMix')
+        mix.data_type = 'VECTOR'
+        slots = [n for n in mix.inputs if n.enabled]
+        for s, v in zip(slots, (light, shade, lit)):
+            t.links.new(v, s)
+        look = next(n for n in mix.outputs if n.enabled)
+        if edge:  # the sun catches the rim
+            rim = new(t, 'ValToRGB', new(t, 'LayerWeight', Blend=0.35).outputs['Facing'])
+            a, b = rim.color_ramp.elements
+            a.position, a.color, b.position, b.color = 0.55, (0, 0, 0, 1), 1.0, (edge,) * 3 + (1,)
+            look = math_('ADD', look, math_('MULTIPLY', math_('MULTIPLY', rim.outputs[0], light), math_('MULTIPLY_ADD', color, (0.8, 0.8, 0.8), (0.1, 0.09, 0.08))))
+        if shine:
+            spot = new(t, 'ValToRGB', new(t, 'ShaderToRGB', new(t, 'BsdfGlossy', Roughness=wide).outputs[0]).outputs[0])
+            a, b = spot.color_ramp.elements
+            a.position, a.color, b.position, b.color = 0.12, (0, 0, 0, 1), 0.95, (shine,) * 3 + (1,)
+            spot.color_ramp.interpolation = 'EASE'
+            look = math_('ADD', look, spot.outputs[0])
+        t.links.new(new(t, 'Emission', look).outputs[0], new(t, 'OutputMaterial').inputs[0])
+        looks[name] = mat
+    line, t, color = start('outline')
+    line.use_backface_culling = True
+    dark = new(t, 'VectorMath', color, (0.16, 0.13, 0.13), (0.035, 0.013, 0.009), operation='MULTIPLY_ADD')
+    pick = new(t, 'MixShader', new(t, 'LightPath').outputs['Is Shadow Ray'], new(t, 'Emission', dark.outputs[0]).outputs[0], new(t, 'BsdfTransparent').outputs[0])
+    t.links.new(pick.outputs[0], new(t, 'OutputMaterial').inputs[0])
+    lens, t, _ = start('lens')
+    lens.surface_render_method = 'BLENDED'
+    glass = new(t, 'MixShader', 0.012, new(t, 'BsdfTransparent').outputs[0], new(t, 'Emission', (0.85, 0.95, 1, 1)).outputs[0])
+    t.links.new(glass.outputs[0], new(t, 'OutputMaterial').inputs[0])
+    looks['lens'] = lens
+    return looks, line
+
+
+def _mesh(name, skins, looks, line):
+    base = np.cumsum([0] + [len(s.pts) for s in skins])
+    pts, normal = np.concatenate([s.pts for s in skins]), np.concatenate([s.normal for s in skins])
+    faces = np.concatenate([s.faces + b for s, b in zip(skins, base)])
+    mesh = bpy.data.meshes.new(name)
+    mesh.vertices.add(len(pts))
+    mesh.vertices.foreach_set('co', pts.astype(np.float32).ravel())
+    mesh.loops.add(faces.size)
+    mesh.loops.foreach_set('vertex_index', faces.astype(np.int32).ravel())
+    mesh.polygons.add(len(faces))
+    mesh.polygons.foreach_set('loop_start', np.arange(0, faces.size, 3, dtype=np.int32))
+    kinds = list(dict.fromkeys(s.look for s in skins))
+    for k in kinds:
+        mesh.materials.append(looks[k])
+    mesh.polygons.foreach_set('material_index', np.concatenate([np.full(len(s.faces), kinds.index(s.look), np.int32) for s in skins]))
+    mesh.polygons.foreach_set('use_smooth', np.ones(len(faces), bool))
+    mesh.update(calc_edges=True)
+    mesh.validate()
+    mesh.normals_split_custom_set_from_vertices(normal.tolist())
+    for _ in kinds:  # the drawn line lies as many places further on
+        mesh.materials.append(line)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj['kinds'] = len(kinds)
+    return obj
+
+
+def _open_sky(objs, far=0.16, samples=192):
+    """How open every point is to the sky, worked out by Cycles for the whole figure at once."""
+    scene = bpy.context.scene
+    copies = []
+    for o in objs:
+        c = o.copy()
+        c.data = o.data.copy()
+        scene.collection.objects.link(c)
+        copies.append(c)
+        o.hide_render = True
+    floor = bpy.data.meshes.new('floor')
+    floor.from_pydata([(-2, -2, 0), (2, -2, 0), (2, 2, 0), (-2, 2, 0)], [], [(0, 1, 2, 3)])
+    ground = bpy.data.objects.new('floor', floor)
+    scene.collection.objects.link(ground)
+    with bpy.context.temp_override(active_object=copies[0], selected_editable_objects=copies, selected_objects=copies):
+        bpy.ops.object.join()
+    body = copies[0]
+    body.data.materials.clear()
+    gray = bpy.data.materials.new('gray')
+    gray.use_nodes = True
+    body.data.materials.append(gray)
+    body.data.polygons.foreach_set('material_index', np.zeros(len(body.data.polygons), np.int32))
+    layer = body.data.color_attributes.new('sky', 'FLOAT_COLOR', 'POINT')
+    body.data.color_attributes.active_color = layer
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'GPU'
+    try:
+        prefs = bpy.context.preferences.addons['cycles'].preferences
+        for kind in ('OPTIX', 'CUDA', 'HIP', 'ONEAPI'):
+            try:
+                prefs.compute_device_type = kind
+                prefs.get_devices()
+                if any(d.type == kind for d in prefs.devices):
+                    for d in prefs.devices:
+                        d.use = d.type == kind
+                    break
+            except TypeError:
+                continue
+    except KeyError:
+        scene.cycles.device = 'CPU'
+    scene.cycles.samples = samples
+    scene.world = scene.world or bpy.data.worlds.new('world')
+    scene.world.light_settings.distance = far
+    bpy.ops.object.select_all(action='DESELECT')
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+    out = np.empty(len(body.data.vertices) * 4, np.float32)
+    body.data.color_attributes['sky'].data.foreach_get('color', out)
+    sky = out.reshape(-1, 4)[:, 0].astype(float)
+    edges = np.empty(len(body.data.edges) * 2, np.int32)
+    body.data.edges.foreach_get('vertices', edges)
+    a, b = edges.reshape(-1, 2).T
+    deg = np.maximum(np.bincount(a, minlength=len(sky)) + np.bincount(b, minlength=len(sky)), 1)
+    for _ in range(3):  # no grain
+        sky = 0.4 * sky + 0.6 * (np.bincount(a, sky[b], len(sky)) + np.bincount(b, sky[a], len(sky))) / deg
+    for o in (body, ground):
+        data = o.data
+        bpy.data.objects.remove(o)
+        bpy.data.meshes.remove(data)
+    bpy.data.materials.remove(gray)
+    bpy.data.worlds.remove(scene.world)
+    for o in objs:
+        o.hide_render = False
+    scene.render.engine = 'BLENDER_EEVEE'
+    return sky
+
+
+class Figure(kit.Model):
+    """Like Model in kit.py, made of skins. `lenses` are only for Blender and stay out of the GLB."""
+
+    def save(self):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        scene = bpy.context.scene
+        scene.render.fps = 30
+        scene.view_settings.view_transform = 'Standard'
+        with kit._alone():
+            kit.add_colors(['#ffffff'])
+            toon, old, plain = kit._materials()
+        bpy.data.materials.remove(toon)
+        bpy.data.materials.remove(old)
+        looks, line = _materials()
+        lenses = self.pieces.pop('Lenses', [])
+        objs = [_mesh(name, skins, looks, line) for name, skins in self.pieces.items()]
+        sky = np.split(_open_sky(objs), np.cumsum([len(o.data.vertices) for o in objs])[:-1])
+        rig = self._skeleton()
+        white = kit.cell('#ffffff')
+        for (name, skins), obj, open_ in zip(self.pieces.items(), objs, sky):
+            color, outline, shade = (np.concatenate([getattr(s, k) if k != 'shade' else np.full(len(s.pts), s.shade) for s in skins]) for k in ('color', 'outline', 'shade'))
+            s = np.clip(open_ * 1.25, 0.12, 1) ** 0.85
+            s = (1 - (1 - s) * shade)[:, None]
+            top = np.maximum(color.max(1), 0.02)[:, None]
+            deep = np.array((1.08, 0.95, 1.05)) * (0.2 + 0.42 * color / top)
+            color = np.clip(color * (deep + (1 - deep) * s), 0, 1)
+            paint = obj.data.color_attributes.new(PAINT, 'FLOAT_COLOR', 'POINT')
+            paint.data.foreach_set('color', np.column_stack([color, outline]).astype(np.float32).ravel())
+            obj.data.color_attributes.active_color = paint
+            uv = obj.data.uv_layers.new(name='palette')
+            uv.data.foreach_set('uv', np.tile(np.array(white, np.float32), len(obj.data.loops)))
+            self._weigh(obj, skins, rig)
+            edge = obj.vertex_groups.new(name='outline')
+            for v in np.unique(outline[outline > 0].round(2)):
+                edge.add(np.nonzero(outline.round(2) == v)[0].tolist(), float(v), 'REPLACE')
+            hull = obj.modifiers.new('outline', 'SOLIDIFY')
+            hull.thickness, hull.offset, hull.use_flip_normals, hull.use_rim = self.line, 1, True, False
+            hull.use_quality_normals = True  # or thin faces of the line fold over and show as specks
+            hull.material_offset, hull.vertex_group, hull.thickness_vertex_group = obj['kinds'], 'outline', 0
+            del obj['kinds']
+        clear = []
+        if lenses:
+            for s in lenses:
+                s.look = 'lens'
+            clear = [_mesh('Lenses', lenses, looks, line)]
+            del clear[0]['kinds']
+            clear[0].visible_shadow = False
+            self._weigh(clear[0], lenses, rig)
+        for c in self.clips:
+            kit._record(rig, *c)
+        sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+        sun.data.energy, sun.data.angle = math.pi, math.radians(5)
+        sun.rotation_euler = Vector((0.5, 0.95, -0.95)).to_track_quat('-Z', 'Y').to_euler()
+        scene.collection.objects.link(sun)
+        pts = np.concatenate([s.pts for g in self.pieces.values() for s in g])
+        size = (pts.max(0) - pts.min(0)).round(2)
+        info = {'name': self.name, 'size': size.tolist(), 'triangles': sum(len(s.faces) for g in self.pieces.values() for s in g)}
+        scene['title'] = self.title
+        blend, glb = (kit.ROOT / kind / self.category / f'{self.name}.{kind}' for kind in ('blend', 'glb'))
+        for f in (blend, glb):
+            f.parent.mkdir(parents=True, exist_ok=True)
+        bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
+        for o in clear:
+            bpy.data.objects.remove(o)
+        self._export(glb, objs, rig, sun, plain)
+        old = blend.with_suffix('.blend1')
+        if old.exists():
+            old.unlink()  # made a moment ago by saving over the last version
+        return info
+
+    def _weigh(self, obj, skins, rig):
+        """At most four bones for a point, and all shares together are one."""
+        names = list(self.bones)
+        table = np.zeros((len(obj.data.vertices), len(names)))
+        base = 0
+        for s in skins:
+            for bone, share in s.bones.items():
+                table[base:base + len(s.pts), names.index(bone)] += share
+            base += len(s.pts)
+        table[table < np.sort(table, 1)[:, -4:-3]] = 0
+        table /= np.maximum(table.sum(1), 1e-9)[:, None]
+        table = np.round(table, 2)
+        for i, bone in enumerate(names):
+            column = table[:, i]
+            if column.max() > 0.004:
+                group = obj.vertex_groups.new(name=bone)
+                for v in np.unique(column[column > 0.004]):
+                    group.add(np.nonzero(column == v)[0].tolist(), float(v), 'REPLACE')
+        obj.parent = rig
+        obj.modifiers.new('skeleton', 'ARMATURE').object = rig

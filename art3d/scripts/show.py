@@ -26,6 +26,7 @@ def ready():
             scene.frame_start, scene.frame_end = 0, int(action.frame_range[1]) - 1
         moving = moving or bool(rig.animation_data and rig.animation_data.action)
         rig.hide_set(True)  # turn it on in the outliner to pose
+    moving = moving and sum(len(o.data.polygons) for o in scene.objects if o.type == 'MESH') < 600000  # a crowd of ver02 figures stands still; the space bar starts it
     for area in window.screen.areas:
         if area.type != 'VIEW_3D':
             continue
