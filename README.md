@@ -183,7 +183,16 @@ The rings, arrows, furrows and splats on the grass are drawings on a magenta bac
 
 The road to the gate is one picture for each place, seen from where the camera of the game stands. `blender -b --python art3d/scripts/road.py -- garden snow` renders these two into `public/assets/roads/`, or all six without names. With `-- title` it renders the gravel of the first page from above; the stones there are the models `path-slab-1` to `path-slab-3` and `path-row`. With `-- show` it saves a piece of every road side by side in `art3d/blend/showcase/roads.blend`.
 
-Every model also has a softer, finer second version, `<name>-ver02`. The game does not use these yet. The scripts that end in `_ver02.py` build them, for example `blender -b --python art3d/scripts/things_ver02.py -- house sakura`. `npm run progress` shows on http://localhost:5300 what is being built, and `node tools/light_models.mjs 14000 <file.glb>` makes a copy with fewer triangles.
+All people, visitors, weapons, buildings and plants have a softer, finer second version, `<name>-ver02`, and these are the ones in the game. The scripts that end in `_ver02.py` build them. The first version still has to be there, because `pack-models` takes the shine of the surface from it. After changing one of them:
+
+```bash
+blender -b --python art3d/scripts/things_ver02.py -- house   # build it; people, weapons and visitors have scripts of their own
+SEEN=1 node tools/light_models.mjs 90000 art3d/glb/buildings/house-ver02.glb   # a copy with fewer triangles
+npm run pack-models -- house
+npm run draw-pictures -- house
+```
+
+`SEEN=1` is only for buildings and other things that stand still. Houses with roof tiles need 90000 triangles, visitors about 14000, people 16000, weapons 6000. In the game the models keep their short names, such as `house`. `npm run progress` shows on http://localhost:5300 what is being built.
 
 `npm run draw-pictures` needs Google Chrome. The coin, the gift, the wand and the energy ball come from the original artwork, which is not in this repository (`tools/cut_assets.py`). The water balloon is drawn in `tools/drawings/`; after changing it, run `node tools/render_drawings.mjs`.
 

@@ -280,8 +280,8 @@ def hoodie(c, dark, light, line, sign):
     return top
 
 
-def cape(red='#dd4444', deep='#a92a35', pale='#f27368', trim=None):
-    """A long cape in folds; `trim` is the colour of a border."""
+def cape(red='#dd4444', deep='#a92a35', pale='#f27368', trim=None, top=0.69):
+    """A long cape in folds; `trim` is the colour of a border, `top` where it begins, lower if something covers it."""
     wide = lambda z: np.interp(z, (0.15, 0.3, 0.5, 0.64, 0.7), (0.245, 0.215, 0.17, 0.142, 0.112))
     middle = lambda x, z: np.interp(z, (0.15, 0.32, 0.5, 0.62, 0.7), (0.232, 0.202, 0.166, 0.14, 0.098)) - 1.1 * np.maximum(0, np.abs(x) - 0.05) ** 2
 
@@ -293,7 +293,7 @@ def cape(red='#dd4444', deep='#a92a35', pale='#f27368', trim=None):
         x, z = p[:, 0], p[:, 2]
         sheet = np.abs(p[:, 1] - middle(x, z) - fold(p)) * 0.72 - 0.0052
         hem = 0.168 + 0.012 * np.cos(x / 0.245 * 10.5 + 0.4) - z
-        return smax(sheet, np.maximum(np.maximum(np.abs(x) - wide(z), hem), z - 0.69), 0.005)
+        return smax(sheet, np.maximum(np.maximum(np.abs(x) - wide(z), hem), z - top), 0.005)
     form = Form(fn, (-0.26, 0.02, 0.14), (0.26, 0.29, 0.7))
     ride = lambda p: {'cape': 1 - fade(p[:, 2], 0.5, 0.67), 'spine': fade(p[:, 2], 0.5, 0.67)}
     hollow = lambda p: fade(-np.cos(p[:, 0] / wide(p[:, 2]) * 10.5), -0.2, 1) * fade(-p[:, 2], -0.6, -0.3)

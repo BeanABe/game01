@@ -771,15 +771,15 @@ def star(cx, cz, r, inner=0.52):
     return [(cx + r * (1 if i % 2 == 0 else inner) * math.cos(math.pi / 2 + i * math.pi / 5), cz + r * (1 if i % 2 == 0 else inner) * math.sin(math.pi / 2 + i * math.pi / 5)) for i in range(10)]
 
 
-def hood_down(color, lining, spread=1.0):
-    """A hood lying on the shoulders: a thick roll open at the front, a bag at the back."""
+def hood_down(color, lining, spread=1.0, lift=0.0, start=14):
+    """A hood lying on the shoulders: a thick roll open at the front (`start` degrees to each side), a bag at the back."""
     ring = []
-    for deg, r in ((14, 0.021), (30, 0.034), (52, 0.042), (85, 0.045), (120, 0.049), (150, 0.054), (180, 0.057)):
+    for deg, r in ((start, 0.021), (30, 0.034), (52, 0.042), (85, 0.045), (120, 0.049), (150, 0.054), (180, 0.057)):
         a = math.radians(deg)
-        ring.append((0.121 * math.sin(a) * spread, 0.008 - 0.108 * math.cos(a) * spread, 0.643 + 0.064 * float(fade(deg, 5, 110)), r))
+        ring.append((0.121 * math.sin(a) * spread, 0.008 - 0.108 * math.cos(a) * spread, 0.643 + lift + 0.064 * float(fade(deg, 5, 110)), r))
     left = [(-x, y, z, r) for x, y, z, r in reversed(ring[:-1])]
     roll = rope(ring + left, 5, 0.86, (0, 0, 1))
-    bag = egg((0, 0.128, 0.655), (0.112, 0.056, 0.072), 2.3)
+    bag = egg((0, 0.128 + 0.5 * lift, 0.655 + lift), (0.112, 0.056, 0.072), 2.3)
     well = egg((0, -0.004, 0.735), (0.088, 0.09, 0.062))
 
     def creases(p):

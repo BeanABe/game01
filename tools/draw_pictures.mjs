@@ -1,7 +1,7 @@
 // Author: Vu Le Minh
 // Draws the flat pictures for menus, the shop and the sticker book from the 3D models, with the
 // same paint as in the game. Usage: npm run draw-pictures [-- name ...]     Needs Google Chrome.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
@@ -34,6 +34,11 @@ await server.listen();
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
 page.on('pageerror', (e) => console.error(String(e)));
+// Pictures are larger than the figures in the game, so they are drawn from finer copies (see pack_models.mjs).
+await page.route('**/assets/models/*.glb', (route) => {
+  const path = `art3d/fine/${route.request().url().split('/').at(-1)}`;
+  return existsSync(path) ? route.fulfill({ path }) : route.continue();
+});
 await page.goto(server.resolvedUrls.local[0]);
 mkdirSync(OUT, { recursive: true });
 const done = await page.evaluate(async (list) => {

@@ -1,18 +1,23 @@
 // Author: Vu Le Minh
 // Makes the 3D models small enough for the web: paints the palette into the vertices, removes
-// triangles too small to see in the game, and packs the numbers tightly.
+// triangles too small to see in the game, and packs the numbers tightly. A model that has a finer
+// second version (ver02) is packed from its light copy, see light_models.mjs; the name stays the same.
 // Usage: npm run pack-models [-- name ...]     Reads art3d/glb, writes public/assets/models.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { Logger, NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, EXTTextureWebP, KHRMeshQuantization } from '@gltf-transform/extensions';
-import { dedup, prune, quantize, reorder, resample, simplify, weld } from '@gltf-transform/functions';
+import { compactPrimitive, dedup, prune, quantize, reorder, resample, simplify, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 
 const FROM = 'art3d';
 const TO = 'public/assets/models';
+const FOR_PICTURES = 'art3d/fine'; // finer copies that only draw_pictures.mjs uses
 const CARDS = 'public/assets/cards'; // reward cards keep their own picture
 const CELLS = 64; // the palette is a square of this many colours a side
 const DETAIL = { characters: 0.0022, monsters: 0.0025, weapons: 0.004, helpers: 0.0025, buildings: 0.0009, decor: 0.0022, fence: 0.003, roads: 0.003, plants: 0.004 };
+/** For ver02: how far a surface may move, as a share of the size of the model, and the most triangles. */
+const FINER = { characters: [0.0032, 11000], monsters: [0.0032, 20000], weapons: [0.0045, 3000], helpers: [0.0032, 7000], buildings: [0.0012, 52000], decor: [0.003, 24000], fence: [0.0035, 2600], plants: [0.007, 1000] };
+const [COLOR, NORMAL] = [0.15, 0.008]; // how much a change of colour or of the light on it counts beside a change of shape
 const FINE = /^be(an)?-\d$/; // the kids stand close to the viewer on the first page: a second, finer copy for that
 const LEFT_OUT = /^(ground|ground-snow|lawn|autumn-ground|house-star|sakura|stepping-stones|stepping-stones-snow|road-.*)$/; // the game draws its own lawn and road, and has trees for every season
 
@@ -26,6 +31,7 @@ const quiet = new Logger(Logger.Verbosity.WARN);
 const io = new NodeIO().setLogger(quiet).registerExtensions([EXTMeshoptCompression, EXTTextureWebP, KHRMeshQuantization]).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 mkdirSync(TO, { recursive: true });
 mkdirSync(CARDS, { recursive: true });
+mkdirSync(FOR_PICTURES, { recursive: true });
 
 /** One colour per corner instead of a picture: the palette colour, darkened where the model says so. Alpha keeps the outline. */
 function paint(doc) {
@@ -43,6 +49,16 @@ function paint(doc) {
     p.setAttribute('COLOR_0', doc.createAccessor().setType('VEC4').setArray(out).setNormalized(true).setBuffer(uv.getBuffer()));
     p.setAttribute('TEXCOORD_0', null);
     p.getMaterial().setBaseColorTexture(null);
+  }
+}
+/** The window of the ice cream shop has a thin line. Only panes without one light up at night (see glowing() in material.ts). */
+function clearPanes(doc) {
+  for (const p of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
+    const color = p.getAttribute('COLOR_0');
+    for (let i = 0; i < color.getCount(); i++) {
+      const [r, g, b, a] = color.getElement(i, []);
+      if (a < 0.55 && b > 0.66 && g > 0.74 * b && g < 0.995 * b && b - r > 0.045) color.setElement(i, [r, g, b, 0]);
+    }
   }
 }
 /** Plants are drawn many at a time and sway in the shader, so they need no bones. */
@@ -65,8 +81,53 @@ const only = process.argv.slice(2);
 const totals = {};
 for (const [name, m] of Object.entries(models)) {
   if (LEFT_OUT.test(name) || (only.length && !only.includes(name))) continue;
+  const [full, light] = ['', '-light'].map((end) => `${FROM}/${m.glb.replace(/\.glb$/, `-ver02${end}.glb`)}`);
+  if (existsSync(light)) {
+    await packFiner(`${TO}/${name}`, m, light, ...FINER[m.category]);
+    if (FINE.test(name)) await packFiner(`${TO}/${name}-fine`, m, full, 0.0006, 45000);
+    await packFiner(`${FOR_PICTURES}/${name}`, m, /^(characters|monsters|weapons)$/.test(m.category) ? full : light, 0.0005, 60000);
+    continue;
+  }
   const copies = FINE.test(name) ? [[name, DETAIL[m.category]], [`${name}-fine`, 0.0003]] : [[name, DETAIL[m.category]]];
   for (const [file, error] of copies) await pack(file, m, error);
+}
+
+/** Takes triangles away where neither the shape nor the painted colours need them. */
+function thin(doc, error, most) {
+  for (const prim of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
+    const [place, normal, color] = ['POSITION', 'NORMAL', 'COLOR_0'].map((a) => prim.getAttribute(a));
+    const n = place.getCount(), points = new Float32Array(n * 3), looks = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      points.set(place.getElement(i, []), i * 3);
+      looks.set(color.getElement(i, []).slice(0, 3), i * 6); // as the eye sees it
+      looks.set(normal.getElement(i, []), i * 6 + 3);
+    }
+    const all = new Uint32Array(prim.getIndices().getArray());
+    let indices = all;
+    const weights = [COLOR, COLOR, COLOR, NORMAL, NORMAL, NORMAL];
+    for (let e = error; ; e *= 1.2) {
+      [indices] = MeshoptSimplifier.simplifyWithAttributes(all, points, 3, looks, 6, weights, null, 0, e);
+      if (indices.length / 3 <= most || e > 0.06) break;
+    }
+    prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(indices).setBuffer(prim.getIndices().getBuffer()));
+    compactPrimitive(prim);
+  }
+}
+
+async function packFiner(to, m, from, error, most) {
+  const doc = await io.read(from);
+  doc.setLogger(quiet);
+  const before = triangles(doc);
+  // How much it shines is written only in the first version.
+  const [shine] = (await io.read(`${FROM}/${m.glb}`)).getRoot().listMaterials();
+  for (const material of doc.getRoot().listMaterials()) material.setRoughnessFactor(shine.getRoughnessFactor());
+  paint(doc);
+  if (m.category === 'plants') stiffen(doc);
+  if (/kiosk/.test(m.glb)) clearPanes(doc);
+  await doc.transform(weld());
+  thin(doc, error, most);
+  await doc.transform(resample(), dedup(), prune(), reorder({ encoder: MeshoptEncoder }), quantize({ quantizePosition: 14, quantizeNormal: 8, quantizeColor: 8 }));
+  await write(`${to}.glb`, doc, to.startsWith(TO) ? m.category : 'for pictures', before);
 }
 
 async function pack(name, m, error) {

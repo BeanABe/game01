@@ -360,11 +360,12 @@ def mom_2():
     red, deep, light, gold, cream, brown = '#de5450', '#a8353f', '#f47d70', '#f0b43f', '#fbe5ad', '#7f4d2d'
     rows = ((0.205, 0.2, 0.164), (0.32, 0.178, 0.144), (0.42, 0.164, 0.132))
     arm = cut(0.003, long_sleeve(ARM_WRIST - 0.022, 0.014), keep(0.003, long_sleeve(9, 0.014, -0.009), lambda p: ARM_ELBOW + 0.01 - arm_way(p)))
-    edge = lambda z: np.radians(12 + 14 * (1 - fade(z, 0.205, 0.42)))
+    edge = lambda z: np.radians(12 + 14 * (1 - fade(z, 0.205, 0.42)) + 12 * fade(z, 0.6, 0.63))
     wave = lambda p: 0.0055 * np.cos(7 * turned_round(p) + 0.8) * fade(-p[:, 2], -0.42, -0.24)
     coat, outer, inner, gap = open_coat(rows, arm, edge, wave, 0.205)
+    coat = keep(0.004, coat, lambda p: p[:, 2] - 0.645)  # the short cape covers it from here on
     bone = swinging(bag(rows, 0.0085), arm, 0.8, 0.4, 0.12)
-    border = keep(0.002, skin_of(outer, -0.0075, 0.0034), lambda p: -gap(p) - 0.0005, lambda p: np.minimum(gap(p) - 0.018, p[:, 2] - 0.2325), lambda p: 0.206 - p[:, 2], lambda p: np.where(p[:, 2] < 0.24, -1.0, p[:, 1] + 0.01), lambda p: 0.02 * (in_sleeve(p, 0.09) - 0.5))
+    border = keep(0.002, skin_of(outer, -0.0075, 0.0034), lambda p: -gap(p) - 0.0005, lambda p: np.minimum(gap(p) - 0.018, p[:, 2] - 0.2325), lambda p: 0.206 - p[:, 2], lambda p: p[:, 2] - 0.63, lambda p: np.where(p[:, 2] < 0.24, -1.0, p[:, 1] + 0.01), lambda p: 0.02 * (in_sleeve(p, 0.09) - 0.5))
     ends = keep(0.002, skin_of(outer, -0.0075, 0.0034), lambda p: ARM_WRIST - 0.056 - arm_way(p), lambda p: 0.2 - ax(p))
     tunic = loft([(0.236, 0, 0, 0.17, 0.138), (0.33, 0, 0, 0.16, 0.128), (0.42, 0, 0, 0.152, 0.121), (0.5, 0, 0, 0.1525, 0.1235), (0.58, 0, 0, 0.1425, 0.1155), (0.64, 0, 0, 0.1285, 0.1025), (0.685, 0, 0, 0.095, 0.08), (0.7, 0, 0, 0.075, 0.066)], people.BP, 0.008)
     tunic = swell(tunic, lambda p: 0.0035 * np.cos(9 * turned_round(p)) * fade(-p[:, 2], -0.42, -0.26))
@@ -386,7 +387,7 @@ def mom_2():
     gap2 = lambda p: (np.abs(turned_round(p)) - np.radians(9 + 17 * (1 - fade(p[:, 2], 0.54, 0.68)))) * 0.17
     front = Form(lambda p: smax(gap2(p), p[:, 1] + 0.02, 0.002), (-0.2, -0.24, 0.48), (0.2, 0.0, 0.72))
     small = cut(0.003, out, under, front, egg((0, 0.002, 0.74), (0.082, 0.078, 0.062)))
-    band = keep(0.002, skin_of(out, -0.007, 0.0034), lambda p: -gap2(p) * (p[:, 1] < 0) - 0.0005, lambda p: np.minimum(np.where(p[:, 1] < 0, gap2(p) - 0.014, 1.0), p[:, 2] - 0.5455 - 0.0 * p[:, 0]), lambda p: 0.5235 - p[:, 2], lambda p: p[:, 2] - 0.675)
+    band = keep(0.002, skin_of(out, -0.0105, 0.0034), lambda p: -under(p) - 0.0015, lambda p: -gap2(p) * (p[:, 1] < 0) - 0.0008, lambda p: np.minimum(np.where(p[:, 1] < 0, gap2(p) - 0.014, 1.0), p[:, 2] - 0.5455), lambda p: 0.5235 - p[:, 2], lambda p: p[:, 2] - 0.692)
     yy = front_of(out)
     knobs = [egg((0.044 * k, float(yy(0.044 * k, 0.648)[0]) - 0.005, 0.648), (0.0135, 0.0095, 0.012)) for k in (1, -1)]
     chain = rope([(-0.042, knobs[0].lo[1] + 0.004, 0.646, 0.0036), (-0.02, knobs[0].lo[1] - 0.003, 0.638, 0.0036), (0.02, knobs[0].lo[1] - 0.003, 0.638, 0.0036), (0.042, knobs[0].lo[1] + 0.004, 0.646, 0.0036)], 5)
@@ -400,7 +401,7 @@ def mom_2():
         cuff_ = keep(0.004, cut(0.003, cuff_, rope([(0.0857, 0.003, 0.1, 0.069), (0.0855, 0.003, 0.24, 0.0635)], 0)), zig, lambda p: p[:, 2] - 0.186)
         return out_ + both(sculpt(cuff_, 0.0031, wash('#a56e48', (lambda p: 0.4 * fade(p[:, 2], 0.15, 0.185), '#c08a60')), 'legLowL', 0.8))
     return mom(2, 'fire mage', {'Chest': bare_neck, 'Tunic': lambda: [sculpt(tunic, 0.0042, wash('#544752', (lambda p: 0.3 * fade(p[:, 2], 0.5, 0.65), '#6d5d6a')), swinging(tunic, None, 0.8, 0.4, 0.12))], 'Robe': wear, 'Belt': strap, 'Shoulders': capelet,
-                                'Hood': lambda: hood_down(red, deep), 'Cape': lambda: cape(red, deep, light, gold), 'Leggings': lambda: trousers('#443b44', '#2f2830', 0.13, slim=0.88), 'Boots': high_boots, 'Hands': hands}, _with_staff())
+                                'Hood': lambda: hood_down(red, deep, 1.08, 0.014, 23), 'Cape': lambda: cape(red, deep, light, gold, 0.58), 'Leggings': lambda: trousers('#443b44', '#2f2830', 0.13, slim=0.88), 'Boots': high_boots, 'Hands': hands}, _with_staff())
 
 
 def flakes(form, spots):

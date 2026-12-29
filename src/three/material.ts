@@ -121,7 +121,7 @@ varying vec3 vNormalW, vWorld;
   /** Window panes and lanterns are the parts without a line in the colours of glass and light. */
   vec4 glowing(vec4 p) {
     float bare = 1.0 - step(0.02, p.a);
-    float pane = step(0.79, p.g) * step(0.86, p.b) * step(0.07, p.b - p.r);
+    float pane = step(0.66, p.b) * step(0.74 * p.b, p.g) * step(p.g, 0.995 * p.b) * step(0.045, p.b - p.r); // from deep to pale blue, never teal
     float lamp = step(0.93, p.r) * step(0.68, p.g) * step(0.05, p.r - p.b) * (1.0 - pane);
     return vec4(mix(vec3(1.0, 0.5, 0.14), vec3(1.0, 0.8, 0.4), max(lamp, step(0.8, p.r))), bare * max(pane * 0.9, lamp));
   }
@@ -167,14 +167,14 @@ void main() {
 const LINE_VERTEX = /* glsl */ `
 ${COMMON_VERTEX}
 uniform float uLine;
-varying vec3 vPaint;
+varying vec4 vPaint;
 void main() {
   vec4 at;
   vec3 n;
   place(at, n);
   at.xyz += n * uLine * color.a;
-  vPaint = color.rgb;
-  gl_Position = color.a < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * at; // glass and decals have no line
+  vPaint = color;
+  gl_Position = projectionMatrix * viewMatrix * at;
 }
 `;
 
@@ -183,9 +183,10 @@ const LINE_FRAGMENT = /* glsl */ `
 ${COLORS}
 uniform vec3 uTint, uShadeLight;
 uniform vec4 uWash;
-varying vec3 vPaint;
+varying vec4 vPaint;
 void main() {
-  vec3 look = (toLinear(vPaint) * uTint * 0.08 + vec3(0.027, 0.011, 0.008)) * uShadeLight;
+  if (vPaint.a < 0.01) discard; // glass and decals have no line
+  vec3 look = (toLinear(vPaint.rgb) * uTint * 0.08 + vec3(0.027, 0.011, 0.008)) * uShadeLight;
   gl_FragColor = vec4(toScreen(mix(look, uWash.rgb, uWash.a * 0.8)), 1.0);
 }
 `;
