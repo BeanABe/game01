@@ -1,6 +1,6 @@
 // Author: Vu Le Minh
 // The living picture behind the first page: the family house seen from the street, about as high as a
-// child's eyes. Bean and Be stand in front, their parents are in the garden, and visitors stroll by.
+// child's eyes. Bean and Be stand in front, their parents, Min and Mico are in the garden, and visitors stroll by.
 import * as Phaser from 'phaser';
 import { DirectionalLight, MathUtils, Mesh, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, ShadowMaterial, Texture, TextureLoader, Vector3 } from 'three';
 import { decorModel, fenceModels } from '../config/models';
@@ -41,7 +41,9 @@ const ROW_SIZE = 0.71;
 /** It winds a little on its way: where its middle is, `far` metres from the viewer. The shader of the ground does the same. */
 const middleOf = (far: number) => 0.32 * Math.sin(far * 0.42) * MathUtils.smoothstep(far, 3, 8) - 0.25 * MathUtils.smoothstep(far, 9, 15);
 /** Along the street in front of the fence. */
-const PARADE = ['zombie', 'cat', 'jelly', 'dog', 'alien', 'thief', 'penguin', 'donut'];
+const PARADE = ['zombie', 'grandma', 'cat', 'boy', 'jelly', 'police-car', 'dog', 'worker', 'alien', 'shopper', 'thief', 'police', 'penguin', 'girl', 'donut', 'farmer', 'guard'];
+/** They drive, so they are faster and nobody else walks through them. */
+const CARS = ['police-car'];
 const PARADE_Z = -10.9;
 const SKY_GUESTS = ['balloon', 'balloon-blue', 'balloon-yellow'];
 
@@ -123,7 +125,7 @@ export class HomeYard {
   private ground = { uRoad: { value: new Texture() }, uShown: { value: 0 } };
   private kids = {} as Record<KidId, { actor: Actor; outfit: string; act: string; left: number }>;
   private living: { actor: Actor; moves: Move[]; spin?: number }[] = [];
-  private parents: { actor: Actor; next: number; left: number }[] = [];
+  private family: { actor: Actor; next: number; left: number }[] = [];
   private batches: Batch[] = [];
   private everyone = new Set<Actor>();
   private walkers: Walker[] = [];
@@ -251,7 +253,7 @@ export class HomeYard {
     const plants = ['grass-small', 'grass-tuft', 'grass-large', 'daisy', 'flower-pink', 'flower-white', 'flower-yellow', 'buttercups'];
     const [tree, stone] = [decorModel('sakura', 'garden'), decorModel('lantern', 'garden')];
     try {
-      await loadModels([panel, post, front, lantern, 'bush', 'mailbox', 'flower-box', 'path-slab-1', 'path-slab-2', 'path-slab-3', 'path-row', tree, stone, 'pond', 'kennel', 'rocket', 'shrine', 'tower', 'cannon', 'sprinkler', 'lamp', 'mom-1', 'dad-1', ...plants]);
+      await loadModels([panel, post, front, lantern, 'bush', 'mailbox', 'flower-box', 'path-slab-1', 'path-slab-2', 'path-slab-3', 'path-row', tree, stone, 'pond', 'kennel', 'rocket', 'shrine', 'tower', 'cannon', 'sprinkler', 'lamp', 'mom-1', 'dad-1', 'min', 'mico', ...plants]);
       if (this.gone) return;
       this.fence(panel, post, lantern);
       this.garden(tree, stone);
@@ -306,9 +308,9 @@ export class HomeYard {
     this.put('sprinkler', 2.75, -9.35, 0, 0.95);
     this.put('rocket', 4.9, -9.3, -0.3, 1.1);
     this.put('mailbox', 1.42, -11.95, -0.2, 1.1);
-    for (const [name, x, z, turn] of [['mom-1', -1.02, -8.6, 0.12], ['dad-1', 1.18, -8.9, -0.14]] as const) {
+    for (const [name, x, z, turn] of [['mom-1', -1.02, -8.6, 0.12], ['dad-1', 1.18, -8.9, -0.14], ['min', -1.28, -7, 0.3], ['mico', 1.2, -6.2, -0.3]] as const) {
       const actor = this.stand(name, x, z, turn, { line: 0.015 });
-      this.parents.push({ actor, next: 1.5 + Math.random() * 3, left: 0 });
+      this.family.push({ actor, next: 1.5 + Math.random() * 3, left: 0 });
     }
     this.many('bush', [[-7.6, -13.4, 1.7], [-3.6, -13.5, 1.3], [2.5, -13.5, 1.15], [7.7, -13.4, 1.7], [-3.1, -4.6, 0.8], [3.1, -4.5, 0.8], [-9, -17, 2.2], [9.6, -17.5, 2.4]].map(([x, z, size]) => ({ x, z, size, turn: x * 3 })));
     this.many('flower-box', [-3.4, 3.4, 6.4, -6.4].map((x) => ({ x, z: FENCE_Z + 0.32 })));
@@ -366,7 +368,7 @@ export class HomeYard {
     this.sky.uniforms.uTilt.value = (this.to.y - this.at.y) / (this.at.z - this.to.z);
 
     for (const id of ['bean', 'be'] as const) this.moveKid(id, dt);
-    for (const p of this.parents) {
+    for (const p of this.family) {
       p.left -= dt;
       if ((p.next -= dt) < 0) { p.left = 2; p.next = 6 + Math.random() * 6; }
       p.actor.play([{ name: p.left > 0 ? 'wave' : 'idle', blend: 7 }], dt);
@@ -409,7 +411,7 @@ export class HomeYard {
       const { position } = w.actor.group;
       position.x += w.way * w.speed * dt;
       if (w.fly) position.y = w.y + Math.sin(w.age * 0.9) * 0.22;
-      w.actor.play([{ name: w.actor.can('walk') ? 'walk' : 'idle' }], dt);
+      w.actor.play([{ name: ['walk', 'drive'].find((m) => w.actor.can(m)) ?? 'idle' }], dt);
       if (Math.abs(position.x) > 12.5) { this.leave(w.actor); w.age = -1; }
     }
     this.walkers = this.walkers.filter((w) => w.age >= 0);
@@ -420,7 +422,7 @@ export class HomeYard {
     const [y, z] = fly ? [3.4 + Math.random() * 1.1, -14.4] : [0, PARADE_Z + (Math.random() - 0.5) * 0.7];
     const actor = this.stand(name, way * -(fly ? 9.5 : 8), z, way * (fly ? 0.5 : 1.25), { line: 0.015, size: fly ? 1.15 : 1 });
     actor.group.position.y = y;
-    this.walkers.push({ actor, way, fly, speed: fly ? 0.42 : 0.85, y, z, age: 0 });
+    this.walkers.push({ actor, way, fly, speed: fly ? 0.42 : CARS.includes(name) ? 2.1 : 0.85, y, z, age: 0 });
   }
 
   /** Clouds in the sky and petals in the wind. */

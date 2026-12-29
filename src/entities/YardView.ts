@@ -2,7 +2,7 @@
 // The lawn, the building and the fence. All of it changes with the house level: wooden pickets,
 // then a stone wall with flower boxes and lanterns, then steel plates and a shield on the roof.
 import * as Phaser from 'phaser';
-import { decorModel, FALLEN, fenceModels, houseModel, PLANTS, TREES, type BuildingModel, type Level } from '../config/models';
+import { decorModel, FALLEN, fenceModels, houseModel, PLANTS, TOWN, TREES, type BuildingModel, type Level } from '../config/models';
 import { YARD, type DecorId, type PlaceId } from '../config/tuning';
 import type { Vec } from '../logic/types';
 import { COVER } from '../view';
@@ -50,6 +50,7 @@ export class YardView {
   private house: Actor | null = null;
   private star: Actor | null = null;
   private living: { actor: Actor; move: string }[] = [];
+  private folk: { actor: Actor; next: number; left: number }[] = [];
   private extras: Batch[] = [];
   private level = -1;
   private glows: { at: Point; size: number; color: number }[] = [];
@@ -71,6 +72,7 @@ export class YardView {
     this.plants();
     this.fallen();
     for (const { name, x, z, size, turn } of TREES[place] ?? []) this.grow(new Actor(name, { size, lean: false }), { x, y: z }, turn);
+    this.town();
     for (const id of decor) {
       const at = decorSpot(id, place);
       const name = decorModel(id, place);
@@ -86,6 +88,17 @@ export class YardView {
     this.stage.add(actor.group);
     const move = ['swim', 'sway'].find((m) => actor.can(m));
     if (move) this.living.push({ actor, move });
+  }
+
+  /** A stall and people of the town, who wave now and then. */
+  private town() {
+    const { stall, folk = [] } = TOWN[this.place] ?? {};
+    if (stall) this.grow(new Actor(stall.name, { size: stall.size, lean: false, lamps: true }), { x: stall.x, y: stall.z }, stall.turn);
+    for (const f of folk) {
+      const actor = new Actor(f.name, { size: f.size, lean: false });
+      this.grow(actor, { x: f.x, y: f.z }, f.turn);
+      this.folk.push({ actor, next: 2 + Math.random() * 6, left: 0 });
+    }
   }
 
   setLevel(level: number) {
@@ -107,6 +120,11 @@ export class YardView {
     this.night += (this.goal - this.night) * (1 - Math.exp(-dt * 1.6));
     for (const g of this.glows) this.stage.fx.halo(g.at, g.size, g.color, 0.06 + this.night * 0.62);
     for (const { actor, move } of this.living) actor.play([{ name: move }], dt);
+    for (const f of this.folk) {
+      f.left -= dt;
+      if ((f.next -= dt) < 0) { f.left = 2; f.next = 7 + Math.random() * 9; }
+      f.actor.play([{ name: f.left > 0 ? 'wave' : 'idle', blend: 7 }], dt);
+    }
     this.gate?.play([], dt);
     if (this.star) this.star.figure.rotation.y += dt * 0.9;
   }
@@ -204,6 +222,8 @@ export class YardView {
     const free = (x: number, y: number) => {
       const inside = x > -0.4 && y > -0.4 && x < N + 0.4 && y < N + 0.4;
       const onPath = Math.abs(x - YARD.gate.x) < 1.35 && y > 0;
+      const { stall } = TOWN[this.place] ?? {};
+      if (stall && Math.hypot(stall.x - x, stall.z + 0.3 - y) < 1.5) return false;
       return !inside && !onPath && !this.inPuddle(x, y) && !(Object.keys(DECOR_SPOTS) as DecorId[]).map((id) => decorSpot(id, this.place)).some((d) => Math.hypot(d.x - x, d.y - y) < 1.35);
     };
     for (let i = 0; i < (this.place === 'park' ? 230 : 330); i++) {
@@ -260,7 +280,7 @@ export class YardView {
       drop(x, z, size * 0.85);
     }
     for (const [kind, list] of spots) this.scatter(kind, list, { line: 0.008 });
-    if (autumn) this.scatter('leaf-pile', [this.place === 'park' ? { x: 6.9, z: 0.75, size: 0.62, turn: 0.4 } : { x: 5.9, z: 0.45, size: 0.6, turn: 0.4 }, { x: 8.9, z: 8.3, size: 1, turn: 1.1 }, { x: -1.2, z: 9.3, size: 0.95, turn: 2.2 }, { x: 10.6, z: 1.2, size: 0.8, turn: 3 }], { line: 0.01 });
+    if (autumn) this.scatter('leaf-pile', [this.place === 'park' ? { x: 6.9, z: 0.75, size: 0.62, turn: 0.4 } : { x: 5.9, z: 0.45, size: 0.6, turn: 0.4 }, { x: 8.9, z: 8.3, size: 1, turn: 1.1 }, { x: -1.2, z: 9.3, size: 0.95, turn: 2.2 }, ...(TOWN[this.place]?.stall ? [] : [{ x: 10.6, z: 1.2, size: 0.8, turn: 3 }])], { line: 0.01 });
   }
 
   // ---- house and fence

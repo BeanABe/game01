@@ -17,6 +17,16 @@ const CELLS = 64; // the palette is a square of this many colours a side
 const DETAIL = { characters: 0.0022, monsters: 0.0025, weapons: 0.004, helpers: 0.0025, buildings: 0.0009, decor: 0.0022, fence: 0.003, roads: 0.003, plants: 0.004 };
 /** For ver02: how far a surface may move, as a share of the size of the model, and the most triangles. */
 const FINER = { characters: [0.0032, 11000], monsters: [0.0032, 20000], weapons: [0.0045, 3000], helpers: [0.0032, 7000], buildings: [0.0012, 52000], decor: [0.003, 24000], fence: [0.0035, 2600], plants: [0.007, 1000] };
+/** Models without a first version, from the shared library: group, share of movement, most triangles, how rough, and the movements the game uses. */
+const LIBRARY = process.env.MODEL_LIBRARY ?? 'D:/SOURCES/3DChars_GAME';
+const PEOPLE = ['npcs', 0.0032, 9000, 1, ['idle', 'walk', 'wave', 'cheer']];
+const NEWCOMERS = {
+  ...Object.fromEntries(['boy', 'girl', 'grandma', 'worker', 'police', 'guard', 'shopper', 'farmer'].map((n) => [n, PEOPLE])),
+  'police-car': ['vehicles', 0.0028, 14000, 0.55, ['drive']],
+  // Their many faces are thin and lie close together, so little may move.
+  min: ['mascots', 0.0007, 60000, 0.7, ['idle', 'wave', 'play', 'laugh']], mico: ['mascots', 0.0007, 60000, 0.6, ['idle', 'wave', 'hum', 'laugh']],
+  ...Object.fromEntries([4, 5, 6, 8, 9].map((n) => [`stall-${n}`, ['stalls', 0.0022, 20000, 1, []]])),
+};
 const [COLOR, NORMAL] = [0.15, 0.008]; // how much a change of colour or of the light on it counts beside a change of shape
 const FINE = /^be(an)?-\d$/; // the kids stand close to the viewer on the first page: a second, finer copy for that
 const LEFT_OUT = /^(ground|ground-snow|lawn|autumn-ground|house-star|sakura|stepping-stones|stepping-stones-snow|road-.*)$/; // the game draws its own lawn and road, and has trees for every season
@@ -92,6 +102,12 @@ for (const [name, m] of Object.entries(models)) {
   for (const [file, error] of copies) await pack(file, m, error);
 }
 
+for (const [name, [group, error, most, rough, moves]] of Object.entries(NEWCOMERS)) {
+  const from = `${LIBRARY}/glb/${group}/${name}-ver02-light.glb`;
+  if ((only.length && !only.includes(name)) || !existsSync(from)) continue;
+  await packFiner(`${TO}/${name}`, { category: group, glb: from }, from, error, most, rough, moves);
+}
+
 /** Takes triangles away where neither the shape nor the painted colours need them. */
 function thin(doc, error, most) {
   for (const prim of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
@@ -114,13 +130,14 @@ function thin(doc, error, most) {
   }
 }
 
-async function packFiner(to, m, from, error, most) {
+async function packFiner(to, m, from, error, most, rough, moves) {
   const doc = await io.read(from);
   doc.setLogger(quiet);
   const before = triangles(doc);
   // How much it shines is written only in the first version.
-  const [shine] = (await io.read(`${FROM}/${m.glb}`)).getRoot().listMaterials();
-  for (const material of doc.getRoot().listMaterials()) material.setRoughnessFactor(shine.getRoughnessFactor());
+  rough ??= (await io.read(`${FROM}/${m.glb}`)).getRoot().listMaterials()[0].getRoughnessFactor();
+  for (const material of doc.getRoot().listMaterials()) material.setRoughnessFactor(rough);
+  if (moves) for (const a of doc.getRoot().listAnimations()) if (!moves.includes(a.getName())) a.dispose();
   paint(doc);
   if (m.category === 'plants') stiffen(doc);
   if (/kiosk/.test(m.glb)) clearPanes(doc);

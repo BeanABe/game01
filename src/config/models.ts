@@ -64,6 +64,17 @@ export const TREES: Partial<Record<PlaceId, readonly { name: string; x: number; 
   school: [{ name: 'ginkgo-autumn', x: 4.2, z: 0.3, size: 0.86, turn: 0.4 }, { name: 'maple-autumn', x: 6.75, z: 0.35, size: 0.82, turn: 0.9 }],
 };
 
+export interface Neighbour { name: string; x: number; z: number; turn: number; size?: number }
+/** People of the town beside the lawn: a stall under the big tree and somebody who would like to buy. They only look on. */
+export const TOWN: Partial<Record<PlaceId, { stall?: Neighbour; folk: readonly Neighbour[] }>> = {
+  garden: { stall: { name: 'stall-5', x: 10.1, z: 0.5, turn: 0.12, size: 0.8 }, folk: [{ name: 'grandma', x: 8.95, z: 1.3, turn: 1.7 }, { name: 'boy', x: 9.65, z: 1.65, turn: 2.7 }] },
+  rain: { stall: { name: 'stall-4', x: 10.1, z: 0.5, turn: 0.12, size: 0.8 }, folk: [{ name: 'worker', x: 9.5, z: 1.85, turn: 2.6 }] },
+  snow: { stall: { name: 'stall-8', x: 10.1, z: 0.5, turn: 0.12, size: 0.84 }, folk: [{ name: 'police', x: 9.5, z: 1.6, turn: 2.6 }] },
+  school: { folk: [{ name: 'guard', x: 0.15, z: 8.75, turn: 0.75 }] },
+  sweets: { stall: { name: 'stall-6', x: 10.1, z: 0.5, turn: 0.12, size: 0.8 }, folk: [{ name: 'girl', x: 9.5, z: 1.75, turn: 2.5 }, { name: 'shopper', x: 10.6, z: 1.7, turn: 3.4 }] },
+  park: { stall: { name: 'stall-9', x: 10.1, z: 0.2, turn: 0.35, size: 0.76 }, folk: [{ name: 'farmer', x: 9.15, z: 1.35, turn: 0.6 }] },
+};
+
 const fenceNames = ({ pillars, ...rest }: ReturnType<typeof fenceModels>) => [...Object.values(rest), ...(pillars ?? [])];
 /** Everything a game in this place can show. */
 export function modelsFor(place: PlaceId, building: BuildingModel, outfits: string[]): string[] {
@@ -71,7 +82,7 @@ export function modelsFor(place: PlaceId, building: BuildingModel, outfits: stri
   const s = snowy ? '-snow' : '';
   return [
     ...[0, 1, 2].flatMap((l) => [houseModel(building, l, snowy), ...fenceNames(fenceModels(l, snowy, building))]),
-    'roof-star', ...['bush', 'mailbox', 'flower-box'].map((n) => n + s), ...PLANTS[place].often, ...PLANTS[place].rare, ...(FALLEN[place] ?? []), ...(place === 'park' || place === 'school' ? ['leaf-pile'] : []), ...(TREES[place] ?? []).map((t) => t.name),
+    'roof-star', ...['bush', 'mailbox', 'flower-box'].map((n) => n + s), ...PLANTS[place].often, ...PLANTS[place].rare, ...(FALLEN[place] ?? []), ...(place === 'park' || place === 'school' ? ['leaf-pile'] : []), ...(TREES[place] ?? []).map((t) => t.name), ...(TOWN[place] ? [TOWN[place].stall?.name ?? [], TOWN[place].folk.map((f) => f.name)].flat() : []),
     ...(Object.keys(DECOR) as DecorId[]).map((d) => decorModel(d, place)),
     ...(Object.keys(WAYS) as PathId[]).flatMap((id) => [id, ...[2, 3].flatMap((l) => ([0, 1] as const).map((way) => helperModel(id, l, way)))]),
     ...outfits, ...WEAPON_IDS.flatMap((id) => [0, 1, 2, 3].map((l) => weaponModel(id, l))), 'milk', 'arrow', 'shuttlecock',
