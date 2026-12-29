@@ -51,17 +51,32 @@ def creased(p, deep=0.0055):
 ARMPIT = slits([(0.08, 0.602), (0.103, 0.572), (0.116, 0.53)], [(-0.08, 0.604), (-0.105, 0.57), (-0.117, 0.53)], depth=0.0055, wide=0.0095, fading=True)
 
 
-def collar(form, color, light, open_=0.0, stand=True):
-    """The turned-down collar of a shirt: a ring around the neck and two wings."""
-    wing = [(0.006 + open_, 0.648 - open_ * 0.6), (0.03 + open_ * 0.5, 0.683), (0.058, 0.708), (0.092, 0.69), (0.086, 0.668), (0.056 + open_ * 0.4, 0.622)]
-    ring = [(0.079 * math.sin(a), 0.002 - 0.073 * math.cos(a), 0.698 - 0.014 * math.cos(a) * (math.cos(a) > 0) + 0.004, 0.0165) for a in np.linspace(0.32 + open_ * 5, 2 * math.pi - 0.32 - open_ * 5, 18)]
-    ring = rope(ring, 3, 0.42, (0, 0, 1))
-    wings = []
-    for k in (1, -1):
-        shape = [(x * k, z) for x, z in wing]
-        f = flat_shape(shape)
-        wings.append(swell(badge(form, shape, -0.004, 0.0078, 0.004), lambda p, f=f: -0.0011 * bump(f(p), -0.0055, 0.0015)))
-    return sculpt(join(0.004, ring, *wings), 0.0025, wash(color, (lambda p: 0.4 * fade(p[:, 2], 0.68, 0.71), light)), 'spine', 0.6, share=0.4)
+OPEN_NECK = (0.625, 0.061)  # the V of an open shirt: the height of its tip, half its width far above
+
+
+def open_chest(form, tip=OPEN_NECK[0]):
+    """The skin in an open shirt: it lies just under the cloth and runs up into the neck without a step."""
+    skin = keep(0.004, swell(form, -0.0048), lambda p: ax(p) - 0.075, lambda p: tip - 0.03 - p[:, 2], lambda p: p[:, 1] - 0.02)
+    throat = rope([(0, 0.0, 0.64, 0.05), (0, 0.003, 0.7, 0.053), (0, 0.004, 0.74, 0.0535)])
+    return [sculpt(join(0.022, skin, throat), 0.0036, wash(SKIN, (lambda p: 0.4 * fade(p[:, 2], 0.675, 0.715), SKIN_DEEP)), 'spine', 0, 'skin')]
+
+
+def two_sides(half):
+    """A flat shape from its right half, a line that starts and ends in the middle."""
+    return flat_shape(half + [(-x, z) for x, z in reversed(half)])
+
+
+def collar(form, color, light, over=None):
+    """The turned-down collar of an open shirt, cut from one piece: it stands around the neck, folds over and ends in two points in front.
+    `form` is the shirt before the neck is cut out; `over` is what else the collar lies on, such as a vest."""
+    base = join(0.014, form, over) if over else form
+    behind = two_sides([(0.0, 0.8), (0.1, 0.8), (0.103, 0.697), (0.095, 0.68), (0.06, 0.671), (0.0, 0.668)])
+    wing = flat_shape([(0.0465, 0.8), (0.101, 0.8), (0.103, 0.685), (0.066, 0.611), (0.0045, 0.643), (0.037, 0.716)])
+    way = lambda p: np.where(p[:, 1] < 0, wing(np.stack([ax(p), p[:, 1], p[:, 2]], 1)), behind(p))
+    fold = keep(0.004, skin_of(base, -0.009, 0.0098), way, lambda p: 0.6 - p[:, 2])
+    fold = swell(fold, lambda p: -0.0011 * bump(way(p), -0.0062, 0.0015) * np.where(p[:, 1] < 0, fade(ax(p), 0.022, 0.034), 1.0))  # the seam along its edge
+    stand = rope([(0.0745 * math.sin(a), 0.001 - 0.069 * math.cos(a), 0.7125 - 0.006 * math.cos(a), 0.0112) for a in np.linspace(0.6, math.tau - 0.6, 22)], 3)
+    return sculpt(join(0.006, fold, stand), 0.0024, wash(color, (lambda p: 0.45 * fade(p[:, 2], 0.68, 0.715), light)), 'spine', 0.9, share=0.4)
 
 
 def buttons(form, spots, color='#ffffff', r=0.0052, lift=0.003):
@@ -155,14 +170,15 @@ def dad(n, title, pieces, clips):
 def dad_1():
     """A white polo shirt with blue, shorts and badminton shoes."""
     blue, navy, light = '#3f86cc', '#33508c', '#6fa9e4'
-    shape, bone, paint, end = tee('#fbfcff', '#cdd6ea', light='#ffffff', vee=(0.6, 0.028))
+    shape, bone, paint, end = tee('#fbfcff', '#cdd6ea', light='#ffffff', vee=OPEN_NECK)
     stripe = keep(0.002, skin_of(shape, -0.004, 0.0024), lambda p: np.abs(p[:, 1] - 0.002) - 0.021, lambda p: 0.068 - ax(p), lambda p: 0.59 - p[:, 2] - 0.8 * np.maximum(0, ax(p) - 0.12), lambda p: arm_way(p) - end + 0.004)
     hem = keep(0.002, skin_of(shape, -0.004, 0.0028), lambda p: end - 0.0145 - arm_way(p), lambda p: 0.14 - ax(p))
-    placket = strip(shape, [(0, 0.578), (0, 0.66)], 0.0125, -0.006, 0.0036, 0)
+    placket = strip(shape.whole, [(0, 0.572), (0, 0.66)], 0.0125, -0.006, 0.0036, 0)
+    placket = cut(0.0015, placket, neck_hole(*OPEN_NECK)[1])
     placket = swell(placket, lambda p: -0.0011 * bump(ax(p), 0.0095, 0.0012))
-    shirt = lambda: [sculpt(shape, 0.0033, paint, bone, shape.line), sculpt(join(0, stripe, hem), 0.0025, blue, bone, 0.3, share=0.4), sculpt(placket, 0.0022, blue, bone, 0.5), collar(shape, blue, light),
-                     buttons(shape, ((0, 0.592), (0, 0.622)), lift=0.0045)]
-    return dad(1, 'badminton', {'Chest': bare_neck, 'Shirt': shirt, 'Hands': lambda: hands(1.0), 'Shorts': lambda: shorts(navy, '#24396b', 0.215, trim='#a9cdf3'), 'Legs': legs, 'Socks': lambda: socks('#fbfcff', high=0.142),
+    shirt = lambda: [sculpt(shape, 0.0033, paint, bone, shape.line), sculpt(join(0, stripe, hem), 0.0025, blue, bone, 0.3, share=0.4), sculpt(placket, 0.0022, blue, bone, 0.5), collar(shape.whole, blue, light),
+                     buttons(shape.whole, ((0, 0.582), (0, 0.61)), lift=0.0045)]
+    return dad(1, 'badminton', {'Chest': lambda: open_chest(shape.whole), 'Shirt': shirt, 'Hands': lambda: hands(1.0), 'Shorts': lambda: shorts(navy, '#24396b', 0.215, trim='#a9cdf3'), 'Legs': legs, 'Socks': lambda: socks('#fbfcff', high=0.142),
                                 'Shoes': lambda: trainers(blue, '#2a66a8', stripes='#ffffff')}, _held((-1.25, -0.3, 0)))
 
 
@@ -194,32 +210,35 @@ def dad_2():
     under = swell(under, lambda p: ARMPIT(p))
     shirt = cut(0.004, under, *neck_hole(0.6, 0.06, 0.004))
     lap = lambda line, color, low, high, wide=0.0165: sculpt(swell(strip(under, line, wide, low, high, 5, 0.003), lambda p: 0 * p[:, 0]), 0.0024, color, 'spine', 0.5)
+    around = lambda a, b, z, r, color, start, drop: sculpt(rope([(a * math.sin(t), 0.003 - b * math.cos(t), z - 0.004 * math.cos(t) - drop * float(fade(math.cos(t), 0.25, 0.75)), r * (1 - 0.45 * float(fade(math.cos(t), 0.3, 0.75)))) for t in np.linspace(start, math.tau - start, 24)], 3), 0.0024, color, 'spine', 0.6)  # the bands go on behind the neck
     chest = lambda: [sculpt(shirt, 0.0042, wash(kimono, (lambda p: 0.3 * fade(-p[:, 2], -0.5, -0.42), '#2c4574')), dressed(under)),
-                     lap([(-0.063, 0.7), (-0.04, 0.655), (-0.004, 0.61)], '#ffffff', -0.004, 0.003, 0.012), lap([(0.063, 0.7), (0.038, 0.655), (-0.006, 0.596)], '#ffffff', -0.004, 0.0042, 0.012),
-                     lap([(-0.082, 0.69), (-0.055, 0.64), (-0.006, 0.575)], '#5678b4', -0.004, 0.0056), lap([(0.082, 0.69), (0.052, 0.635), (0.0, 0.565), (-0.075, 0.478)], '#5678b4', -0.004, 0.0088)]
+                     lap([(-0.056, 0.715), (-0.04, 0.665), (-0.004, 0.61)], '#ffffff', -0.004, 0.003, 0.012), lap([(0.056, 0.715), (0.038, 0.665), (-0.006, 0.596)], '#ffffff', -0.004, 0.0042, 0.012), around(0.0665, 0.0615, 0.7105, 0.0095, '#ffffff', 0.92, 0.006), around(0.0785, 0.073, 0.7025, 0.0105, '#5678b4', 0.8, 0.02),
+                     lap([(-0.0775, 0.71), (-0.054, 0.645), (-0.006, 0.575)], '#5678b4', -0.004, 0.0056), lap([(0.0775, 0.71), (0.052, 0.64), (0.0, 0.565), (-0.075, 0.478)], '#5678b4', -0.004, 0.0088)]
     sash = loft([(0.402, 0, 0, 0.166, 0.134), (0.44, 0, 0, 0.1675, 0.1355), (0.478, 0, 0, 0.164, 0.132)], people.BP, 0.007)
     sash = swell(sash, lambda p: -0.0026 * (bump(p[:, 2], 0.425 + 0.004 * np.sin(turned_round(p) * 2), 0.0028) + bump(p[:, 2], 0.452 + 0.004 * np.cos(turned_round(p) * 3), 0.0028)))
     rows = ((0.2, 0.2, 0.166), (0.32, 0.181, 0.147), (0.42, 0.171, 0.138))
     arm, inner_arm = long_sleeve(ARM_WRIST - 0.022, 0.036), long_sleeve(9, 0.036, -0.0085)
-    inner_arm = keep(0.004, inner_arm, lambda p: ARM_ELBOW - 0.02 - arm_way(p))
+    inner_arm = keep(0.004, inner_arm, lambda p: ARM_ELBOW + 0.02 - arm_way(p))
     outer = join(0.016, bag(rows, 0.009), mirrored(arm))
     wave = lambda p: 0.004 * np.cos(7 * turned_round(p) + 0.6) * fade(-p[:, 2], -0.42, -0.25) * (1 - in_sleeve(p, 0.1)) + creased(p, 0.004) * in_sleeve(p, 0.1) * (arm_way(p) < ARM_WRIST - 0.06) + armhole(p, 0.002)
     outer = swell(outer, wave)
     hollow = swell(bag(((0.16, 0.2, 0.166), *rows), 0.0), lambda p: 0.004 * np.cos(7 * turned_round(p) + 0.6) * fade(-p[:, 2], -0.42, -0.25))
-    edge = lambda z: np.radians(24 + 7 * (1 - fade(z, 0.2, 0.45)))
-    gap = lambda p: (np.abs(turned_round(p)) - edge(p[:, 2])) * 0.14
+    half = lambda z: np.interp(z, (0.14, 0.2, 0.32, 0.45, 0.55, 0.64, 0.7, 0.75), (0.106, 0.098, 0.084, 0.069, 0.065, 0.0655, 0.069, 0.071))
+    gap = lambda p: ax(p) - half(p[:, 2])  # how far from the open front
+    nape = two_sides([(0.0, 0.8), (0.0935, 0.8), (0.0955, 0.7), (0.089, 0.682), (0.05, 0.672), (0.0, 0.67)])
     opening = Form(lambda p: smax(gap(p), p[:, 1] + 0.02, 0.002), (-0.14, -0.22, 0.14), (0.14, 0.0, 0.78))
     coat = cut(0.003, outer, hollow, mirrored(inner_arm), opening, egg((0, 0.004, 0.74), (0.082, 0.078, 0.07)))
     bone = swinging(bag(rows, 0.009), arm, 0.75, 0.38, 0.12)
-    rail = keep(0.003, skin_of(outer, -0.0105, 0.0042), lambda p: -gap(p) - 0.0005, lambda p: gap(p) - 0.0265, lambda p: p[:, 1] + 0.012, lambda p: 0.199 - p[:, 2])
-    mons = [badge(outer, [(0.082 * k + 0.0125 * math.cos(a), 0.6 + 0.0125 * math.sin(a)) for a in np.linspace(0, 6.283, 18, endpoint=False)], -0.002, 0.0016) for k in (1, -1)]
+    rail = keep(0.003, skin_of(outer, -0.0105, 0.0066), lambda p: np.where(p[:, 1] < 0, np.maximum(-gap(p) - 0.0005, gap(p) - 0.0245), nape(p)), lambda p: 0.199 - p[:, 2])
+    rail = cut(0.004, rail, egg((0, 0.004, 0.745), (0.0835, 0.0795, 0.066)))
+    mons = [badge(outer, [(0.111 * k + 0.0115 * math.cos(a), 0.585 + 0.0115 * math.sin(a)) for a in np.linspace(0, 6.283, 18, endpoint=False)], -0.003, 0.0028) for k in (1, -1)]
     paint = wash(haori, (lambda p: 0.4 * fade(p[:, 2], 0.55, 0.68), '#465680'), (lambda p: fade(-hollow(p), -0.0035, -0.0005) * (1 - in_sleeve(p, 0.1)), lining), (lambda p: fade(-inner_arm(p * np.where(p[:, :1] < 0, -1, 1) ** np.array((1, 0, 0))), -0.0035, -0.0005) * in_sleeve(p, 0.12), lining))
-    wear = lambda: [sculpt(coat, 0.0039, paint, bone), sculpt(rail, 0.0031, wash(border, (lambda p: 0.4 * fade(p[:, 2], 0.5, 0.66), '#86a9cf')), bone, 0.6, share=0.4), sculpt(join(0, *mons), 0.0019, '#e8eef8', bone, 0)]
+    wear = lambda: [sculpt(coat, 0.0039, paint, bone), sculpt(rail, 0.0027, wash(border, (lambda p: 0.4 * fade(p[:, 2], 0.5, 0.66), '#86a9cf')), bone, 0.6, share=0.4), sculpt(join(0, *mons), 0.0019, '#e8eef8', bone, 0)]
 
     def hakama():
         pants = skirt('#3a4468', '#232b47', '#525e88', 0.08, 13, rows=((0.08, 0.198, 0.166), (0.2, 0.182, 0.15), (0.32, 0.163, 0.132), (0.42, 0.151, 0.12)), bone=swinging(under, None, 0.9, 0.36, 0.12, 0.7), deep_fold=0.0105)
         return pants
-    return dad(2, 'samurai', {'Chest': bare_neck, 'Kimono': chest, 'Haori': wear, 'Obi': lambda: [sculpt(sash, 0.0034, wash(gold, (lambda p: 0.35 * bump(p[:, 2], 0.44, 0.01), '#f3cf75')), 'hips', 0.8), *bow((0, -0.142, 0.442), gold, '#a87c22', 'hips', 0.95, 0.1)],
+    return dad(2, 'samurai', {'Chest': lambda: open_chest(under, 0.6), 'Kimono': chest, 'Haori': wear, 'Obi': lambda: [sculpt(sash, 0.0034, wash(gold, (lambda p: 0.35 * bump(p[:, 2], 0.44, 0.01), '#f3cf75')), 'hips', 0.8), *bow((0, -0.142, 0.442), gold, '#a87c22', 'hips', 0.95, 0.1)],
                               'Hakama': hakama, 'Hands': lambda: hands(1.0), 'Sandals': sandals}, _held((-0.95, 0.1, -0.75)))
 
 
@@ -229,34 +248,34 @@ def dad_3():
     body = loft([(0.325, 0, 0, 0.161, 0.129), (0.38, 0, 0, 0.1595, 0.1275), (0.44, 0, 0, 0.157, 0.1265), (0.5, 0, 0, 0.1535, 0.1245), (0.58, 0, 0, 0.1435, 0.1165), (0.64, 0, 0, 0.13, 0.104), (0.685, 0, 0, 0.097, 0.082), (0.71, 0, 0, 0.066, 0.06)], people.BP, 0.008)
     arm = keep(0.006, rope([(*mid(SHOULDER, ELBOW, -0.2), 0.05), (*SHOULDER, 0.0585), (*mid(SHOULDER, ELBOW, 0.5), 0.062), (*mid(SHOULDER, ELBOW, 1.0), 0.0615)]), lambda p: arm_way(p) - ARM_ELBOW * 0.92)
     whole = swell(join(0.014, body, mirrored(arm)), lambda p: ARMPIT(p) + armhole(p) - 0.004 * np.maximum(0, np.sin(arm_way(p) * 2 * math.pi / 0.03 + np.cos(round_arm(p)))) * fade(arm_way(p), 0.06, 0.09) * in_sleeve(p) - 0.0022 * bump(p[:, 0], 0.012, 0.0022) * fade(-p[:, 1], 0.02, 0.05))
-    shirt = cut(0.005, whole, *neck_hole(0.618, 0.036))
+    shirt = cut(0.005, whole, *neck_hole(*OPEN_NECK))
     bone = dressed(body, arm, elbow=False)
     roll = rope([(*mid(SHOULDER, ELBOW, 0.78), 0.0665), (*mid(SHOULDER, ELBOW, 0.92), 0.0685), (*mid(SHOULDER, ELBOW, 1.06), 0.066)], 2)
     a, b = ARM_ELBOW * 0.78, ARM_ELBOW * 1.06
     roll = keep(0.006, cut(0.004, roll, rope([(*mid(SHOULDER, ELBOW, 0.95), 0.053), (*mid(SHOULDER, ELBOW, 1.4), 0.056)], 0)), lambda p: a - arm_way(p), lambda p: arm_way(p) - b)
     roll = swell(roll, lambda p: -0.0026 * bump(arm_way(p), (a + b) / 2 + 0.004 * np.sin(2 * round_arm(p)), 0.0028) + 0.0018 * np.cos(5 * round_arm(p)))
-    wear = lambda: [sculpt(shirt, 0.0037, wash(white, (lambda p: 0.3 * fade(-p[:, 2], -0.45, -0.34), '#c5cfe0')), bone), *both(sculpt(roll, 0.0031, white, 'armUpL', 0.9)), collar(whole, white, '#ffffff', 0.012), buttons(whole, [(0.0, z) for z in (0.37, 0.43, 0.49, 0.55, 0.605)], '#dfe5ee', lift=0.0018)]
-    outer, inner = trunk(0.018, 0.34, 0.72), trunk(0.0035, 0.3, 0.74)
+    wear = lambda: [sculpt(shirt, 0.0037, wash(white, (lambda p: 0.3 * fade(-p[:, 2], -0.45, -0.34), '#c5cfe0')), bone), *both(sculpt(roll, 0.0031, white, 'armUpL', 0.9)), collar(whole, white, '#ffffff', cloth_), buttons(whole, [(0.0, z) for z in (0.37, 0.43, 0.49, 0.55, 0.61)], '#dfe5ee', lift=0.0018)]
+    outer, inner = trunk(0.018, 0.34, 0.72), trunk(-0.006, 0.3, 0.74)  # it lies close to the shirt
     edge = lambda z: np.radians(17 + 15 * fade(z, 0.54, 0.69))
     gap = lambda p: (np.abs(turned_round(p)) - edge(p[:, 2])) * 0.14
     front = Form(lambda p: smax(gap(p), p[:, 1] + 0.02, 0.002), (-0.14, -0.22, 0.3), (0.14, 0.0, 0.78))
     holes = mirrored(rope([(*mid(SHOULDER, ELBOW, -0.05), 0.066), (*mid(SHOULDER, ELBOW, 1.0), 0.09)], 0))
     cloth_ = keep(0.004, outer, lambda p: 0.362 - p[:, 2])
     pads = lambda p: 0.0022 * np.sin(p[:, 2] * 2 * math.pi / 0.016) * fade(np.abs(turned_round(p)), 1.9, 2.2) * fade(p[:, 2], 0.46, 0.48) * fade(-p[:, 2], -0.6, -0.58)
-    body_ = cut(0.004, swell(cloth_, pads), inner, front, holes, egg((0, 0.004, 0.735), (0.085, 0.08, 0.05)))
+    body_ = cut(0.008, swell(cloth_, pads), inner, front, holes, egg((0, 0.004, 0.735), (0.085, 0.08, 0.05)))
     seam = lambda p: -0.0016 * (bump(gap(p), 0.0125, 0.0018) * (p[:, 1] < 0) + bump(p[:, 2], 0.397, 0.002))
     body_ = swell(body_, seam)
     hang = dressed(body)
     on = lambda line, wide, low, high: strip(outer, line, wide, low, high, 3)
     pair = lambda line, *more: join(0, on(line, *more), on([(-x, z) for x, z in line], *more))
     shield = lambda s: [(-0.093 + x * s, 0.585 + z * s) for x, z in ((-0.024, 0.021), (0, 0.027), (0.024, 0.021), (0.0235, -0.002), (0.0155, -0.018), (0, -0.0295), (-0.0155, -0.018), (-0.0235, -0.002))]
-    marks = lambda: [sculpt(body_, 0.0037, wash(vest, (lambda p: 0.4 * fade(p[:, 2], 0.55, 0.67), light), (lambda p: fade(-(p[:, 2] - 0.397), -0.001, 0.001) + fade(-gap(p), -0.0135, -0.0115) * (p[:, 1] < 0), dark)), hang),
+    marks = lambda: [sculpt(body_, 0.0031, wash(vest, (lambda p: 0.4 * fade(p[:, 2], 0.55, 0.67), light), (lambda p: fade(-(p[:, 2] - 0.397), -0.001, 0.001) + fade(-gap(p), -0.0135, -0.0115) * (p[:, 1] < 0), dark)), hang),
                      sculpt(pair([(0.062, 0.53), (0.098, 0.512), (0.135, 0.52)], 0.0022, -0.002, 0.001), 0.0017, dark, hang, 0),
                      sculpt(pair([(0.068, 0.462), (0.108, 0.425)], 0.0105, -0.003, 0.0026), 0.0022, dark, hang, 0.3), sculpt(pair([(0.07, 0.46), (0.106, 0.427)], 0.0068, -0.002, 0.0046), 0.0019, wash(glow, (lambda p: 0.4 + 0 * p[:, 0], '#c9fbff')), hang, 0.2, 'shiny'),
                      sculpt(on([(0.076, 0.585), (0.112, 0.585)], 0.0118, -0.003, 0.0026), 0.0022, dark, hang, 0.3), sculpt(on([(0.079, 0.585), (0.109, 0.585)], 0.0078, -0.002, 0.0046), 0.0019, wash(glow, (lambda p: 0.4 + 0 * p[:, 0], '#c9fbff')), hang, 0.2, 'shiny'),
                      sculpt(badge(outer, shield(1.18), -0.003, 0.003), 0.0021, dark, hang, 0.4), sculpt(badge(outer, shield(0.92), -0.002, 0.005), 0.0019, glow, hang, 0.2, 'shiny'), sculpt(badge(outer, shield(0.52), -0.002, 0.0066), 0.0017, '#c9fbff', hang, 0, 'shiny'),
                      sculpt(keep(0.003, skin_of(outer, -0.003, 0.0034), lambda p: np.abs(np.abs(turned_round(p)) - 1.02) - 0.17, lambda p: np.abs(p[:, 2] - 0.655) - 0.016, lambda p: -holes(p) + 0.002), 0.0022, wash(glow, (lambda p: 0.4 + 0 * p[:, 0], '#c9fbff')), hang, 0.4, 'shiny')]
-    return dad(3, 'inventor', {'Chest': bare_neck, 'Shirt': wear, 'Vest': marks, 'Hands': lambda: hands(1.0), 'Trousers': lambda: trousers('#4a4e5b', '#343743', 0.1, slim=0.95), 'Shoes': lambda: trainers('#5f8098', '#436075', '#eef2f5')}, _aiming())
+    return dad(3, 'inventor', {'Chest': lambda: open_chest(body), 'Shirt': wear, 'Vest': marks, 'Hands': lambda: hands(1.0), 'Trousers': lambda: trousers('#4a4e5b', '#343743', 0.1, slim=0.95), 'Shoes': lambda: trainers('#5f8098', '#436075', '#eef2f5')}, _aiming())
 
 
 # ---- Mom -----------------------------------------------------------------------------------------------------------

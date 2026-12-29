@@ -13,7 +13,7 @@ import people  # noqa: E402
 import soft_people  # noqa: E402
 from kids_ver02 import build_all  # noqa: E402
 from parents import DAD, MOM, _held  # noqa: E402
-from parents_ver02 import ARMPIT, bag, bare_neck, bow, buttons, collar, creased, long_sleeve, open_coat, swinging  # noqa: E402
+from parents_ver02 import ARMPIT, OPEN_NECK, bag, bow, buttons, collar, creased, long_sleeve, open_chest, open_coat, swinging  # noqa: E402
 from soft import bump, cut, egg, fade, ink, join, keep, loft, mirrored, rope, sculpt, skin_of, slits, spin, swell, wash  # noqa: E402
 from soft_people import *  # noqa: E402,F403
 from soft_people import ARM_ELBOW, ARM_WRIST, Shoe, _hair_paint, _hairline  # noqa: E402
@@ -26,7 +26,7 @@ def brown_hair():
     soft_people.HAIR, soft_people.HAIR_LIGHT, soft_people.HAIR_DARK = BROWN
 
 
-def shirt_form(rows, arm=None, tip=0.622, wide=0.036):
+def shirt_form(rows, arm=None, tip=OPEN_NECK[0], wide=OPEN_NECK[1]):
     """A shirt with buttons that is tucked in and hangs over the belt a little."""
     body = loft([(z, 0, 0, a, b) for z, a, b in rows], people.BP, 0.012)
     whole = join(0.014, body, mirrored(arm)) if arm else body
@@ -124,12 +124,12 @@ def teacher_1():
     roll = keep(0.006, cut(0.004, roll, rope([(*mid(SHOULDER, ELBOW, 1.12), 0.05), (*mid(ELBOW, WRIST, 0.9), 0.0535)], 0)), lambda p: a - arm_way(p), lambda p: arm_way(p) - b)
     roll = swell(roll, lambda p: -0.0028 * bump(arm_way(p), (a + b) / 2 + 0.004 * np.sin(2 * round_arm(p)), 0.0028) + 0.0018 * np.cos(5 * round_arm(p)) - 0.0012 * bump(arm_way(p), b - 0.006, 0.0016))
     paint = wash(blue, (lambda p: 0.5 * fade(p[:, 2], 0.55, 0.68), light), (lambda p: 0.35 * fade(-p[:, 2], -0.42, -0.35), shade))
-    wear = lambda: [sculpt(shape, 0.0037, paint, bone), *both(sculpt(roll, 0.0031, wash(blue, (lambda p: 0.45 + 0 * p[:, 0], light)), 'armLowL', 0.9)), collar(whole, light, '#f3fafe', 0.012),
+    wear = lambda: [sculpt(shape, 0.0037, paint, bone), *both(sculpt(roll, 0.0031, wash(blue, (lambda p: 0.45 + 0 * p[:, 0], light)), 'armLowL', 0.9)), collar(whole, light, '#f3fafe'),
                     buttons(whole, [(0.0, z) for z in (0.375, 0.42, 0.468, 0.56, 0.605)], '#f4fafd', lift=0.0018)]
     top = {'Head': lambda: on_head(head(size=1.2, blush=0.35)), 'Neck': neck, 'Eyes': lambda: on_head(grown_eyes((0.0235, 0.0175), (0.0132, 0.0155))), 'Brows': lambda: on_head(brows(BROWN[2], 0.934, 0.0088)), 'Mouth': lambda: on_head(smile(0.045)),
            'Glasses': lambda: on_head(glasses('#7a3b28', '#b0674a', 0.0585, 0.0405, 4.6, 1.0)[0]), 'Lenses': lambda: on_head(glasses('#7a3b28', '#b0674a', 0.0585, 0.0405, 4.6, 1.0)[1]),
            'Hair': lambda: on_head(neat_hair())}
-    return person('teacher-1-ver02', 'Teacher with a whistle, ver02', {**top, 'Chest': bare_neck, 'Shirt': wear, 'Whistle': lambda: [cord(whole, 0.556, '#3b3f47', '#6a707c'), *whistle(whole)], 'Hands': lambda: hands(1.0),
+    return person('teacher-1-ver02', 'Teacher with a whistle, ver02', {**top, 'Chest': lambda: open_chest(body), 'Shirt': wear, 'Whistle': lambda: [cord(whole, 0.556, '#3b3f47', '#6a707c'), *whistle(whole)], 'Hands': lambda: hands(1.0),
                                                                        'Trousers': lambda: trousers('#38527a', '#22344f', 0.09, slim=1.0), 'Shoes': derbies}, DAD, _held((-1.25, -0.3, 0)), held=True)
 
 
@@ -218,8 +218,8 @@ def teacher_2():
     green, light, deep, rib = '#93cba3', '#b9e2c2', '#5f9a78', '#7fbb92'
     cream, white, tan = '#fbf1dc', '#fffaf0', '#dcc8a0'
     thin = ((0.342, 0.14, 0.112), (0.354, 0.153, 0.122), (0.38, 0.157, 0.1255), (0.44, 0.1545, 0.1245), (0.5, 0.151, 0.1215), (0.58, 0.141, 0.1145), (0.64, 0.127, 0.1015), (0.685, 0.095, 0.08), (0.71, 0.065, 0.059))
-    blouse, whole, _ = shirt_form(thin)
-    under = lambda: [sculpt(blouse, 0.0039, wash(cream, (lambda p: 0.5 * fade(p[:, 2], 0.5, 0.66), white), (lambda p: 0.3 * fade(-p[:, 2], -0.42, -0.35), tan)), 'spine'), collar(whole, white, '#ffffff', 0.012), buttons(whole, [(0.0, z) for z in (0.375, 0.42, 0.562, 0.606)], '#e2cf9f', lift=0.0018)]
+    blouse, whole, plain = shirt_form(thin)
+    under = lambda: [sculpt(blouse, 0.0039, wash(cream, (lambda p: 0.5 * fade(p[:, 2], 0.5, 0.66), white), (lambda p: 0.3 * fade(-p[:, 2], -0.42, -0.35), tan)), 'spine'), collar(whole, white, '#ffffff', outer), buttons(whole, [(0.0, z) for z in (0.375, 0.42, 0.562, 0.606)], '#e2cf9f', lift=0.0018)]
     rows = ((0.286, 0.184, 0.15), (0.34, 0.178, 0.1445), (0.42, 0.1655, 0.1335))
     arm = long_sleeve(ARM_WRIST - 0.03, 0.005)
     edge = lambda z: np.radians(19 + 8 * fade(z, 0.3, 0.45) + 9 * fade(z, 0.55, 0.69))
@@ -250,7 +250,7 @@ def teacher_2():
     follow = swinging(outer, None, 0.4, 0.38, 0.12)
     strap = lambda: [sculpt(belt, 0.0024, wash('#8a5a3a', (lambda p: 0.4 * fade(p[:, 2], 0.395, 0.41), '#b3805a')), follow, 0.7, 'rubber')]
     top = {'Head': lambda: on_head(head(size=1.12, blush=0.8)), 'Neck': neck, 'Eyes': lambda: on_head(grown_eyes((0.0255, 0.0232), (0.0168, 0.0208), 2)), 'Brows': lambda: on_head(brows(BROWN[0], 0.94, 0.005)), 'Mouth': lambda: on_head(smile(0.041, 0.789, 0.012)), 'Hair': lambda: on_head(half_up())}
-    return person('teacher-2-ver02', 'Teacher with a chalk pouch, ver02', {**top, 'Chest': bare_neck, 'Blouse': under, 'Cardigan': knit, 'Card': lambda: [cord(whole, 0.553, '#dd6a7d', '#f5a3b0'), *card(whole)], 'Belt': strap, 'Pouch': lambda: pouch(outer, 'hips'), 'Hands': hands,
+    return person('teacher-2-ver02', 'Teacher with a chalk pouch, ver02', {**top, 'Chest': lambda: open_chest(plain), 'Blouse': under, 'Cardigan': knit, 'Card': lambda: [cord(whole, 0.553, '#dd6a7d', '#f5a3b0'), *card(whole)], 'Belt': strap, 'Pouch': lambda: pouch(outer, 'hips'), 'Hands': hands,
                                                                            'Trousers': lambda: trousers('#41608f', '#2b4267', 0.128, slim=0.9), 'Ankles': legs, 'Shoes': loafers}, MOM, _held((-1.25, -0.3, 0)), held=True)
 
 

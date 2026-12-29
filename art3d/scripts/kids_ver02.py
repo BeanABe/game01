@@ -114,6 +114,7 @@ def tee(color, dark, sleeve_end=0.8, light=None, vee=None):
         return folds(p) + back(p) + flow + hem + edge + armhole(p)
     whole, holes = swell(join(0.014, body, mirrored(arm)), by), neck_hole(*vee) if vee else neck_hole()[:1]
     shape = cut(0.005, whole, *holes)
+    shape.whole = whole  # before the neck is cut out
     shape.band = neckband(whole, holes, 0.0145)
     tube = mirrored(inside)
     shape.line = lambda p: np.where(arm_way(p) > 0.05, fade(tube(p), 0.0025, 0.007), 1.0)  # none inside the sleeves
