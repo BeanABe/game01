@@ -14,7 +14,8 @@
     "pack-voices": "node tools/pack_voices.mjs",
     "playtest": "node tools/playtest.mjs",
     "pack-models": "node tools/pack_models.mjs",
-    "draw-pictures": "node tools/draw_pictures.mjs"
+    "draw-pictures": "node tools/draw_pictures.mjs",
+    "progress": "node tools/progress.mjs"
   },
   "dependencies": {
     "@fontsource/fredoka": "^5.3.1",

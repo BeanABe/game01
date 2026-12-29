@@ -183,6 +183,8 @@ The rings, arrows, furrows and splats on the grass are drawings on a magenta bac
 
 The road to the gate is one picture for each place, seen from where the camera of the game stands. `blender -b --python art3d/scripts/road.py -- garden snow` renders these two into `public/assets/roads/`, or all six without names. With `-- title` it renders the gravel of the first page from above; the stones there are the models `path-slab-1` to `path-slab-3` and `path-row`. With `-- show` it saves a piece of every road side by side in `art3d/blend/showcase/roads.blend`.
 
+Every model also has a softer, finer second version, `<name>-ver02`. The game does not use these yet. The scripts that end in `_ver02.py` build them, for example `blender -b --python art3d/scripts/things_ver02.py -- house sakura`. `npm run progress` shows on http://localhost:5300 what is being built, and `node tools/light_models.mjs 14000 <file.glb>` makes a copy with fewer triangles.
+
 `npm run draw-pictures` needs Google Chrome. The coin, the gift, the wand and the energy ball come from the original artwork, which is not in this repository (`tools/cut_assets.py`). The water balloon is drawn in `tools/drawings/`; after changing it, run `node tools/render_drawings.mjs`.
 
 ## Credits

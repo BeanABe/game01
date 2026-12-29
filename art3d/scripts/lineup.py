@@ -2,6 +2,7 @@
 """Puts several models on shelves in one file, to look at them together:
 blender --background --python art3d/scripts/lineup.py -- file-name movement name name + name name    (a plus starts a new shelf, dad-1:racket puts the racket in the right hand)"""
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -36,7 +37,7 @@ for shelf in reversed(shelves):
         root = bpy.data.objects.new(f'{name} place', None)
         root.empty_display_size = 0.05
         box.objects.link(root)
-        turn = SHOW.get(name, SIDE) if source.parent.name == 'weapons' else Matrix.Identity(3)
+        turn = SHOW.get(re.sub(r'(-\d)?(-ver\d+)?$', '', name), SIDE) if source.parent.name == 'weapons' else Matrix.Identity(3)
         for o in objs:
             box.objects.link(o)
             if o.parent is None:

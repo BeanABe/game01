@@ -454,7 +454,7 @@ def moonface():
 def karakasa():
     plum, plum_dark, plum_light, mark = '#7d64a0', '#574478', '#9880b8', '#cbb2d4'
     n, z0, z1, R = 14, 0.36, 0.9, 0.365
-    wide = lambda z: 0.055 + (R - 0.055) * ((z1 - z) / (z1 - z0)) ** 0.88
+    wide = lambda z: 0.055 + (R - 0.055) * max(0.0, (z1 - z) / (z1 - z0)) ** 0.88
     dip = lambda a, z: 1 - 0.07 * abs(math.sin(n / 2 * a)) * fade(-z, -z1, -z0)
     hem = lambda a, z: z + 0.075 * abs(math.sin(n / 2 * a)) ** 0.8 * (1 - fade(z, z0, z0 + 0.12))
 

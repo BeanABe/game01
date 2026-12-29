@@ -295,6 +295,7 @@ def thing(name, title, gloss=0.35, **pieces):
             model.add(piece, parts())
         kit.DETAIL = usual
         return model
+    make.recipe = {'name': name, 'title': title, 'pieces': pieces}  # for weapons_ver02.py
     return make
 
 

@@ -13,3 +13,5 @@ art3d/pictures/
 art3d/Chars_guide.md
 # Cut-outs and drawings between the original cards and their models.
 art3d/cards/
+# What is being built right now, for tools/progress.mjs.
+art3d/progress/

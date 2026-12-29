@@ -67,9 +67,8 @@ def runners(grey='#a9adb7', blue='#7487a6', dark='#3d4356'):
     return s.done()
 
 
-def bean_1():
-    """The padded green jacket of the first drawing, with cap and school bag."""
-    c, deep, light = '#3f7d61', '#2a5a46', '#5d9c7d'
+def padded(c, deep, light, line, zip_=("#54786e", "#a9bcb6")):
+    """A padded jacket with a hood on the back: its pieces, and the shape straps lie on."""
     body, arm = trunk(0.002, 0.362), sleeve((0.05, 0.057, 0.056, 0.053, 0.052, 0.049))
     arm = keep(0.012, arm, lambda p: arm_way(p) - (ARM_WRIST - 0.012))
     rows, along = np.array((0.31, 0.379, 0.438, 0.498, 0.558, 0.618, 0.69, 0.76)), np.array((-0.09, -0.02, 0.043, 0.103, 0.16, 0.222, 0.29))
@@ -79,13 +78,19 @@ def bean_1():
     coat = cut(0.008, swell(join(0.02, puffed, mirrored(puffed_arm)), front), *neck_hole())
     bone = dressed(body, arm)
     paint = wash(c, (lambda p: 0.45 * fade(p[:, 2], 0.56, 0.68), light), (lambda p: 0.35 * fade(-p[:, 2], -0.44, -0.36), deep))
-    jacket = lambda: [sculpt(coat, 0.0038, paint, bone, look='puffer', folds=1.15, share=0.32), *bands(deep, '#1c4032')]
+    jacket = lambda: [sculpt(coat, 0.0038, paint, bone, look='puffer', folds=1.15, share=0.32), *bands(deep, line)]
     slit = [strip(coat, [(0.07 * k, 0.468), (0.098 * k, 0.408)], 0.0078, -0.004, 0.0062, 0) for k in (1, -1)]
     dark = [strip(coat, [(0.0765 * k, 0.4695), (0.1035 * k, 0.4105)], 0.0017, -0.002, 0.0068, 0) for k in (1, -1)]
-    pockets = lambda: [sculpt(join(0, *slit), 0.0022, c, bone, 0.6, 'puffer'), sculpt(join(0, *dark), 0.0014, '#1d3f32', bone, 0)]
+    pockets = lambda: [sculpt(join(0, *slit), 0.0022, c, bone, 0.6, 'puffer'), sculpt(join(0, *dark), 0.0014, line, bone, 0)]
     straps_on = join(0.02, swell(body, 0.0085), mirrored(arm))
+    return {'Jacket': jacket, 'Pockets': pockets, 'Hood': lambda: hood_down(c, deep), 'Zip': lambda: zipper(coat, dressed(body), 0.336, 0.614, *zip_)}, straps_on
+
+
+def bean_1():
+    """The padded green jacket of the first drawing, with cap and school bag."""
+    jacket, straps_on = padded('#3f7d61', '#2a5a46', '#5d9c7d', '#1c4032')
     return boy('bean-1-ver02', 'Bean ver02, padded green jacket',
-               {'Shirt': undershirt, 'Jacket': jacket, 'Pockets': pockets, 'Hood': lambda: hood_down(c, deep), 'Zip': lambda: zipper(coat, dressed(body), 0.336, 0.614), 'Hands': hands, 'Backpack': lambda: backpack(straps_on),
+               {'Shirt': undershirt, **jacket, 'Hands': hands, 'Backpack': lambda: backpack(straps_on),
                 'Trousers': lambda: trousers('#dcc493', '#b99c67'), 'Shoes': runners}, cap)
 
 
@@ -172,9 +177,8 @@ def bean_2():
                 'Shoes': lambda: trainers('#2f78d6', '#1f57a6', studs='#f4f6fb', stripes='#ffffff')})
 
 
-def bean_3():
-    """The yellow raincoat with its hood up, and green rubber boots."""
-    c, dark, light = '#fbcf33', '#dfa31f', '#ffe684'
+def raincoat(c, dark, light, lining, button=("#fff3c4", "#d9a83a"), bead="#e3a92b"):
+    """A long oilskin coat with its hood up, a row of snaps, pockets and strings."""
     long = loft([(0.232, 0, 0, 0.206, 0.166), (0.26, 0, 0, 0.2, 0.161), (0.32, 0, 0, 0.184, 0.148), (0.42, 0, 0, 0.168, 0.136), (0.5, 0, 0, 0.158, 0.128), (0.58, 0, 0, 0.147, 0.119), (0.64, 0, 0, 0.133, 0.107), (0.685, 0, 0, 0.1, 0.085), (0.71, 0, 0, 0.066, 0.06)], people.BP, 0.008)
     inner = loft([(0.2, 0, 0, 0.198, 0.158), (0.26, 0, 0, 0.19, 0.151), (0.33, 0, 0, 0.165, 0.13)], people.BP, 0.01)
     end = ARM_WRIST - 0.012
@@ -200,7 +204,7 @@ def bean_3():
     flaps = [badge(coat, boxy(0.103 * k, 0.352, 0.0445, 0.0145, 0.4), -0.004, 0.0112, 0.004) for k in (1, -1)]
     studs = [egg((0.103 * k, float(y(0.103 * k, 0.346)[0]) - 0.0115, 0.346), (0.0055, 0.0028, 0.0055), 2, 2.4) for k in (1, -1)]
     jacket = lambda: [sculpt(coat, 0.0041, paint, bone, look='rubber', folds=1.1), sculpt(placket, 0.0028, wash(c, (lambda p: 0.35 + 0 * p[:, 0], light)), bone, 0.5, 'rubber', share=0.4), sculpt(join(0, *bags), 0.0029, c, bone, 0.7, 'rubber'), sculpt(join(0, *flaps), 0.0027, wash(c, (lambda p: 0.4 + 0 * p[:, 0], light)), bone, 0.7, 'rubber'),
-                      sculpt(join(0, *snaps, *studs), 0.0014, '#fff3c4', bone, 0.4, 'shiny'), sculpt(join(0, *dots), 0.0009, '#d9a83a', bone, 0, 'shiny')]
+                      sculpt(join(0, *snaps, *studs), 0.0014, button[0], bone, 0.4, 'shiny'), sculpt(join(0, *dots), 0.0009, button[1], bone, 0, 'shiny')]
 
     def hood():
         shell = egg((0, 0.022, 0.892), (0.212, 0.196, 0.222), 2.15)
@@ -214,35 +218,40 @@ def bean_3():
         def seams(p):
             return -0.0024 * bump(p[:, 0], 0, 0.0026) * fade(p[:, 2], 0.98, 1.02) - 0.0015 * bump(rim_y(p), 0.021, 0.002) + 0.003 * np.sin(p[:, 2] * 62 + 14 * np.abs(p[:, 0])) * fade(-p[:, 2], -0.9, -0.8) * fade(p[:, 1], 0.05, 0.12)
         form = swell(form, seams)
-        return [sculpt(form, 0.0042, wash(c, (lambda p: 0.6 * fade(p[:, 2], 0.98, 1.1), light), (lambda p: fade(-hollow(p), -0.0055, 0.0), '#e9b32a')), 'head', look='rubber', folds=0.9)]
+        return [sculpt(form, 0.0042, wash(c, (lambda p: 0.6 * fade(p[:, 2], 0.98, 1.1), light), (lambda p: fade(-hollow(p), -0.0055, 0.0), lining)), 'head', look='rubber', folds=0.9)]
     cords = []
     for k in (1, -1):
         line = [(0.04 * k, 0.664), (0.044 * k, 0.632), (0.043 * k, 0.6), (0.045 * k, 0.566)]
         pts = [(x, float(y(x, z)[0]) - 0.0062, z, 0.0042) for x, z in line]
         cords.append((rope(pts, 4), egg((pts[-1][0], pts[-1][1] - 0.002, 0.574), (0.0085, 0.0075, 0.0095), 2.6), rope([(pts[-1][0], pts[-1][1], 0.558, 0.0046), (pts[-1][0], pts[-1][1], 0.545, 0.0052)], 0)))
-    strings = lambda: [sculpt(join(0, *[a for g in cords for a in (g[0], g[2])]), 0.0018, '#fffaf0', 'spine', 0.5), sculpt(join(0, *[g[1] for g in cords]), 0.0018, '#e3a92b', 'spine', 0.6, 'shiny')]
+    strings = lambda: [sculpt(join(0, *[a for g in cords for a in (g[0], g[2])]), 0.0018, '#fffaf0', 'spine', 0.5), sculpt(join(0, *[g[1] for g in cords]), 0.0018, bead, 'spine', 0.6, 'shiny')]
+    return {'Raincoat': jacket, 'Hood': lambda: on_head(hood()), 'Strings': strings}, coat, bone
 
-    def boots():
-        green, deep, pale = '#4fa653', '#357a3b', '#8fd48a'
-        s = Shoe(0.092, 1.08, 0.045)
-        s.hole = None
-        s.slab(0.0, 0.021, 0.0036, deep, lambda p: -0.0026 * np.abs(np.cos(p[:, 1] * math.pi / 0.0175)) ** 8 * fade(-p[:, 2], -0.014, -0.006))
-        s.slab(0.018, 0.0275, 0.0018, '#6cc067')
-        s.body(wash(green, (lambda p: 0.35 * fade(p[:, 2], 0.05, 0.1), '#62b862')), look='rubber')
-        feet = s.done()
-        leg = rope([(0.0868, 0.006, 0.08, 0.0535), (0.086, 0.004, 0.12, 0.0565), (0.0855, 0.003, 0.2, 0.0635)], 4)
-        leg = cut(0.004, keep(0.005, leg, lambda p: p[:, 2] - 0.178), rope([(0.0855, 0.003, 0.215, 0.053), (0.0855, 0.003, 0.26, 0.055)], 0))
-        leg = swell(leg, lambda p: -0.003 * bump(p[:, 2], 0.112 + 0.007 * np.cos(leg_round(p)), 0.006) - 0.0022 * bump(p[:, 2], 0.131 - 0.006 * np.cos(leg_round(p)), 0.006))
-        edge = rope([(0.0855 + 0.0605 * math.cos(a), 0.003 + 0.0605 * math.sin(a), 0.174, 0.0056) for a in np.linspace(0, 6.283, 16, endpoint=False)], 3, closed=True)
-        pull = rope([(0.0855, 0.068, 0.158, 0.008), (0.0855, 0.0705, 0.175, 0.008), (0.0855, 0.0705, 0.19, 0.0075)], 4, 0.4, (1, 0, 0))
-        return feet + both(sculpt(leg, 0.0033, wash(green, (lambda p: 0.4 * fade(p[:, 2], 0.12, 0.17), '#62b862')), 'legLowL', look='rubber'), sculpt(edge, 0.0025, '#7ecb78', 'legLowL', 0.6, 'rubber'), sculpt(pull, 0.002, deep, 'legLowL', 0.5))
+
+def boots(green='#4fa653', deep='#357a3b', pale='#62b862', welt='#6cc067', rim='#7ecb78', band=None):
+    """Rubber boots with a rolled edge and a loop at the back."""
+    s = Shoe(0.092, 1.08, 0.045)
+    s.hole = None
+    s.slab(0.0, 0.021, 0.0036, deep, lambda p: -0.0026 * np.abs(np.cos(p[:, 1] * math.pi / 0.0175)) ** 8 * fade(-p[:, 2], -0.014, -0.006))
+    s.slab(0.018, 0.0275, 0.0018, welt)
+    s.body(wash(green, (lambda p: 0.35 * fade(p[:, 2], 0.05, 0.1), pale)), look='rubber')
+    feet = s.done()
+    leg = rope([(0.0868, 0.006, 0.08, 0.0535), (0.086, 0.004, 0.12, 0.0565), (0.0855, 0.003, 0.2, 0.0635)], 4)
+    leg = cut(0.004, keep(0.005, leg, lambda p: p[:, 2] - 0.178), rope([(0.0855, 0.003, 0.215, 0.053), (0.0855, 0.003, 0.26, 0.055)], 0))
+    leg = swell(leg, lambda p: -0.003 * bump(p[:, 2], 0.112 + 0.007 * np.cos(leg_round(p)), 0.006) - 0.0022 * bump(p[:, 2], 0.131 - 0.006 * np.cos(leg_round(p)), 0.006))
+    edge = rope([(0.0855 + 0.0605 * math.cos(a), 0.003 + 0.0605 * math.sin(a), 0.174, 0.0056) for a in np.linspace(0, 6.283, 16, endpoint=False)], 3, closed=True)
+    pull = rope([(0.0855, 0.068, 0.158, 0.008), (0.0855, 0.0705, 0.175, 0.008), (0.0855, 0.0705, 0.19, 0.0075)], 4, 0.4, (1, 0, 0))
+    return feet + both(sculpt(leg, 0.0033, wash(green, (lambda p: 0.4 * fade(p[:, 2], 0.12, 0.17), pale), (lambda p: (fade(p[:, 2], 0.146, 0.148) - fade(p[:, 2], 0.158, 0.16)) if band else 0 * p[:, 0], band or pale)), 'legLowL', look='rubber'), sculpt(edge, 0.0025, rim, 'legLowL', 0.6, 'rubber'), sculpt(pull, 0.002, deep, 'legLowL', 0.5))
+
+
+def bean_3():
+    """The yellow raincoat with its hood up, and green rubber boots."""
     return boy('bean-3-ver02', 'Bean ver02, yellow raincoat',
-               {'Shirt': lambda: undershirt('#5d8d92', '#44727a'), 'Raincoat': jacket, 'Hood': lambda: on_head(hood()), 'Strings': strings, 'Hands': hands, 'Shorts': lambda: shorts('#435071', '#303a55', 0.2), 'Legs': legs, 'Boots': boots}, covered=True)
+               {'Shirt': lambda: undershirt('#5d8d92', '#44727a'), **raincoat('#fbcf33', '#dfa31f', '#ffe684', '#e9b32a')[0], 'Hands': hands, 'Shorts': lambda: shorts('#435071', '#303a55', 0.2), 'Legs': legs, 'Boots': boots}, covered=True)
 
 
-def bean_4():
-    """The hero: a navy hoodie with a star, a red hood and cape, red canvas shoes."""
-    c, dark, light = '#365794', '#24407a', '#5077b8'
+def hoodie(c, dark, light, line, sign):
+    """A soft hoodie with a pouch, strings and a star (x, z, size); without its hood."""
     body, arm = trunk(0.004, 0.362), sleeve((0.05, 0.0585, 0.0575, 0.055, 0.054, 0.051))
     arm = keep(0.012, arm, lambda p: arm_way(p) - (ARM_WRIST - 0.012))
     folds = slits([(0.08, 0.602), (0.103, 0.572), (0.116, 0.53)], [(-0.08, 0.604), (-0.105, 0.57), (-0.117, 0.53)], [(0.1, 0.398), (0.125, 0.402), (0.15, 0.42)], [(-0.1, 0.4), (-0.127, 0.404), (-0.15, 0.418)], depth=0.006, wide=0.0095, fading=True)
@@ -264,30 +273,37 @@ def bean_4():
     y = front_of(coat)
     cords = [rope([(x * k, float(y(x * k, z)[0]) - 0.0055, z, r) for x, z, r in ((0.036, 0.64, 0.0043), (0.041, 0.612, 0.0043), (0.039, 0.585, 0.0043), (0.041, 0.558, 0.0043))], 4) for k in (1, -1)]
     ends = [rope([(0.041 * k, float(y(0.041 * k, 0.55)[0]) - 0.0055, 0.558, 0.005), (0.0415 * k, float(y(0.041 * k, 0.54)[0]) - 0.0055, 0.541, 0.0052)], 0) for k in (1, -1)]
-    hoodie = lambda: [sculpt(coat, 0.0039, paint, bone, folds=1.1), sculpt(pocket, 0.003, wash(c, (lambda p: 0.25 + 0 * p[:, 0], light)), bone, 0.6, share=0.4), *bands(dark, '#182c58'),
+    top = lambda: [sculpt(coat, 0.0039, paint, bone, folds=1.1), sculpt(pocket, 0.003, wash(c, (lambda p: 0.25 + 0 * p[:, 0], light)), bone, 0.6, share=0.4), *bands(dark, line),
                       sculpt(join(0, *cords), 0.0018, '#fffaf0', 'spine', 0.5), sculpt(join(0, *ends), 0.0016, '#cfd5e2', 'spine', 0.4, 'shiny'),
-                      sculpt(badge(coat, star(0.079, 0.578, 0.031), -0.004, 0.0052, 0.003), 0.0018, wash('#ffcb3d', (lambda p: 0.7 * fade(p[:, 2], 0.575, 0.605), '#ffe98f')), bone, 0.6)]
+                      sculpt(badge(coat, star(*sign), -0.004, 0.0052, 0.003), 0.0018, wash('#ffcb3d', (lambda p: 0.7 * fade(p[:, 2], sign[1] - 0.1 * sign[2], sign[1] + 0.9 * sign[2]), '#ffe98f')), bone, 0.6)]
+    return top
 
-    def cape():
-        red, deep, pale = '#dd4444', '#a92a35', '#f27368'
-        wide = lambda z: np.interp(z, (0.15, 0.3, 0.5, 0.64, 0.7), (0.245, 0.215, 0.17, 0.142, 0.112))
-        middle = lambda x, z: np.interp(z, (0.15, 0.32, 0.5, 0.62, 0.7), (0.232, 0.202, 0.166, 0.14, 0.098)) - 1.1 * np.maximum(0, np.abs(x) - 0.05) ** 2
 
-        def fold(p):
-            u, down = p[:, 0] / wide(p[:, 2]), fade(-p[:, 2], -0.64, -0.2)
-            return (0.021 * np.cos(u * 10.5 + 0.35 * np.sin(p[:, 2] * 9)) + 0.006 * np.cos(u * 21 + 1)) * down
+def cape(red='#dd4444', deep='#a92a35', pale='#f27368', trim=None):
+    """A long cape in folds; `trim` is the colour of a border."""
+    wide = lambda z: np.interp(z, (0.15, 0.3, 0.5, 0.64, 0.7), (0.245, 0.215, 0.17, 0.142, 0.112))
+    middle = lambda x, z: np.interp(z, (0.15, 0.32, 0.5, 0.62, 0.7), (0.232, 0.202, 0.166, 0.14, 0.098)) - 1.1 * np.maximum(0, np.abs(x) - 0.05) ** 2
 
-        def fn(p):
-            x, z = p[:, 0], p[:, 2]
-            sheet = np.abs(p[:, 1] - middle(x, z) - fold(p)) * 0.72 - 0.0052
-            hem = 0.168 + 0.012 * np.cos(x / 0.245 * 10.5 + 0.4) - z
-            return smax(sheet, np.maximum(np.maximum(np.abs(x) - wide(z), hem), z - 0.69), 0.005)
-        form = Form(fn, (-0.26, 0.02, 0.14), (0.26, 0.29, 0.7))
-        ride = lambda p: {'cape': 1 - fade(p[:, 2], 0.5, 0.67), 'spine': fade(p[:, 2], 0.5, 0.67)}
-        hollow = lambda p: fade(-np.cos(p[:, 0] / wide(p[:, 2]) * 10.5), -0.2, 1) * fade(-p[:, 2], -0.6, -0.3)
-        return [sculpt(form, 0.0043, wash(red, (lambda p: 0.45 * hollow(p), deep), (lambda p: 0.35 * (1 - hollow(p)) * fade(p[:, 1] - middle(p[:, 0], p[:, 2]), 0, 0.02), pale), (lambda p: 0.55 * fade(middle(p[:, 0], p[:, 2]) + fold(p) - p[:, 1], 0.001, 0.004), deep)), ride)]
+    def fold(p):
+        u, down = p[:, 0] / wide(p[:, 2]), fade(-p[:, 2], -0.64, -0.2)
+        return (0.021 * np.cos(u * 10.5 + 0.35 * np.sin(p[:, 2] * 9)) + 0.006 * np.cos(u * 21 + 1)) * down
+
+    def fn(p):
+        x, z = p[:, 0], p[:, 2]
+        sheet = np.abs(p[:, 1] - middle(x, z) - fold(p)) * 0.72 - 0.0052
+        hem = 0.168 + 0.012 * np.cos(x / 0.245 * 10.5 + 0.4) - z
+        return smax(sheet, np.maximum(np.maximum(np.abs(x) - wide(z), hem), z - 0.69), 0.005)
+    form = Form(fn, (-0.26, 0.02, 0.14), (0.26, 0.29, 0.7))
+    ride = lambda p: {'cape': 1 - fade(p[:, 2], 0.5, 0.67), 'spine': fade(p[:, 2], 0.5, 0.67)}
+    hollow = lambda p: fade(-np.cos(p[:, 0] / wide(p[:, 2]) * 10.5), -0.2, 1) * fade(-p[:, 2], -0.6, -0.3)
+    edge = lambda p: np.maximum(np.abs(p[:, 0]) - wide(p[:, 2]), 0.168 - p[:, 2]) + 0.022
+    return [sculpt(form, 0.0043, wash(red, (lambda p: 0.45 * hollow(p), deep), (lambda p: 0.35 * (1 - hollow(p)) * fade(p[:, 1] - middle(p[:, 0], p[:, 2]), 0, 0.02), pale), (lambda p: 0.55 * fade(middle(p[:, 0], p[:, 2]) + fold(p) - p[:, 1], 0.001, 0.004), deep), (lambda p: fade(edge(p), 0, 0.0015) if trim else 0 * p[:, 0], trim or red)), ride)]
+
+
+def bean_4():
+    """The hero: a navy hoodie with a star, a red hood and cape, red canvas shoes."""
     return boy('bean-4-ver02', 'Bean ver02, hero cape',
-               {'Shirt': undershirt, 'Hoodie': hoodie, 'Hood': lambda: hood_down('#dd4444', '#a92a35'), 'Cape': cape, 'Hands': hands, 'Trousers': lambda: trousers('#cdab77', '#a98652'),
+               {'Shirt': undershirt, 'Hoodie': hoodie('#365794', '#24407a', '#5077b8', '#182c58', (0.079, 0.578, 0.031)), 'Hood': lambda: hood_down('#dd4444', '#a92a35'), 'Cape': cape, 'Hands': hands, 'Trousers': lambda: trousers('#cdab77', '#a98652'),
                 'Shoes': lambda: trainers('#de4646', '#ad2f36', cap_='#ffffff', line='#de4646', bow=False)})
 
 
@@ -306,9 +322,17 @@ def bean_5():
 
 MODELS = {f'bean-{i}-ver02': f for i, f in enumerate((bean_1, bean_2, bean_3, bean_4, bean_5), 1)}
 
-if __name__ == '__main__':
+
+def build_all(models):
+    """Builds what is named after -- on the command line, or everything."""
     import time
-    for name in sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else MODELS:
+    from soft import track
+    for name in sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else models:
         start = time.time()
-        info = MODELS[name]().save()
+        track(name, 'characters')
+        info = models[name]().save()
         print('BUILT', info['name'], 'size', *info['size'], 'triangles', info['triangles'], 'seconds', round(time.time() - start))
+
+
+if __name__ == '__main__':
+    build_all(MODELS)

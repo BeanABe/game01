@@ -35,6 +35,7 @@ def monster(name, title, build, size=1.0, detail=0.75, glass=False, gloss=0.0):
         model.bones = {b: (up, tuple(v * size for v in a), tuple(v * size for v in c)) for b, (up, a, c) in bones.items()}
         model.clips = [(n, f, people._sized(m, size * (hip / 0.36 if hip else 1))) for n, f, m in clips]
         return model
+    make.recipe = {'name': name, 'title': title, 'build': build, 'size': size, 'glass': glass, 'gloss': gloss}  # for melt.py
     return make
 
 

@@ -6,8 +6,13 @@ surface, negative inside. Fields melt into each other, get puffs, folds and groo
 turned into an even net of small faces. Colours are painted on the points, so a colour can fade.
 Axes and bones are those of kit.py; one unit is one metre.
 """
+import json
 import math
 import os
+import subprocess
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import bpy
 import numpy as np
@@ -15,7 +20,41 @@ from mathutils import Vector
 
 import kit
 
-PAD = 0.05  # a shape farther away than this does not matter to a group of points
+try:
+    import msvcrt
+except ImportError:  # only Windows has it
+    msvcrt = None
+
+HELPERS = ThreadPoolExecutor(int(os.environ.get('THREADS', 6)))
+FAR, NEAR = 0.05, 0.022
+ROOM = 0.03  # how large the neighbourhoods are in which points are worked out; larger is faster where few shapes meet
+PAD = FAR  # a shape farther away than this does not matter to a group of points; less for points that lie on the surface
+
+
+# ---- what is being made, for tools/progress.mjs ------------------------------------------------------
+
+_job = {}
+
+
+def track(name, category):
+    """Tells the progress page that a model is begun."""
+    _job.clear()
+    _job.update(name=name, category=category, pid=os.getpid(), started=time.time(), parts=0)
+    report('shaping')
+
+
+def report(stage=None, **more):
+    if not _job:
+        return
+    _job.update(more, stage=stage or _job['stage'], at=time.time())
+    try:
+        folder = kit.ROOT / 'progress'
+        folder.mkdir(exist_ok=True)
+        fresh = folder / f"{_job['name']}.{os.getpid()}.tmp"
+        fresh.write_text(json.dumps(_job), encoding='utf8')
+        fresh.replace(folder / f"{_job['name']}.json")
+    except OSError:
+        pass  # somebody is reading it just now; the next report will do
 
 
 # ---- fields -----------------------------------------------------------------------------------------
@@ -92,10 +131,13 @@ def rope(points, steps=5, flat=1.0, side=None, closed=False):
         u = s - t * (s * t).sum(1)[:, None]
         u /= np.maximum(np.linalg.norm(u, axis=1), 1e-6)[:, None]
         frames = np.cross(t, u)  # the thin way
+    most = np.maximum(ra, rb)[:, None]
+    low, high = np.minimum(a, b) - most, np.maximum(a, b) + most
 
     def fn(at):
-        best = np.full(len(at), 1e3)
-        for i in range(len(a)):
+        gap = np.sqrt((np.maximum(0, np.maximum(low - at.max(0), at.min(0) - high)) ** 2).sum(1))
+        best = np.full(len(at), max(PAD, gap.min()))
+        for i in np.nonzero(gap <= max(PAD, gap.min()))[0]:  # what is farther away does not matter
             w = at - a[i]
             t = np.clip(w @ ab[i] / l2[i], 0, 1)
             w = w - t[:, None] * ab[i]
@@ -142,6 +184,24 @@ def smax(a, b, k):
     return -smin(-a, -b, k)
 
 
+_reach = threading.local()
+
+
+class _wider:
+    """Inside a melted shape its pieces have to know their distance from farther away."""
+
+    def __init__(self, k):
+        self.more = 2.5 * k  # flattened eggs feel nearer than they are
+
+    def __enter__(self):
+        self.old = getattr(_reach, 'more', 0.0)
+        _reach.more = self.old + self.more
+        return PAD + _reach.more
+
+    def __exit__(self, *_):
+        _reach.more = self.old
+
+
 def _gap(p, form):
     lo, hi = p.min(0), p.max(0)
     return math.sqrt((np.maximum(0, np.maximum(form.lo - hi, lo - form.hi)) ** 2).sum())
@@ -153,13 +213,14 @@ def join(k, *forms):
 
     def fn(at):
         out, far = None, 1e3
-        for f in forms:
-            gap = _gap(at, f)
-            if gap > PAD + k:
-                far = min(far, gap)
-                continue
-            d = f(at)
-            out = d if out is None else smin(out, d, k)
+        with _wider(k) as reach:
+            for f in forms:
+                gap = _gap(at, f)
+                if gap > reach:
+                    far = min(far, gap)
+                    continue
+                d = f(at)
+                out = d if out is None else smin(out, d, k)
         return np.full(len(at), far) if out is None else out
     return Form(fn, np.min([f.lo for f in forms], 0), np.max([f.hi for f in forms], 0))
 
@@ -168,8 +229,9 @@ def cut(k, form, *tools):
     tool = join(0, *tools)
 
     def fn(at):
-        d = form(at)
-        return d if _gap(at, tool) > PAD + k else smax(d, -tool(at), k)
+        with _wider(k) as reach:
+            d = form(at)
+            return d if _gap(at, tool) > reach else smax(d, -tool(at), k)
     return Form(fn, form.lo, form.hi)
 
 
@@ -284,7 +346,8 @@ def _sample(form, h, block=8):
     big = 4  # blocks that are worked out together
     reach = h * block * 0.87 * 1.7
     offsets = np.stack(np.meshgrid(*[np.arange(block)] * 3, indexing='ij'), -1).reshape(-1, 3)
-    for corner in np.ndindex(*(-(-blocks // big))):
+
+    def work(corner):
         ids = np.stack(np.meshgrid(*[np.arange(c * big, min((c + 1) * big, n)) for c, n in zip(corner, blocks)], indexing='ij'), -1).reshape(-1, 3)
         d = form(lo + (ids * block + (block - 1) / 2) * h)
         for i in np.nonzero(np.abs(d) >= reach)[0]:
@@ -294,6 +357,7 @@ def _sample(form, h, block=8):
         if len(near):
             cells = (near[:, None] * block + offsets[None]).reshape(-1, 3)
             grid[tuple(cells.T)] = form(lo + cells * h)
+    list(HELPERS.map(work, np.ndindex(*(-(-blocks // big)))))
     return grid, lo
 
 
@@ -346,14 +410,21 @@ def net(form, h, relax=2):
     return pts, faces, normal
 
 
-def _calm(pts, faces, share):
-    """Fewer faces: small ones stay where the surface bends, large ones where it is even."""
+def _calm(pts, faces, share, stay=None):
+    """Fewer faces: small ones stay where the surface bends, large ones where it is even. `stay` is from 0 to 1 where none may go."""
     mesh = bpy.data.meshes.new('calm')
     mesh.from_pydata(pts.tolist(), [], faces.tolist())
     obj = bpy.data.objects.new('calm', mesh)
     bpy.context.scene.collection.objects.link(obj)
     mod = obj.modifiers.new('calm', 'DECIMATE')
     mod.ratio, mod.use_collapse_triangulate = share, True
+    if stay is not None and stay.max() > 0.1:
+        group = obj.vertex_groups.new(name='stay')
+        for v in np.unique(stay.round(1)):
+            if v:
+                group.add(np.nonzero(stay.round(1) == v)[0].tolist(), float(v), 'REPLACE')
+        mod.vertex_group, mod.invert_vertex_group, mod.vertex_group_factor = 'stay', True, 50.0
+        mod.ratio = min(0.9, share + 0.8 * float((stay > 0.05).mean()))
     out = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
     out.calc_loop_triangles()
     p, f = np.empty(len(out.vertices) * 3, np.float32), np.empty(len(out.loop_triangles) * 3, np.int32)
@@ -365,22 +436,28 @@ def _calm(pts, faces, share):
 
 
 def _many(form, pts, size=60000):
-    """Works a long list out in neighbourhoods, so that shapes far away can be skipped."""
-    order = np.lexsort(np.floor(pts / 0.06).astype(int).T)
+    """Works a long list of points near the surface out in neighbourhoods, so that shapes far away can be skipped."""
+    global PAD
+    PAD = NEAR
+    cell = np.floor(pts / ROOM).astype(np.int64) + 512
+    key = (cell[:, 0] << 20) + (cell[:, 1] << 10) + cell[:, 2]
+    order = np.argsort(key, kind='stable')
+    edge = np.concatenate([[0], np.nonzero(np.diff(key[order]))[0] + 1, [len(pts)]])
     out = np.empty(len(pts))
-    for i in range(0, len(pts), size // 12):
-        part = order[i:i + size // 12]
-        out[part] = form(pts[part])
+
+    def work(k):
+        for i in range(edge[k], edge[k + 1], size // 12):
+            part = order[i:min(i + size // 12, edge[k + 1])]
+            out[part] = form(pts[part])
+    list(HELPERS.map(work, range(len(edge) - 1)))
+    PAD = FAR
     return out
 
 
 def _slope(form, pts, e):
-    g = np.empty((len(pts), 3))
-    for k in range(3):
-        step = np.zeros(3)
-        step[k] = e
-        g[:, k] = (_many(form, pts + step) - _many(form, pts - step)) / (2 * e)
-    return _many(form, pts), g
+    ways = np.array([(1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)]) / math.sqrt(3)
+    four = np.stack([_many(form, pts + e * w) for w in ways], 1)  # the corners of a small pyramid
+    return four.mean(1), four @ ways * 0.75 / e
 
 
 def _settle(form, pts, h, times):
@@ -425,12 +502,22 @@ def _bones(bone, pts):
     return {b: np.broadcast_to(w, (len(pts),)) for b, w in bone(pts).items()}
 
 
-def sculpt(form, h, paint, bone, outline=1.0, look='cloth', folds=1.0, shade=1.0, relax=2, share=0.26, crisp=True):
+def sculpt(form, h, paint, bone, outline=1.0, look='cloth', folds=1.0, shade=1.0, relax=2, share=0.26, crisp=True, borders=None):
     """Turns a field into a surface. `folds` is how much deeper the colour gets in narrow places;
-    `crisp` keeps the drawn line out of them, `outline` is its share, a number or a function of the points, `share` is how many of the faces stay."""
+    `crisp` keeps the drawn line out of them, `outline` is its share, a number or a function of the points, `share` is how many of the faces stay;
+    `borders` tells the colours of points when there are sharp borders between them, which then keep their small faces."""
     pts, faces, normal = net(form, h, relax)
     if len(faces) > 500:
-        pts, faces = _calm(pts, faces, share)
+        stay = None
+        if borders:
+            c = np.clip(borders(pts), 0, 1) ** 0.45
+            stay = np.zeros(len(pts))
+            for i in range(4):
+                a, b = faces[:, i], faces[:, (i + 1) % 4]
+                step = np.clip(np.abs(c[a] - c[b]).max(1) * 14 - 0.3, 0, 1)
+                np.maximum.at(stay, a, step)
+                np.maximum.at(stay, b, step)
+        pts, faces = _calm(pts, faces, share, stay)
         pts = _settle(form, pts, h, 1)
         normal = _slope(form, pts, h * 0.35)[1]
         normal /= np.maximum(length(normal), 1e-9)[:, None]
@@ -470,6 +557,7 @@ def sculpt(form, h, paint, bone, outline=1.0, look='cloth', folds=1.0, shade=1.0
                 line = np.minimum(line, np.bincount(a, line[b], len(pts)) / n)
             outline *= line
         color = color * tone[:, None] ** np.array((0.92, 1.0, 0.96))
+    report(parts=_job.get('parts', 0) + 1)
     return Skin(pts, faces, normal, color, _bones(bone, pts), outline, look, shade)
 
 
@@ -506,6 +594,12 @@ LOOKS = {
     'shiny': (0.16, 0.45, 0.24, (0.33, 0.27, 0.37), 0.25),
     'rubber': (0.2, 0.14, 0.42, (0.42, 0.27, 0.24), 0.2),  # rubber and oilskin
     'drawn': (0.35, 0.0, 0.5, (0.55, 0.42, 0.45), 0.0),
+    'jelly': (0.42, 0.5, 0.2, (0.62, 0.42, 0.66), 0.5),
+    'metal': (0.12, 0.6, 0.3, (0.3, 0.27, 0.38), 0.35),
+    'glaze': (0.24, 0.55, 0.18, (0.42, 0.34, 0.42), 0.25),  # glazed clay, icing, lacquer
+    'stone': (0.14, 0.03, 0.6, (0.34, 0.3, 0.4), 0.12),
+    'ice': (0.4, 0.6, 0.2, (0.5, 0.6, 0.75), 0.6),
+    'glow': (0.9, 0.0, 0.3, (0.9, 0.8, 0.8), 0.0),
     'eye': (0.6, 0.0, 0.3, (0.70, 0.60, 0.66), 0.0),
 }
 PAINT = 'shade'  # the name kit.py and the game know; here it holds the whole colour, and the outline in alpha
@@ -606,7 +700,40 @@ def _mesh(name, skins, looks, line):
     return obj
 
 
-def _open_sky(objs, far=0.16, samples=192):
+class _turn:
+    """One model after the other on the graphics card: several at once fill its memory and all of them stand still."""
+
+    def __enter__(self):
+        folder = kit.ROOT / 'progress'
+        folder.mkdir(exist_ok=True)
+        self.file = (folder / 'light.lock').open('a+b')
+        if msvcrt:
+            while True:  # the system opens the lock by itself if its owner ends
+                try:
+                    self.file.seek(0)
+                    msvcrt.locking(self.file.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.3)
+
+    def __exit__(self, *_):
+        if msvcrt:
+            self.file.seek(0)
+            msvcrt.locking(self.file.fileno(), msvcrt.LK_UNLCK, 1)
+        self.file.close()
+
+
+def _card_is_busy():
+    """Whether open windows already need the graphics card; the processor is faster then."""
+    try:
+        said = subprocess.run(['nvidia-smi', '--query-gpu=utilization.gpu,memory.free', '--format=csv,noheader,nounits'], capture_output=True, text=True, timeout=10).stdout
+        busy, free = map(int, said.splitlines()[0].split(','))
+        return busy > 60 or free < 2500
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return False
+
+
+def _open_sky(objs, far=0.16, samples=192, ground=0.0, wide=2.0):
     """How open every point is to the sky, worked out by Cycles for the whole figure at once."""
     scene = bpy.context.scene
     copies = []
@@ -617,7 +744,7 @@ def _open_sky(objs, far=0.16, samples=192):
         copies.append(c)
         o.hide_render = True
     floor = bpy.data.meshes.new('floor')
-    floor.from_pydata([(-2, -2, 0), (2, -2, 0), (2, 2, 0), (-2, 2, 0)], [], [(0, 1, 2, 3)])
+    floor.from_pydata([(-wide, -wide, ground), (wide, -wide, ground), (wide, wide, ground), (-wide, wide, ground)], [], [(0, 1, 2, 3)])
     ground = bpy.data.objects.new('floor', floor)
     scene.collection.objects.link(ground)
     with bpy.context.temp_override(active_object=copies[0], selected_editable_objects=copies, selected_objects=copies):
@@ -652,7 +779,10 @@ def _open_sky(objs, far=0.16, samples=192):
     bpy.ops.object.select_all(action='DESELECT')
     body.select_set(True)
     bpy.context.view_layer.objects.active = body
-    bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
+    with _turn():
+        if _card_is_busy():
+            scene.cycles.device = 'CPU'
+        bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
     out = np.empty(len(body.data.vertices) * 4, np.float32)
     body.data.color_attributes['sky'].data.foreach_get('color', out)
     sky = out.reshape(-1, 4)[:, 0].astype(float)
@@ -677,6 +807,10 @@ def _open_sky(objs, far=0.16, samples=192):
 class Figure(kit.Model):
     """Like Model in kit.py, made of skins. `lenses` are only for Blender and stay out of the GLB."""
 
+    def __init__(self, *args, **more):
+        super().__init__(*args, **more)
+        self.bare, self.sky = {}, {}  # `sky`: settings of _open_sky
+
     def save(self):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         scene = bpy.context.scene
@@ -689,8 +823,16 @@ class Figure(kit.Model):
         bpy.data.materials.remove(old)
         looks, line = _materials()
         lenses = self.pieces.pop('Lenses', [])
+        if self.glass:  # a dome shows only its far wall
+            for mat in (*looks.values(), plain):
+                mat.use_backface_culling = True
         objs = [_mesh(name, skins, looks, line) for name, skins in self.pieces.items()]
-        sky = np.split(_open_sky(objs), np.cumsum([len(o.data.vertices) for o in objs])[:-1])
+        report('light')
+        sky = np.split(_open_sky(objs, **self.sky), np.cumsum([len(o.data.vertices) for o in objs])[:-1])
+        for name, skins in self.bare.items():  # throws no shade and gets no line
+            self.pieces[name] = skins
+            objs.append(_mesh(name, skins, looks, line))
+            sky.append(np.ones(len(objs[-1].data.vertices)))
         rig = self._skeleton()
         white = kit.cell('#ffffff')
         for (name, skins), obj, open_ in zip(self.pieces.items(), objs, sky):
@@ -709,6 +851,9 @@ class Figure(kit.Model):
             edge = obj.vertex_groups.new(name='outline')
             for v in np.unique(outline[outline > 0].round(2)):
                 edge.add(np.nonzero(outline.round(2) == v)[0].tolist(), float(v), 'REPLACE')
+            if name in self.bare:
+                del obj['kinds']
+                continue
             hull = obj.modifiers.new('outline', 'SOLIDIFY')
             hull.thickness, hull.offset, hull.use_flip_normals, hull.use_rim = self.line, 1, True, False
             hull.use_quality_normals = True  # or thin faces of the line fold over and show as specks
@@ -735,6 +880,7 @@ class Figure(kit.Model):
         blend, glb = (kit.ROOT / kind / self.category / f'{self.name}.{kind}' for kind in ('blend', 'glb'))
         for f in (blend, glb):
             f.parent.mkdir(parents=True, exist_ok=True)
+        report('saving')
         bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
         for o in clear:
             bpy.data.objects.remove(o)
@@ -742,6 +888,7 @@ class Figure(kit.Model):
         old = blend.with_suffix('.blend1')
         if old.exists():
             old.unlink()  # made a moment ago by saving over the last version
+        report('done', triangles=info['triangles'])
         return info
 
     def _weigh(self, obj, skins, rig):
@@ -753,7 +900,8 @@ class Figure(kit.Model):
             for bone, share in s.bones.items():
                 table[base:base + len(s.pts), names.index(bone)] += share
             base += len(s.pts)
-        table[table < np.sort(table, 1)[:, -4:-3]] = 0
+        if len(names) > 4:
+            table[table < np.sort(table, 1)[:, -4:-3]] = 0
         table /= np.maximum(table.sum(1), 1e-9)[:, None]
         table = np.round(table, 2)
         for i, bone in enumerate(names):
