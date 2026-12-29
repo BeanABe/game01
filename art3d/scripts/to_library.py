@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = Path(sys.argv[1] if len(sys.argv) > 1 else 'D:/SOURCES/3DChars_GAME')
 CELL, TALL = 200, 226
+ONLY = {'oni-kind-ver02': 'Kind red oni'}  # models without a first version, and their titles
 
 
 def copy(part):
@@ -59,11 +60,11 @@ for blend in sorted(ROOT.glob('blend/*/*-ver02.blend')):
         copied += copy(f'blend/showcase/{blend.name}')
         continue
     parts = [f'blend/{kind}/{name}.blend', f'glb/{kind}/{name}.glb', f'glb/{kind}/{name}-light.glb', f'pictures/{kind}/{name}.png']
-    if name[:-6] not in models or not all((ROOT / p).exists() for p in parts):
+    if (name[:-6] not in models and name not in ONLY) or not all((ROOT / p).exists() for p in parts):
         missing.append(name)
         continue
     copied += sum(map(copy, parts))
-    models[name] = entry(kind, name, models[name[:-6]])
+    models[name] = entry(kind, name, models.get(name[:-6]) or {'title': ONLY[name]})
     kinds.setdefault(kind, []).append(name)
 (LIBRARY / 'catalog.json').write_text(json.dumps(book, indent=1), encoding='utf8')
 for script in sorted((ROOT / 'scripts').glob('*.py')):

@@ -1,6 +1,6 @@
 // Author: Vu Le Minh
 // A page that shows live which finely made (ver02) models are finished, which are being built and how they look.
-// Usage: npm run progress, then open http://localhost:5300
+// Usage: npm run progress (or npm run progress -- --all for the older groups too), then open http://localhost:5300
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -10,7 +10,12 @@ const art = join(dirname(fileURLToPath(import.meta.url)), '..', 'art3d');
 const list = (...at) => (existsSync(join(art, ...at)) ? readdirSync(join(art, ...at)) : []);
 const time = (...at) => (existsSync(join(art, ...at)) ? statSync(join(art, ...at)).mtimeMs / 1000 : 0);
 const kinds = ['characters', 'monsters', 'weapons', 'buildings', 'decor', 'plants', 'fence', 'helpers'];
-const wanted = Object.fromEntries(kinds.map((k) => [k, list('blend', k).filter((f) => f.endsWith('.blend') && !f.includes('ver02')).map((f) => f.slice(0, -6))]));
+const added = JSON.parse(readFileSync(join(art, 'names.json'), 'utf8')); // models without a first version: { kind: { name: [title, drawing] } }
+const titles = Object.assign({}, ...Object.values(added));
+const wanted = {
+  ...Object.fromEntries(Object.entries(added).map(([k, names]) => [k, Object.keys(names)])),
+  ...(process.argv.includes('--all') && Object.fromEntries(kinds.map((k) => [k, list('blend', k).filter((f) => f.endsWith('.blend') && !f.includes('ver02')).map((f) => f.slice(0, -6))]))),
+};
 
 function alive(pid) {
   try {
@@ -39,7 +44,7 @@ function state() {
       const built = time('blend', kind, `${name}.blend`);
       const running = job && job.stage !== 'done' && alive(job.pid);
       const status = running ? 'building' : job && job.stage !== 'done' ? 'stopped' : built ? 'done' : 'waiting';
-      return { name, status, built, picture: time('pictures', kind, `${name}.png`), light: time('glb', kind, `${name}-light.glb`) > 0, ...(running && { stage: job.stage, parts: job.parts, started: job.started }) };
+      return { name, title: titles[n]?.[0] ?? '', status, built, picture: time('pictures', kind, `${name}.png`), light: time('glb', kind, `${name}-light.glb`) > 0, ...(running && { stage: job.stage, parts: job.parts, started: job.started }) };
     }),
   }));
   return { now: Date.now() / 1000, groups };
@@ -60,7 +65,7 @@ main{padding:8px 24px 40px}h2{font-size:16px;margin:22px 0 10px}h2 span{color:va
 .building{border-color:var(--go)}.building .p img{opacity:.45}.building small{color:#b8651a}.stopped{border-color:var(--stop)}.stopped small{color:var(--stop)}.waiting{opacity:.6}
 .fresh{border-color:var(--ok)}
 dialog{border:0;border-radius:16px;background:var(--card);color:var(--ink);text-align:center}dialog img{width:min(80vw,520px)}dialog::backdrop{background:#0006}
-</style><header><h1>Model workshop, ver02</h1><div id="sum" role="status"></div><div class="bar"><i></i><i></i></div></header><main></main><dialog onclick="this.close()"><img alt=""><p></p></dialog>
+</style><header><h1>Model workshop</h1><div id="sum" role="status"></div><div class="bar"><i></i><i></i></div></header><main></main><dialog onclick="this.close()"><img alt=""><p></p></dialog>
 <script>
 const words={shaping:'shaping',light:'baking the light',saving:'saving'},$=(s)=>document.querySelector(s);let last='';
 const ago=(s)=>s<60?Math.round(s)+' s':s<3600?Math.round(s/60)+' min':s<86400?Math.round(s/3600)+' h':Math.round(s/86400)+' d';
@@ -70,7 +75,7 @@ async function look(){
  const all=s.groups.flatMap(g=>g.models),n=(k)=>all.filter(m=>m.status==k).length;
  document.title='('+n('done')+'/'+all.length+') Model workshop';$('#sum').textContent=n('done')+' of '+all.length+' done, '+n('building')+' being built, '+n('waiting')+' waiting';
  const [a,b]=document.querySelectorAll('.bar i');a.style.width=100*n('done')/all.length+'%';b.style.width=100*n('building')/all.length+'%';
- const html=s.groups.map(g=>'<h2>'+g.kind[0].toUpperCase()+g.kind.slice(1)+' <span>'+g.models.filter(m=>m.status=='done').length+' / '+g.models.length+'</span></h2><div class="grid">'+g.models.map(m=>'<div class="m '+m.status+(m.status=='done'&&s.now-m.built<300?' fresh':'')+'"><div class="p">'+(m.picture?'<img alt="'+m.name+'" src="picture/'+g.kind+'/'+m.name+'?'+m.picture+'">':'no picture yet')+'</div><b>'+m.name.replace('-ver02','')+'</b><small>'+say(m,s.now)+'</small></div>').join('')+'</div>').join('');
+ const html=s.groups.map(g=>'<h2>'+g.kind[0].toUpperCase()+g.kind.slice(1)+' <span>'+g.models.filter(m=>m.status=='done').length+' / '+g.models.length+'</span></h2><div class="grid">'+g.models.map(m=>'<div class="m '+m.status+(m.status=='done'&&s.now-m.built<300?' fresh':'')+'"><div class="p">'+(m.picture?'<img alt="'+m.name+'" src="picture/'+g.kind+'/'+m.name+'?'+m.picture+'">':m.title?'<img style="opacity:.55" alt="drawing of '+m.name+'" src="drawing/'+m.name+'">':'no picture yet')+'</div><b>'+m.name.replace('-ver02','')+'</b><small>'+(m.title?m.title+'<br>':'')+say(m,s.now)+'</small></div>').join('')+'</div>').join('');
  if(html!=last){$('main').innerHTML=html;last=html}
 }
 $('main').onclick=(e)=>{if(e.target.tagName=='IMG'){$('dialog img').src=e.target.src;$('dialog p').textContent=e.target.alt;$('dialog').showModal()}};
@@ -80,8 +85,11 @@ look();setInterval(look,2000);
 createServer((ask, reply) => {
   const url = new URL(ask.url, 'http://localhost');
   const picture = /^\/picture\/([a-z]+)\/([a-z0-9-]+)$/.exec(url.pathname);
+  const sheet = titles[/^\/drawing\/([a-z0-9-]+)-ver02$/.exec(url.pathname)?.[1]]?.[1];
+  const drawing = sheet && join(art, '..', 'Origins', sheet);
   if (url.pathname === '/') reply.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(page);
   else if (url.pathname === '/state') reply.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(state()));
   else if (picture && time('pictures', picture[1], `${picture[2]}.png`)) createReadStream(join(art, 'pictures', picture[1], `${picture[2]}.png`)).pipe(reply.writeHead(200, { 'content-type': 'image/png' }));
+  else if (drawing && existsSync(drawing)) createReadStream(drawing).pipe(reply.writeHead(200, { 'content-type': 'image/png' }));
   else reply.writeHead(404).end();
 }).listen(5300, '127.0.0.1', () => console.log('Model workshop: http://localhost:5300'));

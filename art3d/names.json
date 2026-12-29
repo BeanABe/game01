@@ -1,0 +1,36 @@
+{
+ "npcs": {
+  "grandma": ["Grandmother in a plum kimono", "NPCs/Chibi Grandmother Four-View Model Sheet.png"],
+  "worker": ["Tired office worker", "NPCs/Chibi Japanese Office Worker Turnaround Reference.png"],
+  "police": ["Police officer", "NPCs/Chibi Japanese Police Officer Turnaround.png"],
+  "guard": ["School guard with a light baton", "NPCs/Chibi Japanese School Security Guard Turnaround.png"],
+  "shopper": ["Woman with a shopping bag", "NPCs/Chibi Japanese grocery shopper turnaround.png"],
+  "boy": ["Boy in a yukata", "NPCs/Four-view chibi yukata boy.png"],
+  "girl": ["Girl in a yukata with a pinwheel", "NPCs/Four-view yukata girl with pinwheel.png"],
+  "farmer": ["Grumpy farmer", "NPCs/Grumpy Japanese Farmer Turnaround Sheet.png"],
+  "elder": ["Elder with a coin bowl, sitting", "NPCs/Japanese elder with coin bowl turnaround.png"]
+ },
+ "stalls": {
+  "stall-1": ["Takoyaki stall", "NPCs/Teal Octopus Takoyaki Kiosk Turnaround.png"],
+  "stall-2": ["Shaved ice stall", "NPCs/Turquoise Japanese Shaved-Ice Booth-2.png"],
+  "stall-3": ["Rice ball stall", "NPCs/Japanese Evening Rice Ball Kiosk-3.png"],
+  "stall-4": ["Ramen shop", "NPCs/Tiny ochre ramen shop turnaround-4.png"],
+  "stall-5": ["Dango stall", "NPCs/Japanese Dango Skewer Stall Turnaround-5.png"],
+  "stall-6": ["Taiyaki shop", "NPCs/Brick-Red Fish Pastry Shop-6.png"],
+  "stall-7": ["Yakitori cart", "NPCs/Japanese yakitori cart turnaround-7.png"],
+  "stall-8": ["Oden cart", "NPCs/Four-view Japanese oden pushcart-8.png"],
+  "stall-9": ["Sweet potato truck", "NPCs/Japanese Sweet Potato Kei Truck Turnaround-9.png"],
+  "stall-10": ["Soba stall", "NPCs/Four-view indigo soba kiosk-10.png"]
+ },
+ "vehicles": {
+  "police-car": ["Police car", "NPCs/Chibi Japanese patrol car orthographic turnaround.png"]
+ },
+ "pets": {
+  "shiba": ["Small shiba", "Pets/Chibi Shiba Inu Four-View Turnaround.png"],
+  "mount-1": ["Red shiba to ride", "Pets/Red Shiba Mount Turnaround-1.png"],
+  "mount-2": ["Mossy turtle to ride", "Pets/Moss-Shell Turtle Mount Turnaround-2.png"],
+  "mount-3": ["Spotted deer to ride", "Pets/Chibi Japanese spotted deer mount-3.png"],
+  "mount-4": ["Wild boar to ride", "Pets/Chibi Japanese Wild Boar Mount Turnaround-4.png"],
+  "mount-5": ["Flying carp to ride", "Pets/Blue koinobori carp mount turnaround-5.png"]
+ }
+}

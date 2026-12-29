@@ -9,6 +9,7 @@ Axes and bones are those of kit.py; one unit is one metre.
 import json
 import math
 import os
+import pickle
 import subprocess
 import threading
 import time
@@ -17,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 import kit
 
@@ -25,7 +27,10 @@ try:
 except ImportError:  # only Windows has it
     msvcrt = None
 
+PIECES = [p for p in os.environ.get('PIECES', '').split(',') if p]  # only these are made anew, the others come from the last build
+SHAPE = bool(os.environ.get('SHAPE'))  # only to look at the shape: no light is worked out
 HELPERS = ThreadPoolExecutor(int(os.environ.get('THREADS', 6)))
+ROUGH = float(os.environ.get('ROUGH', 1))  # above 1: a quick draft with larger faces, only to look at
 FAR, NEAR = 0.05, 0.022
 ROOM = 0.03  # how large the neighbourhoods are in which points are worked out; larger is faster where few shapes meet
 PAD = FAR  # a shape farther away than this does not matter to a group of points; less for points that lie on the surface
@@ -55,6 +60,57 @@ def report(stage=None, **more):
         fresh.replace(folder / f"{_job['name']}.json")
     except OSError:
         pass  # somebody is reading it just now; the next report will do
+
+
+# ---- pieces of the last build, so that a new collar does not cost a new head ------------------------------
+
+def wanted(piece):
+    return not PIECES or piece in PIECES
+
+
+def _shelf(name, piece):
+    return kit.ROOT / 'cache' / name / f"{piece.replace(' ', '_')}.pickle"
+
+
+def keep_piece(name, piece, skins):
+    if ROUGH == 1 and not SHAPE:
+        _shelf(name, piece).parent.mkdir(parents=True, exist_ok=True)
+        _shelf(name, piece).write_bytes(pickle.dumps([s.__dict__ for s in skins], protocol=5))
+    return skins
+
+
+def last_pieces(name):
+    """What the last build made and nobody wants anew: {piece: skins}."""
+    out = {}
+    for f in sorted((kit.ROOT / 'cache' / name).glob('*.pickle')) if PIECES else []:
+        piece = f.stem.replace('_', ' ')
+        if not wanted(piece):
+            out[piece] = [_revived(d) for d in pickle.loads(f.read_bytes())]
+    return out
+
+
+def _revived(state):
+    s = Skin.__new__(Skin)
+    s.__dict__.update(state)
+    return s
+
+
+SHARE = [int(x) for x in os.environ.get('SHARE', '0/1').split('/')]  # 2/6: this program makes only every sixth piece, others the rest
+_met = []
+
+
+def kept(name, piece, make):
+    """A piece from the last build if it is not asked for, else made now and kept for the next time."""
+    f = _shelf(name, piece)
+    if SHARE[1] > 1:
+        if wanted(piece):
+            _met.append(piece)
+            if (len(_met) - 1) % SHARE[1] == SHARE[0]:
+                keep_piece(name, piece, make())
+        return []
+    if not wanted(piece) and f.exists():
+        return [_revived(d) for d in pickle.loads(f.read_bytes())]
+    return keep_piece(name, piece, make())
 
 
 # ---- fields -----------------------------------------------------------------------------------------
@@ -136,8 +192,9 @@ def rope(points, steps=5, flat=1.0, side=None, closed=False):
 
     def fn(at):
         gap = np.sqrt((np.maximum(0, np.maximum(low - at.max(0), at.min(0) - high)) ** 2).sum(1))
-        best = np.full(len(at), max(PAD, gap.min()))
-        for i in np.nonzero(gap <= max(PAD, gap.min()))[0]:  # what is farther away does not matter
+        reach = max(PAD + getattr(_reach, 'more', 0.0), gap.min())  # inside a melted shape a rope has to be exact from farther away, or the surface swells
+        best = np.full(len(at), reach)
+        for i in np.nonzero(gap <= reach)[0]:  # what is farther away does not matter
             w = at - a[i]
             t = np.clip(w @ ab[i] / l2[i], 0, 1)
             w = w - t[:, None] * ab[i]
@@ -410,6 +467,25 @@ def net(form, h, relax=2):
     return pts, faces, normal
 
 
+def _no_crumbs(pts, faces, least=12):
+    """Without the tiny loose bits that a cut leaves behind: fewer than `least` points, beside something far larger."""
+    a, b = faces.ravel(), np.roll(faces, -1, 1).ravel()
+    label = np.arange(len(pts))
+    while True:
+        low = label.copy()
+        np.minimum.at(low, a, label[b])
+        np.minimum.at(low, b, label[a])
+        low = low[low]
+        if (low == label).all():
+            break
+        label = low
+    many = np.bincount(label, minlength=len(pts))[label]
+    stay = (many >= least) | (many * 200 > many.max())
+    if stay.all():
+        return pts, faces
+    return pts[stay], (np.cumsum(stay) - 1)[faces[stay[faces].all(1)]]
+
+
 def _calm(pts, faces, share, stay=None):
     """Fewer faces: small ones stay where the surface bends, large ones where it is even. `stay` is from 0 to 1 where none may go."""
     mesh = bpy.data.meshes.new('calm')
@@ -506,6 +582,7 @@ def sculpt(form, h, paint, bone, outline=1.0, look='cloth', folds=1.0, shade=1.0
     """Turns a field into a surface. `folds` is how much deeper the colour gets in narrow places;
     `crisp` keeps the drawn line out of them, `outline` is its share, a number or a function of the points, `share` is how many of the faces stay;
     `borders` tells the colours of points when there are sharp borders between them, which then keep their small faces."""
+    h *= ROUGH
     pts, faces, normal = net(form, h, relax)
     if len(faces) > 500:
         stay = None
@@ -517,7 +594,7 @@ def sculpt(form, h, paint, bone, outline=1.0, look='cloth', folds=1.0, shade=1.0
                 step = np.clip(np.abs(c[a] - c[b]).max(1) * 14 - 0.3, 0, 1)
                 np.maximum.at(stay, a, step)
                 np.maximum.at(stay, b, step)
-        pts, faces = _calm(pts, faces, share, stay)
+        pts, faces = _no_crumbs(*_calm(pts, faces, share, stay))
         pts = _settle(form, pts, h, 1)
         normal = _slope(form, pts, h * 0.35)[1]
         normal /= np.maximum(length(normal), 1e-9)[:, None]
@@ -593,6 +670,8 @@ LOOKS = {
     'hair': (0.20, 0.045, 0.6, (0.40, 0.30, 0.36), 0.25),
     'shiny': (0.16, 0.45, 0.24, (0.33, 0.27, 0.37), 0.25),
     'rubber': (0.2, 0.14, 0.42, (0.42, 0.27, 0.24), 0.2),  # rubber and oilskin
+    'satin': (0.2, 0.2, 0.48, (0.42, 0.27, 0.3), 0.25),  # smooth plastic, as of toys
+    'china': (0.24, 0.18, 0.45, (0.62, 0.56, 0.58), 0.2),  # the same in white
     'drawn': (0.35, 0.0, 0.5, (0.55, 0.42, 0.45), 0.0),
     'jelly': (0.42, 0.5, 0.2, (0.62, 0.42, 0.66), 0.5),
     'metal': (0.12, 0.6, 0.3, (0.3, 0.27, 0.38), 0.35),
@@ -670,6 +749,19 @@ def _materials():
     glass = new(t, 'MixShader', 0.012, new(t, 'BsdfTransparent').outputs[0], new(t, 'Emission', (0.85, 0.95, 1, 1)).outputs[0])
     t.links.new(glass.outputs[0], new(t, 'OutputMaterial').inputs[0])
     looks['lens'] = lens
+    pane, t, color = start('pane')  # windows and domes: see-through in the middle, more colour at the rim
+    pane.surface_render_method, pane.use_backface_culling = 'BLENDED', True
+    rim = new(t, 'ValToRGB', new(t, 'LayerWeight', Blend=0.45).outputs['Facing'])
+    a, b = rim.color_ramp.elements
+    a.position, a.color, b.position, b.color = 0.3, (0.24,) * 3 + (1,), 1.0, (0.78,) * 3 + (1,)
+    spot = new(t, 'ValToRGB', new(t, 'ShaderToRGB', new(t, 'BsdfGlossy', Roughness=0.22).outputs[0]).outputs[0])
+    a, b = spot.color_ramp.elements
+    a.position, a.color, b.position, b.color = 0.3, (0, 0, 0, 1), 0.9, (0.75,) * 3 + (1,)
+    much = new(t, 'Math', rim.outputs[0], spot.outputs[0], operation='ADD', use_clamp=True)
+    tone = new(t, 'VectorMath', color, spot.outputs[0], operation='ADD')
+    clear = new(t, 'MixShader', much.outputs[0], new(t, 'BsdfTransparent').outputs[0], new(t, 'Emission', tone.outputs[0]).outputs[0])
+    t.links.new(clear.outputs[0], new(t, 'OutputMaterial').inputs[0])
+    looks['pane'] = pane
     return looks, line
 
 
@@ -735,6 +827,8 @@ def _card_is_busy():
 
 def _open_sky(objs, far=0.16, samples=192, ground=0.0, wide=2.0):
     """How open every point is to the sky, worked out by Cycles for the whole figure at once."""
+    if SHAPE:
+        return np.ones(sum(len(o.data.vertices) for o in objs))
     scene = bpy.context.scene
     copies = []
     for o in objs:
@@ -773,7 +867,7 @@ def _open_sky(objs, far=0.16, samples=192, ground=0.0, wide=2.0):
                 continue
     except KeyError:
         scene.cycles.device = 'CPU'
-    scene.cycles.samples = samples
+    scene.cycles.samples = samples if ROUGH <= 1 else 32
     scene.world = scene.world or bpy.data.worlds.new('world')
     scene.world.light_settings.distance = far
     bpy.ops.object.select_all(action='DESELECT')
@@ -804,14 +898,58 @@ def _open_sky(objs, far=0.16, samples=192, ground=0.0, wide=2.0):
     return sky
 
 
+def _lamp_light(objs, pieces, lamps):
+    """The warm light of lanterns and coals on what is near: how strong it is at every point (from 0 to 1) and its colour.
+    A lamp is (place, radius, how far it reaches, how strong, colour). Things in between throw a shadow."""
+    sizes = [len(o.data.vertices) for o in objs]
+    pts, normal = (np.concatenate([getattr(s, k) for o in objs for s in pieces[o.name]]) for k in ('pts', 'normal'))
+    lit = np.concatenate([np.full(len(s.pts), s.look != 'glow') for o in objs for s in pieces[o.name]])
+    faces, base = [], 0
+    for o in objs:
+        for s in pieces[o.name]:
+            if s.look != 'glow':  # light comes through paper
+                faces.append(s.faces + base)
+            base += len(s.pts)
+    tree = BVHTree.FromPolygons(pts.tolist(), np.concatenate(faces).tolist())
+    strong, tint = np.zeros(len(pts)), np.zeros((len(pts), 3))
+    for place, radius, reach, power, color in lamps:
+        way = np.array(place) - pts
+        far = np.maximum(length(way), 1e-6)
+        way /= far[:, None]
+        far = np.maximum(far - radius, 0)
+        much = power * np.clip(1 - far / reach, 0, 1) ** 1.5 * np.clip((way * normal).sum(1) * 0.6 + 0.4, 0, 1) * lit
+        ids = np.nonzero(much > 0.015)[0]
+        start, step = (pts[ids] + normal[ids] * 0.014).tolist(), way[ids].tolist()
+        free = np.array([d < 0.02 or tree.ray_cast(p, w, d)[0] is None for p, w, d in zip(start, step, (far[ids] - 0.014).tolist())], float)
+        got = np.zeros(len(pts))
+        got[ids] = much[ids] * free
+        strong = 1 - (1 - strong) * (1 - got)
+        tint += got[:, None] * ink(color)
+    tint /= np.maximum(tint.max(1), 1e-6)[:, None]
+    out, base = [], 0
+    for o, n in zip(objs, sizes):  # soft edges
+        s, t = strong[base:base + n], tint[base:base + n]
+        edges = np.empty(len(o.data.edges) * 2, np.int32)
+        o.data.edges.foreach_get('vertices', edges)
+        a, b = edges.reshape(-1, 2).T
+        deg = np.maximum(np.bincount(a, minlength=n) + np.bincount(b, minlength=n), 1)
+        for _ in range(6):
+            s = 0.4 * s + 0.6 * (np.bincount(a, s[b], n) + np.bincount(b, s[a], n)) / deg
+        out.append((s * lit[base:base + n], np.where(t.max(1, keepdims=True) > 0, t, 1.0)))
+        base += n
+    return out
+
+
 class Figure(kit.Model):
     """Like Model in kit.py, made of skins. `lenses` are only for Blender and stay out of the GLB."""
 
     def __init__(self, *args, **more):
         super().__init__(*args, **more)
-        self.bare, self.sky = {}, {}  # `sky`: settings of _open_sky
+        self.bare, self.sky, self.lamps = {}, {}, []  # `sky`: settings of _open_sky, `lamps`: see _lamp_light
 
     def save(self):
+        if SHARE[1] > 1:  # the pieces are on the shelf; the next program puts them together
+            return {'name': 'pieces', 'size': (0, 0, 0), 'triangles': 0}
         bpy.ops.wm.read_factory_settings(use_empty=True)
         scene = bpy.context.scene
         scene.render.fps = 30
@@ -822,7 +960,7 @@ class Figure(kit.Model):
         bpy.data.materials.remove(toon)
         bpy.data.materials.remove(old)
         looks, line = _materials()
-        lenses = self.pieces.pop('Lenses', [])
+        lenses, panes = self.pieces.pop('Lenses', []), self.pieces.pop('Glass', [])
         if self.glass:  # a dome shows only its far wall
             for mat in (*looks.values(), plain):
                 mat.use_backface_culling = True
@@ -833,15 +971,19 @@ class Figure(kit.Model):
             self.pieces[name] = skins
             objs.append(_mesh(name, skins, looks, line))
             sky.append(np.ones(len(objs[-1].data.vertices)))
+        shine = _lamp_light(objs, self.pieces, self.lamps) if self.lamps and not SHAPE else [None] * len(objs)
         rig = self._skeleton()
         white = kit.cell('#ffffff')
-        for (name, skins), obj, open_ in zip(self.pieces.items(), objs, sky):
+        for (name, skins), obj, open_, warm in zip(self.pieces.items(), objs, sky, shine):
             color, outline, shade = (np.concatenate([getattr(s, k) if k != 'shade' else np.full(len(s.pts), s.shade) for s in skins]) for k in ('color', 'outline', 'shade'))
             s = np.clip(open_ * 1.25, 0.12, 1) ** 0.85
             s = (1 - (1 - s) * shade)[:, None]
             top = np.maximum(color.max(1), 0.02)[:, None]
             deep = np.array((1.08, 0.95, 1.05)) * (0.2 + 0.42 * color / top)
-            color = np.clip(color * (deep + (1 - deep) * s), 0, 1)
+            plain_, color = color, np.clip(color * (deep + (1 - deep) * s), 0, 1)
+            if warm:
+                much, tint = warm[0][:, None], warm[1]
+                color = np.clip(color + much * (np.clip(plain_ * 1.9 * tint + 0.15 * tint, 0, 1) - color), 0, 1)
             paint = obj.data.color_attributes.new(PAINT, 'FLOAT_COLOR', 'POINT')
             paint.data.foreach_set('color', np.column_stack([color, outline]).astype(np.float32).ravel())
             obj.data.color_attributes.active_color = paint
@@ -867,6 +1009,17 @@ class Figure(kit.Model):
             del clear[0]['kinds']
             clear[0].visible_shadow = False
             self._weigh(clear[0], lenses, rig)
+        self.panes = None
+        if panes:  # clear windows and domes; they go into the GLB as a second mesh with a see-through material
+            for s in panes:
+                s.look = 'pane'
+            self.panes = _mesh('Glass', panes, looks, line)
+            del self.panes['kinds']
+            self.panes.visible_shadow = False
+            paint = self.panes.data.color_attributes.new(PAINT, 'FLOAT_COLOR', 'POINT')
+            paint.data.foreach_set('color', np.column_stack([np.concatenate([s.color for s in panes]), np.zeros(sum(len(s.pts) for s in panes))]).astype(np.float32).ravel())
+            self.panes.data.color_attributes.active_color = paint
+            self._weigh(self.panes, panes, rig)
         for c in self.clips:
             kit._record(rig, *c)
         sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
@@ -890,6 +1043,26 @@ class Figure(kit.Model):
             old.unlink()  # made a moment ago by saving over the last version
         report('done', triangles=info['triangles'])
         return info
+
+    def _export(self, path, objs, rig, sun, plain):
+        """The windows stay a mesh of their own, with a clear material that games can show."""
+        if self.panes:
+            glass = bpy.data.materials.new('glass')
+            glass.use_nodes = True
+            glass.surface_render_method, glass.use_backface_culling = 'BLENDED', True
+            shader = next(n for n in glass.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+            paint = glass.node_tree.nodes.new('ShaderNodeVertexColor')
+            paint.layer_name = PAINT
+            glass.node_tree.links.new(paint.outputs[0], shader.inputs['Base Color'])
+            shader.inputs['Alpha'].default_value, shader.inputs['Roughness'].default_value = 0.34, 0.12
+            mesh = self.panes.data
+            mesh.materials.clear()
+            mesh.materials.append(glass)
+            color = np.empty(len(mesh.vertices) * 4, np.float32)
+            mesh.color_attributes[PAINT].data.foreach_get('color', color)
+            color[3::4] = 1
+            mesh.color_attributes[PAINT].data.foreach_set('color', color)
+        super()._export(path, objs, rig, sun, plain)
 
     def _weigh(self, obj, skins, rig):
         """At most four bones for a point, and all shares together are one."""

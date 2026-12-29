@@ -695,9 +695,9 @@ class Thing(Creature):
                 kind = stuff_of(name, mould.category, clay)
                 self.count[kind] = self.count.get(kind, 0) + 1
                 clay.kind = kind
-                clay.flow = clay.ways()[1] if kind in ('wood', 'steel', 'gold', 'bark') else np.array((0, 0, 1.0))
+                clay.flow = clay.ways()[1] if kind in GRAINED else np.array((0, 0, 1.0))
                 wide, deep, high = clay.hi - clay.lo
-                if kind == 'wood' and high < 0.5 * wide and abs(wide - deep) < 0.1 * wide:
+                if kind in ('wood', 'planks') and high < 0.5 * wide and abs(wide - deep) < 0.1 * wide:
                     clay.flow = np.array((1.0, 0, 0))  # a square board
                 clay.how, clay.paint = STUFFS[kind](clay.flow, clay)
                 if part.sticker or part.open or clay.thick < 0.0019 or (not part.outline and clay.area < 0.0011):
@@ -734,6 +734,8 @@ class Thing(Creature):
     def build(self):
         out, crowns = {}, []
         for i, g in enumerate(self.groups):
+            if not soft.wanted(g[0].piece):
+                continue
             how = {k: v for k, v in g[0].how.items() if k not in ('all', 'alone')}
             line = how.pop('line', 1.0)
             how.setdefault('smooth', 1)
@@ -741,7 +743,7 @@ class Thing(Creature):
             thin = min(c.thick for c in g)
             h = how.pop('h', None) or float(np.clip(thin / 4.2, 0.0017, 0.0036))
             area = sum(c.area for c in g)
-            most = 260000 if g[0].kind in ('bark', 'turf', 'tile') else 80000  # a wall needs no finer net than a stone
+            most = 260000 if g[0].kind in ('bark', 'turf', 'tile', 'kawara') else 80000  # a wall needs no finer net than a stone
             h = max(h, min(math.sqrt(area / most), 0.0085, thin / 2.2))
             soft.ROOM = max(0.05, (12 if len(g) > 12 else 24) * h)
             lump = Lump(g, outline=line, h=h, **how)
@@ -770,6 +772,8 @@ class Thing(Creature):
             for layer in (0, 1):
                 out[lump.piece].append(foliage(self, skin, shape, size, apart, 3 + layer, **more))
         for clay in self.flat:
+            if not soft.wanted(clay.piece):
+                continue
             s = self.sticker(clay)
             s.look, s.shade = clay.how['look'] if clay.kind in ('glass', 'lamp', 'petal', 'dry_leaf', 'snow', 'gold', 'steel') else 'cloth', 0.6
             s.outline = np.full(len(s.pts), 0.0 if clay.part.open or clay.part.sticker else 0.5 * float(clay.outline))
@@ -843,6 +847,7 @@ def foliage(c, skin, shape, size, apart, seed=1, heart=None, pale='#ffffff', dee
     return soft.Skin(pts.reshape(-1, 3), faces, way.reshape(-1, 3), full, bones, 0.0, 'cloth', 0.75)
 
 
+GRAINED = ('wood', 'planks', 'steel', 'gold', 'bark')  # stuffs with lines along the part
 LEAFAGE = {  # shape, size, how far apart, more
     'sakura': ('blossom', 0.039, 0.044, dict(heart=('#e0557f', '#fff0b0'), deep=0.22)),
     'sakura-snow': ('blossom', 0.039, 0.044, dict(heart=('#e0557f', '#fff0b0'), deep=0.22)),
@@ -853,6 +858,30 @@ LEAFAGE = {  # shape, size, how far apart, more
 BUSHES = ('oval', 0.042, 0.03, dict(pale='#e8f7a0'))
 
 MORE = {}  # what one thing gets beyond that: a function of the finished Thing, {piece: skins}
+
+
+def lamps_of(mould, k=1.0):
+    """Paper lanterns and glowing coals light up what is near them, see soft._lamp_light."""
+    out = []
+    for part in (p for parts in mould.pieces.values() for p in parts):
+        stuff = getattr(part, 'stuff', None)
+        if stuff not in ('paper', 'ember'):
+            continue
+        lo, hi = part.verts.min(0) / k, part.verts.max(0) / k  # the mould is made smaller by k
+        mid, size = (lo + hi) / 2, hi - lo
+        if stuff == 'paper':
+            c = soft.ink(part.colors[len(part.colors) // 2] if part.colors else '#ffd27a')
+            red = c[1] < 0.35 * c[0]
+            out.append((mid, 0.42 * float(max(size[:2])), 1.0, 1.0, '#ff7038' if red else '#ffbe58'))
+        elif size.max() > 0.12:  # a bed of coals: a few lights along it
+            axis = int(size.argmax())
+            n = max(1, round(size[axis] / 0.16))
+            for i in range(n):
+                at = mid.copy()
+                at[axis] = lo[axis] + size[axis] * (i + 0.5) / n
+                at[2] += 0.05
+                out.append((at, 0.06, 0.8, 1.0 / n ** 0.4, '#ff7426'))
+    return out
 
 
 def build(name):
@@ -868,7 +897,10 @@ def build(name):
     for group in pieces.values():
         for s in group:
             s.pts = s.pts / c.k
-    model.line, model.pieces = old.line * 0.72, pieces
+    for piece, skins in pieces.items():
+        soft.keep_piece(f'{name}-ver02', piece, skins)
+    pieces.update(soft.last_pieces(f'{name}-ver02'))
+    model.line, model.pieces, model.lamps = old.line * 0.72, pieces, lamps_of(old, c.k)
     pts = np.concatenate([s.pts for g in pieces.values() for s in g])
     low, size = float(pts[:, 2].min()), float((pts.max(0) - pts.min(0)).max())
     model.sky = {'far': 0.11 / c.k, 'ground': low - 0.001 / c.k, 'wide': 2 * size, 'samples': 128}
