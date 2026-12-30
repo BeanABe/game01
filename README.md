@@ -194,6 +194,8 @@ npm run draw-pictures -- house
 
 `SEEN=1` is only for buildings and other things that stand still. Houses with roof tiles need 90000 triangles, visitors about 14000, people 16000, weapons 6000. In the game the models keep their short names, such as `house`. `npm run progress` shows on http://localhost:5300 what is being built.
 
+The townspeople, the food stalls, the police car and the two mascots Min and Mico have only this second version. `pack-models` takes them from the model library, a folder outside this repository; set `MODEL_LIBRARY` to its path. Without it their packed files in `public/assets/models/` stay as they are. Figures lose triangles only where their shape stays right in movement too: `tools/poses.mjs` works out eight poses for that.
+
 `npm run draw-pictures` needs Google Chrome. The coin, the gift, the wand and the energy ball come from the original artwork, which is not in this repository (`tools/cut_assets.py`). The water balloon is drawn in `tools/drawings/`; after changing it, run `node tools/render_drawings.mjs`.
 
 ## Credits
