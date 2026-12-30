@@ -684,6 +684,7 @@ class Thing(Creature):
             if name in TREES and piece in ('Light', 'Leaf marks', 'Flowers'):
                 continue  # the crown gets its lights from its own bumps
             for part in parts:
+                hangs = part.bone if mould.category == 'fence' and isinstance(part.bone, str) else ''  # two leaves of a gate stay two pieces
                 weights = part.weights()  # a rule for bones knows only the old size
                 part.verts = part.verts * k
                 part.bone = weights
@@ -704,7 +705,7 @@ class Thing(Creature):
                     self.flat.append(clay)
                     continue
                 clay.fine = 0 if clay.thick > 0.011 else 1
-                key = (piece, kind, clay.hard, clay.fine, *(np.round(clay.flow, 1) + 0.0 if kind != 'bark' else ()), len(groups) if clay.how.get('alone') else 0)
+                key = (piece, kind, clay.hard, clay.fine, hangs, *(np.round(clay.flow, 1) + 0.0 if kind != 'bark' else ()), len(groups) if clay.how.get('alone') else 0)
                 for i in range(99):  # parts of one stuff but very different colours stay apart
                     g = groups.setdefault((*key, i), [])
                     if not g or clay.how.get('all') or hue_gap(g[0].mean, clay.mean) < 0.13:

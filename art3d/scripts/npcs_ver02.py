@@ -20,7 +20,7 @@ from kids_ver02 import boots  # noqa: E402
 from npc_kit import *  # noqa: E402,F403
 from npc_kit import _dot  # noqa: E402
 from parents import _held, _swap  # noqa: E402
-from parents_ver02 import bow, buttons, open_chest, open_coat  # noqa: E402
+from parents_ver02 import bare_arms, bow, buttons, open_chest, open_coat  # noqa: E402
 from people import Build, _armed, idle, walk  # noqa: E402
 import soft  # noqa: E402
 from soft import Figure, LINE, slits, track  # noqa: E402
@@ -539,7 +539,8 @@ def farmer():
             out.append(stitches(down(pocket, line, lift=0.0002, n=30), bone, '#a9b2c8', 0.0125, 0.004, 0.0011))
         return out
     under = trunk(-0.003, 0.37)
-    vest = lambda: [sculpt(swell(cut(0.006, under, egg((0, -0.03, 0.72), (0.074, 0.12, 0.066))), slits([(-0.05, 0.44), (-0.01, 0.43), (0.04, 0.445)], [(-0.04, 0.5), (0.0, 0.49), (0.03, 0.5)], depth=0.004, wide=0.007, fading=True)), 0.004, felt(cream, 0.12), 'spine')]
+    front = keep(0.004, under, lambda p: gap(p) - 0.04, lambda p: p[:, 1] + 0.005, lambda p: 0.398 - p[:, 2])  # only what the open shirt shows; the rest came out under the arm
+    vest = lambda: [sculpt(swell(cut(0.006, front, egg((0, -0.03, 0.72), (0.074, 0.12, 0.066))), slits([(-0.05, 0.44), (-0.01, 0.43), (0.04, 0.445)], [(-0.04, 0.5), (0.0, 0.49), (0.03, 0.5)], depth=0.004, wide=0.007, fading=True)), 0.004, felt(cream, 0.12), 'spine')]
 
     def low():
         dark, seam, mauve = '#51454a', '#372e33', '#5f638c'
@@ -576,7 +577,7 @@ def farmer():
     top = {'Head': lambda: on_head(face((0.0285, 0.029, 0.0235), 0.45, 0.3, [(lambda p: 0.35 * fade(noise(p / 0.017, 12), 0.72, 0.84) * fade(ax(p), 0.05, 0.08), WORN[2])], wings=True, sag=0.008, ear=1.12)), 'Neck': neck,
            'Eyes': lambda: on_head(tired_eyes((0.0235, 0.0145), (0.0098, 0.0112), 0.36, 0.42)), 'Brows': lambda: on_head(brow([(0.026, 0.9), (0.046, 0.9155), (0.075, 0.933), (0.104, 0.929)], 0.0125, '#6b6668', '#949092')),
            'Mouth': lambda: on_head(smile(0.036, 0.7855, -0.0135, 0.005)), 'Lines': lambda: on_head(lines(*wrinkles, width=0.0036)), 'Hair': lambda: on_head(hair(False, 21, (), 0.2, 0.8), combed(spiky(5), keep(0.01, egg(HAIR_AT, HAIR_R * 1.0, 2.1), lambda p: 0.94 - p[:, 2]), soft_people._hair_paint)), 'Band': lambda: on_head(band())}
-    return figure('farmer', top, {'Chest': lambda: open_chest(under), 'Undershirt': vest, 'Shirt': shirt, 'Hands': lambda: hands(1.0), 'Trousers': low, 'Boots': lambda: boots('#6c7040', '#4b4e2b', '#868a55', '#5a5d35', '#7f8450')}, Build(size=1.2, hip=0.365, neck=0.735, hand=1.12, foot=1.04, head=1.1, face=(0.92, 1.0, 1.02)), stoop(people.CLIPS, 0.17, 0.12))
+    return figure('farmer', top, {'Chest': lambda: open_chest(under), 'Undershirt': vest, 'Shirt': shirt, 'Hands': lambda: bare_arms(0.1), 'Trousers': low, 'Boots': lambda: boots('#6c7040', '#4b4e2b', '#868a55', '#5a5d35', '#7f8450')}, Build(size=1.2, hip=0.365, neck=0.735, hand=1.12, foot=1.04, head=1.1, face=(0.92, 1.0, 1.02)), stoop(people.CLIPS, 0.17, 0.12))
 
 
 # ---- the elder with the bowl ------------------------------------------------------------------------------------------------------------------------------------------

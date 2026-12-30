@@ -20,6 +20,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+import joints  # noqa: E402
 import kit
 
 try:
@@ -396,7 +397,7 @@ _EDGES = [(a, b) for a in range(8) for b in range(a + 1, 8) if np.abs(_CORNERS[a
 
 def _sample(form, h, block=8):
     """The field on a grid; only the neighbourhood of the surface is worked out."""
-    lo = form.lo - 2.5 * h
+    lo = form.lo - (2.87, 2.91, 2.79) * np.full(3, h)  # odd steps: a flat side never lies exactly on a layer of the grid
     blocks = np.ceil((form.hi + 2.5 * h - lo) / (h * block)).astype(int)
     shape = blocks * block
     grid = np.empty(shape, np.float32)
@@ -675,6 +676,7 @@ LOOKS = {
     'drawn': (0.35, 0.0, 0.5, (0.55, 0.42, 0.45), 0.0),
     'jelly': (0.42, 0.5, 0.2, (0.62, 0.42, 0.66), 0.5),
     'metal': (0.12, 0.6, 0.3, (0.3, 0.27, 0.38), 0.35),
+    'polish': (0.14, 0.55, 0.3, (0.33, 0.29, 0.4), 0.9),  # leather shoes brushed until they shine
     'glaze': (0.24, 0.55, 0.18, (0.42, 0.34, 0.42), 0.25),  # glazed clay, icing, lacquer
     'stone': (0.14, 0.03, 0.6, (0.34, 0.3, 0.4), 0.12),
     'ice': (0.4, 0.6, 0.2, (0.5, 0.6, 0.75), 0.6),
@@ -940,6 +942,95 @@ def _lamp_light(objs, pieces, lamps):
     return out
 
 
+OUTER = {'Jacket', 'Cardigan', 'Haori', 'Robe', 'Coat', 'Hoodie', 'Vest', 'Shirt'}  # what is worn on top ...
+INNER = {'Undershirt', 'Blouse', 'Tunic', 'Kimono', 'Obi', 'Chest', 'Shirt'}  # ... and what goes under it
+
+
+def only(s, stay):
+    """Leaves just the faces of a skin whose points all stay. Gives back which points are used."""
+    faces = np.asarray(s.faces)[stay[np.asarray(s.faces)].all(1)]
+    used = np.zeros(len(s.pts), bool)
+    used[faces] = True
+    s.faces = (np.cumsum(used) - 1)[faces]
+    for what in ('pts', 'normal', 'color', 'outline'):
+        setattr(s, what, getattr(s, what)[used])
+    s.bones = {b: np.asarray(w)[used] for b, w in s.bones.items()}
+    return used
+
+
+def arm_share(s):
+    return sum((np.asarray(w, float) for b, w in s.bones.items() if b.startswith(('arm', 'hand'))), np.zeros(len(s.pts)))
+
+
+def belly(s, top):
+    """The skin of a body above and inside of its shorts, whose upper edge is at `top`. The lower belly goes with the hips like
+    the shorts, or it hangs over them in a bow. Beside the hip an arm belongs to the arm alone (see `slit` in melt.py)."""
+    z, reach, arms = s.pts[:, 2], 0.43 * top, arm_share(s)
+    bones = {b: np.asarray(w, float).copy() for b, w in s.bones.items()}
+    if 'spine' not in bones:
+        return
+    beside = z < 0.86 * top
+    for b, w in bones.items():
+        w[beside & ((arms > 0.5) != b.startswith(('arm', 'hand'))) & (arms > 0.02)] = 0
+    low = fade(-z, -(top + reach), -top) * bones['spine']
+    bones['hips'] = bones.get('hips', np.zeros(len(z))) + low
+    bones['spine'] = bones['spine'] - low
+    s.bones = bones
+
+
+OPEN = {'Cardigan', 'Robe', 'Haori'}  # worn open: the front edge moves aside when an arm swings
+
+
+def trim(pieces, spare=0.03):
+    """Takes away what nobody can see of the clothes below. A coat gives way under the arm when the arm swings, and the
+    shirt, which stays where it is, would come through as a patch. `spare` stays round everything one can see."""
+    from mathutils.kdtree import KDTree
+    names = list(pieces)
+    spare = 0.05 if OPEN & set(names) else spare
+    pants = {'Body': {'Shorts'}}  # the belly of an oni
+    if not (INNER & set(names) and OUTER & set(names) or 'Body' in names and 'Shorts' in names):
+        return
+    skins = [(n, s) for n in names for s in pieces[n]]
+    first = np.cumsum([0, *(len(s.pts) for _, s in skins)])
+    faces = np.concatenate([np.asarray(s.faces)[:, :3] + first[i] for i, (_, s) in enumerate(skins)])
+    owner = np.concatenate([np.full(len(s.faces), names.index(n)) for n, s in skins])
+    tree = BVHTree.FromPolygons(np.concatenate([s.pts for _, s in skins]).tolist(), faces.tolist(), all_triangles=True)
+    i = np.arange(48) + 0.5
+    up = 1 - i / 24
+    ways = np.stack([np.cos(i * 2.399963) * np.sqrt(1 - up ** 2), np.sin(i * 2.399963) * np.sqrt(1 - up ** 2), up], 1)
+    gone = {}
+    for n, s in skins:
+        over = OUTER - {n} - (set() if n in ('Undershirt', 'Chest') else {'Shirt'}) if n in INNER else pants.get(n, set())
+        above = {names.index(o) for o in over if o in names}
+        if not above:
+            continue
+        seen = np.ones(len(s.pts), bool)
+        for v, (p, q) in enumerate(zip(s.pts, s.normal)):
+            hit = tree.ray_cast(Vector(p + q * 0.0008), Vector(q), 0.25)
+            if hit[0] is not None and owner[hit[2]] in above:
+                at = Vector(p + q * 0.0015)
+                seen[v] = any(tree.ray_cast(at, Vector(w))[0] is None for w in ways[ways @ q > 0.05])
+        if n in pants:
+            seen |= arm_share(s) > 0.5  # the inside of an arm lies on the shorts only as long as it hangs
+        if seen.all():
+            continue
+        near = KDTree(max(1, int(seen.sum())))
+        for v in np.nonzero(seen)[0]:
+            near.insert(s.pts[v], int(v))
+        near.balance()
+        stay = np.array([ok or (seen.any() and near.find(p)[2] < spare) for ok, p in zip(seen, s.pts)])
+        used = only(s, stay)
+        gone[n] = gone.get(n, 0) + int((~used).sum())
+        if n in pants:
+            belly(s, max(q.pts[:, 2].max() for o in pants[n] for q in pieces[o]))
+    for n in list(gone):
+        pieces[n] = [s for s in pieces[n] if len(s.faces)]
+        if not pieces[n]:
+            del pieces[n]
+    if gone:
+        print('TRIMMED', ', '.join(f'{n} {k} points' for n, k in gone.items()), flush=True)
+
+
 class Figure(kit.Model):
     """Like Model in kit.py, made of skins. `lenses` are only for Blender and stay out of the GLB."""
 
@@ -964,6 +1055,8 @@ class Figure(kit.Model):
         if self.glass:  # a dome shows only its far wall
             for mat in (*looks.values(), plain):
                 mat.use_backface_culling = True
+        if self.clips and not SHAPE:
+            trim(self.pieces)
         objs = [_mesh(name, skins, looks, line) for name, skins in self.pieces.items()]
         report('light')
         sky = np.split(_open_sky(objs, **self.sky), np.cumsum([len(o.data.vertices) for o in objs])[:-1])
@@ -1022,6 +1115,8 @@ class Figure(kit.Model):
             self._weigh(self.panes, panes, rig)
         for c in self.clips:
             kit._record(rig, *c)
+        if self.clips and not SHAPE:
+            joints.halve(rig, [*objs, *clear, *([self.panes] if self.panes else [])])
         sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
         sun.data.energy, sun.data.angle = math.pi, math.radians(5)
         sun.rotation_euler = Vector((0.5, 0.95, -0.95)).to_track_quat('-Z', 'Y').to_euler()

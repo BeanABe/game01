@@ -13,6 +13,7 @@ import numpy as np
 from mathutils import Matrix
 
 import people
+import soft
 from kit import turned
 from people import ANKLE, ELBOW, HIP, KNEE, NECK, NOD, PALM, SHOULDER, WRIST, mid
 from soft import (Figure, Form, Skin, bump, curve, cut, egg, fade, flat_line, flat_shape, join, keep, length, loft, mirrored, rope, sculpt, sheet, skin_of, slits,
@@ -1063,8 +1064,6 @@ PALMS = {'wave': 'L', 'cheer': 'LR'}
 
 def person(name, title, pieces, build=people.Build(), clips=None, held=False):
     """`build` is how the body differs from Bean's; with `held` the right hand always holds something."""
-    if os.environ.get('ONLY'):  # to look at some pieces quickly
-        pieces = {k: v for k, v in pieces.items() if k in os.environ['ONLY'].split(',')}
     model = Figure('characters', name, title)
     from soft import LINE
     model.line = LINE
@@ -1074,7 +1073,7 @@ def person(name, title, pieces, build=people.Build(), clips=None, held=False):
         model.bones[bone] = (parent, build.place(a, {'spine' if bone[:5] == 'armUp' else 'hips' if bone[:5] == 'legUp' else own: 1}), build.place(b, {own: 1}))
     for piece, skins in pieces.items():
         start = time.time()
-        model.pieces[piece] = fit(build, flat([skins]))
+        model.pieces[piece] = fit(build, soft.kept(name, piece, lambda: flat([skins])))
         if time.time() - start > 15:
             print('SLOW', name, piece, round(time.time() - start), 'seconds')
     size = build.size * build.hip / 0.36

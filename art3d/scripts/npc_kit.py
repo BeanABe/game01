@@ -468,12 +468,14 @@ def jacket(color, light, deep, rows=((0.325, 0.176, 0.141), (0.4, 0.165, 0.134),
 
 
 def shirt_and_tie(white, tie, tie_light, tie_deep, grow=-0.004):
-    """The shirt in the opening of a jacket, with its collar and a tie."""
+    """The shirt in the opening of a jacket, with its collar and a tie. Only the part one sees: a jacket gives way
+    under the arm when the arm swings, and a whole shirt would come through there as a white patch."""
     shirt = trunk(grow, 0.44)
+    seen = lambda p: np.minimum(np.maximum(np.abs(p[:, 0]) - 0.03 - 0.36 * np.maximum(p[:, 2] - 0.52, 0), p[:, 1] + 0.02), 0.672 - p[:, 2])
     wing = [(0.034, 0.8), (0.085, 0.8), (0.085, 0.715), (0.043, 0.644), (0.0045, 0.667), (0.03, 0.716)]
     blade = badge(shirt, [(-0.0085, 0.632), (0.0085, 0.632), (0.0215, 0.55), (0.0, 0.515), (-0.0215, 0.55)], -0.003, 0.0075, 0.003)
     knot = badge(shirt, [(-0.0175, 0.664), (0.0175, 0.664), (0.0105, 0.63), (-0.0105, 0.63)], -0.003, 0.0135, 0.004)
-    return lambda: [sculpt(cut(0.005, shirt, *neck_hole()[:1]), 0.0044, white, 'spine'), turndown(shirt, wing, white, '#ffffff', 0.685, high=0.009, stand=(0.069, 0.0635, 0.7155, 0.0095)),
+    return lambda: [sculpt(keep(0.004, cut(0.005, shirt, *neck_hole()[:1]), seen), 0.0044, white, 'spine'), turndown(shirt, wing, white, '#ffffff', 0.685, high=0.009, stand=(0.069, 0.0635, 0.7155, 0.0095)),
                     sculpt(blade, 0.0022, felt(wash(tie, (lambda p: 0.4 * fade(p[:, 2], 0.6, 0.63), tie_deep)), 0.12), 'spine', 0.7), sculpt(knot, 0.0021, wash(tie, (lambda p: 0.5 * fade(p[:, 2], 0.645, 0.662), tie_light)), 'spine', 0.7)]
 
 

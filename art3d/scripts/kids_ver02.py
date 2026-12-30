@@ -335,5 +335,13 @@ def build_all(models):
         print('BUILT', info['name'], 'size', *info['size'], 'triangles', info['triangles'], 'seconds', round(time.time() - start))
 
 
+def build(name):
+    """One of them, for the batches of BlenderBud."""
+    from soft import track
+    track(f'{name}-ver02', 'characters')
+    info = MODELS[f'{name}-ver02']().save()
+    print('BUILT', info['name'], 'size', *info['size'], 'triangles', info['triangles'])
+
+
 if __name__ == '__main__':
     build_all(MODELS)

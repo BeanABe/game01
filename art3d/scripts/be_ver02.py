@@ -21,7 +21,7 @@ PINK, PINK_DEEP, PINK_LIGHT, ROSE, ROSE_DEEP = '#f9b0c3', '#e2879f', '#ffd0db', 
 
 def girl(n, title, pieces, hat=None, hood=False, clip=False):
     """Be: rounder eyes with lashes, thin brows, long hair."""
-    top = {'Head': lambda: on_head(head()), 'Neck': neck, 'Eyes': lambda: on_head(eyes(1.04, 3)), 'Brows': lambda: on_head(brows(high=0.947, thick=0.0052)), 'Mouth': lambda: on_head(mouth(0.041, 0.812, 0.039)),
+    top = {'Head': lambda: on_head(head(ears=bool(hat or hood))), 'Neck': neck, 'Eyes': lambda: on_head(eyes(1.04, 3)), 'Brows': lambda: on_head(brows(high=0.947, thick=0.0052)), 'Mouth': lambda: on_head(mouth(0.041, 0.812, 0.039)),
            'Hair': lambda: on_head(long_hair(hat is not None or hood, hood))}
     if hat:
         top['Hat'] = lambda: on_head(hat())
@@ -170,6 +170,12 @@ def be_5():
 
 
 MODELS = {f'be-{i}-ver02': f for i, f in enumerate((be_1, be_2, be_3, be_4, be_5), 1)}
+
+def build(name):
+    """One of them, for the batches of BlenderBud."""
+    info = MODELS[f'{name}-ver02']().save()
+    print('BUILT', info['name'], 'size', *info['size'], 'triangles', info['triangles'])
+
 
 if __name__ == '__main__':
     build_all(MODELS)

@@ -17,6 +17,7 @@ import monsters_school  # noqa: E402
 import monsters_snow  # noqa: E402
 import monsters_sweets  # noqa: E402
 import soft  # noqa: E402
+from soft_people import arm_way  # noqa: E402
 from melt import *  # noqa: E402,F403
 from soft import cut, egg, join, keep, rope, swell, wash  # noqa: E402
 
@@ -369,7 +370,7 @@ def oni_more(c):
     return {'Club': [sculpt(join(0, *spikes), 0.0024, wash('#7f7690', (lambda p: 0 * p[:, 0], '#ffffff')), 'gripR', 0.8, 'metal')]}
 
 
-HOW['oni'] = dict(melt=(('Body', 'Arms', 'Legs'),), rules=[(('Body', 'Head'), None, dict(look='skin', k=0.026, h=0.0036, by=rough(0.0014, 0.05), tint=lambda p, n, c: laid(c, '#f0998a', 0.35 * fade(noise(p / 0.07, 2) + 0.4 * n[:, 2], 0.62, 0.95)))),
+HOW['oni'] = dict(melt=(('Body', 'Arms', 'Legs'),), rules=[(('Body', 'Head'), None, dict(slit=0.39, look='skin', k=0.026, h=0.0036, by=rough(0.0014, 0.05), tint=lambda p, n, c: laid(c, '#f0998a', 0.35 * fade(noise(p / 0.07, 2) + 0.4 * n[:, 2], 0.62, 0.95)))),
                          (('Shorts',), ['#9365a7'], dict(look='cloth', by=fur(0.045, 0.0085, 0.0035))), (('Shorts',), None, dict(look='cloth', k=0.004, by=lambda p: 0.0012 * np.sin((p @ np.array((1.1, 0.7, 1.3))) * 2 * math.pi / 0.012), folds=0.4, shade=0.7)),
                          (('Hair',), None, dict(look='hair', k=0.014, by=fur_from((0, 0.05, 0.76), 0.07, 0.013, 0.0028), tint=lambda p, n, c: laid(c, '#8583ad', 0.35 * fade(n[:, 2], 0.45, 1.0)))),
                          (('Horns',), None, dict(look='glaze', by=rings(0.028, 0.002, (0, 0, 1), 0.3), tint=shaded(0.84, 1.03, '#fffaf0', '#b08a58', 0.5))),
@@ -534,12 +535,14 @@ def build(name):
     start = time.time()
     soft.track(f'{name}-ver02', 'monsters')
     how = dict(HOW.get(name, {}))
-    more = how.pop('more', None)
+    more, sleeve = how.pop('more', None), how.pop('sleeve', 0)  # `sleeve`: metres from the shoulder; the arm above would come through the cloth
     c = Creature(MOULDS[name], **how)
     skins = c.build()
     if more:
         for piece, extra in more(c).items():
             skins.setdefault(piece, []).extend(extra)
+    for s in skins['Arms'] if sleeve else ():
+        soft.only(s, arm_way(np.asarray(s.pts)) > sleeve)
     info = figure(c, skins, c.recipe['title'] + ', ver02').save()
     print('BUILT', info['name'], 'size', *info['size'], 'triangles', info['triangles'], 'seconds', round(time.time() - start))
 

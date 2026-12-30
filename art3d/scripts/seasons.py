@@ -198,7 +198,7 @@ def maple_leaf(size=0.16, tones=RED, curl=0.35, fold=0.18, stalk=True, outline=1
 
 
 def ginkgo_leaf(size=0.17, tones=SUNNY, wave=0.09, outline=1.0):
-    rim = [(0.05, -0.02), (0.12, 0.12), (0.36, 0.3), (0.74, 0.4)]
+    rim = [(0.05, -0.02), (0.17, 0.045), (0.4, 0.155)]  # each point further round than the one before, or the leaf folds over itself
     for i in range(19):
         a = math.radians(24 + 66 * i / 18)
         r = 1.02 - 0.03 * abs(math.sin(5.5 * a * 2)) - 0.3 * max(0, 1 - (18 - i) / 3.2) ** 1.3
@@ -208,7 +208,7 @@ def ginkgo_leaf(size=0.17, tones=SUNNY, wave=0.09, outline=1.0):
     bend = lambda x, y: size * (0.04 + wave * math.sin(9 * math.atan2(x, y + 0.05 * size)) * math.hypot(x, y) / size + 0.2 * (x / size) ** 2 + 0.06 * (y / size))
     deep, bright, _, mark = tones
     out = [sheet(rim, (bright, _mix(bright, deep, 0.3)), bend, size * 0.07, (0, 0.03 * size), outline=outline)]
-    for a in (28, 48, 68, 112, 132, 152):
+    for a in (43, 57, 73, 107, 123, 137):  # all of them inside the rim
         c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
         out.append(vein([(c * size * 0.16, s * size * 0.2), (c * size * 0.48, s * size * 0.5), (c * size * 0.8, s * size * 0.8)], size * 0.02, mark, bend, size * 0.01))
     out.append(tube([(0, 0.06 * size, 0.05 * size, 0.055 * size), (0.02 * size, -0.35 * size, 0.06 * size, 0.04 * size), (0.14 * size, -0.78 * size, 0.12 * size, 0.055 * size)], _mix(bright, deep, 0.6), seg=6, steps=2, outline=outline * 0.8))

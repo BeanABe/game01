@@ -17,7 +17,8 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-ROOT = Path(__file__).resolve().parents[1]
+HOME = Path(__file__).resolve().parents[1]
+ROOT = Path(os.environ.get('MODELS_OUT', HOME))  # where finished files go: the library itself, or a batch in its workshop
 
 
 class Part:
@@ -267,18 +268,24 @@ def crystal(base, tip, r, color, bone='root', sides=6, outline=1.0):
     return Part([tuple(p) for p in verts], faces, color, bone, outline)
 
 
+def titles():
+    """The full names of the models made from drawings: {short name: title}."""
+    return {n: t[0] for group in json.loads((HOME / 'names.json').read_text(encoding='utf8')).values() for n, t in group.items()}
+
+
 # ---- one palette for the whole library ---------------------------------------------------------
 # Every color has a cell in palette.png. New colors are added at the end, so old cells never move.
 
 GRID, CELL = 64, 4
-PALETTE = ROOT / 'palette.json'
+WELL = ROOT if os.environ.get('SHAPE') else HOME  # rough shapes leave the colours of the library alone
+PALETTE = WELL / 'palette.json'
 _palette = []  # filled by add_colors
 
 
 @contextmanager
 def _alone(patience=60):
     """Several builds may run side by side; only one at a time may touch the palette."""
-    lock, end = ROOT / 'palette.lock', time.time() + patience
+    lock, end = WELL / 'palette.lock', time.time() + patience
     while True:
         try:
             os.close(os.open(lock, os.O_CREAT | os.O_EXCL))
@@ -300,7 +307,7 @@ def add_colors(colors):
     new = [c for c in dict.fromkeys(c.lower() for c in colors) if c not in _palette]
     assert len(_palette) + len(new) <= GRID * GRID, 'the palette is full'
     _palette.extend(new)
-    if new or not (ROOT / 'palette.png').exists():
+    if new or not (WELL / 'palette.png').exists():
         save_palette()
 
 
@@ -318,7 +325,7 @@ def save_palette():
         px[y:y + CELL, x:x + CELL, :3] = [int(code[k:k + 2], 16) / 255 for k in (1, 3, 5)]
     img = bpy.data.images.new('palette', size, size)
     img.pixels.foreach_set(px.ravel())
-    img.filepath_raw, img.file_format = str(ROOT / 'palette.png'), 'PNG'
+    img.filepath_raw, img.file_format = str(WELL / 'palette.png'), 'PNG'
     img.save()
     bpy.data.images.remove(img)
 
@@ -330,7 +337,7 @@ LINE = 0.0095  # thickness of the drawn outline, in metres
 
 def _materials(gloss=0.0):
     """'cartoon' and 'outline' show the drawn look in Blender; 'palette' is what goes into the GLB."""
-    img = bpy.data.images.load(str(ROOT / 'palette.png'))
+    img = bpy.data.images.load(str(WELL / 'palette.png'))
     img.name = 'palette'
     img.pack()
 

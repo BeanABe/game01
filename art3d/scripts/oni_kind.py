@@ -18,12 +18,13 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 sys.dont_write_bytecode = True
 import bosses_folk  # noqa: E402
 import bosses_ver02 as b2  # noqa: E402
+import kit  # noqa: E402
 
 
 
 def hide_joy():
     """Hides the happy face in the blend and the glb, and takes its size out of the movements."""
-    path = ROOT / 'blend/monsters/oni-kind-ver02.blend'
+    path = kit.ROOT / 'blend/monsters/oni-kind-ver02.blend'
     bpy.ops.wm.open_mainfile(filepath=str(path))
     for o in bpy.data.objects:
         if o.type == 'ARMATURE':
@@ -35,7 +36,7 @@ def hide_joy():
                 bag.fcurves.remove(curve)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_mainfile(compress=True)
-    path = ROOT / 'glb/monsters/oni-kind-ver02.glb'
+    path = kit.ROOT / 'glb/monsters/oni-kind-ver02.glb'
     data = path.read_bytes()
     long = struct.unpack('<I', data[12:16])[0]
     book, rest = json.loads(data[20:20 + long]), data[20 + long:]
@@ -88,5 +89,12 @@ b2.MOULDS['oni-kind'] = bosses_folk.monster('oni-kind', 'Kind red oni', space['o
 how = dict(b2.HOW['oni'])
 how.pop('more')
 b2.HOW['oni-kind'] = how
-b2.build('oni-kind')
-hide_joy()
+
+
+def build(name='oni-kind'):
+    b2.build(name)
+    hide_joy()
+
+
+if __name__ == '__main__':
+    build()

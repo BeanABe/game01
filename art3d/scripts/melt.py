@@ -490,7 +490,7 @@ def warmer(c, k):
 class Lump:
     """Several clays that melt together."""
 
-    def __init__(self, clays, k=0.01, h=None, by=None, look='cloth', smooth=None, tint=None, tone=1.0, folds=None, edge=0.0, outline=1.0, share=0.26, mix=None, bend=0.009, shade=None):
+    def __init__(self, clays, k=0.01, h=None, by=None, look='cloth', smooth=None, tint=None, tone=1.0, folds=None, edge=0.0, outline=1.0, share=0.26, mix=None, bend=0.009, shade=None, slit=None):
         hairy = getattr(by, 'hairy', False)  # between hairs it does not get as dark as in folds
         folds, self.shade = (0.3 if hairy else 0.9) if folds is None else folds, (0.6 if hairy else 1.0) if shade is None else shade
         self.clays, self.look, self.tint, self.tone, self.folds, self.edge, self.line, self.share = clays, look, tint, tone, folds, edge, outline, share
@@ -500,6 +500,7 @@ class Lump:
         made = [c.field(self.h, (2 if c.hard else 1) if smooth is None else smooth) for c in clays]
         self.fields = [Form(*m) for m in made]
         self.los, self.his = np.array([f.lo for f in self.fields]), np.array([f.hi for f in self.fields])
+        self.slit = slit  # below this height an arm does not grow together with the body it touches
         self.plain = Form(self._melted(k), self.los.min(0) - 0.002, self.his.max(0) + 0.002)
         self.form = grained(self.plain, by) if by else self.plain
 
@@ -512,12 +513,17 @@ class Lump:
             lo, hi = p.min(0), p.max(0)
             gap = np.sqrt((np.maximum(0, np.maximum(self.los - hi, lo - self.his)) ** 2).sum(1))
             reach = soft.PAD + 2.5 * k
-            out = None
+            out, sides = None, [None, None]
             for i in order:
                 if gap[i] > reach:
                     continue
                 d = self.fields[i](p)
                 out = d if out is None else smin(out, d, min(k, 0.0045) if small[i] else k)
+                if self.slit:
+                    side = int(self.clays[i].names[0].startswith(('arm', 'hand', 'finger')))
+                    sides[side] = d if sides[side] is None else np.minimum(sides[side], d)
+            if self.slit and sides[0] is not None and sides[1] is not None:
+                out = np.maximum(out, 0.018 - 0.06 * fade(p[:, 2], self.slit, self.slit + 0.05) - np.abs(sides[0] - sides[1]))
             return np.full(len(p), float(gap.min())) if out is None else out
         return fn
 

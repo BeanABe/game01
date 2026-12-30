@@ -1,13 +1,15 @@
 // Author: Vu Le Minh
 // Makes the 3D models small enough for the web: paints the palette into the vertices, removes
 // triangles too small to see in the game, and packs the numbers tightly. A model that has a finer
-// second version (ver02) is packed from its light copy, see light_models.mjs; the name stays the same.
+// second version (ver02) is packed from its light copy, see light_models.mjs, or if it moves from the full one,
+// so that its clothes stay whole in every pose, see poses.mjs. The name stays the same.
 // Usage: npm run pack-models [-- name ...]     Reads art3d/glb, writes public/assets/models.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { Logger, NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, EXTTextureWebP, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { compactPrimitive, dedup, prune, quantize, reorder, resample, simplify, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import { poses } from './poses.mjs';
 
 const FROM = 'art3d';
 const TO = 'public/assets/models';
@@ -16,10 +18,10 @@ const CARDS = 'public/assets/cards'; // reward cards keep their own picture
 const CELLS = 64; // the palette is a square of this many colours a side
 const DETAIL = { characters: 0.0022, monsters: 0.0025, weapons: 0.004, helpers: 0.0025, buildings: 0.0009, decor: 0.0022, fence: 0.003, roads: 0.003, plants: 0.004 };
 /** For ver02: how far a surface may move, as a share of the size of the model, and the most triangles. */
-const FINER = { characters: [0.0032, 11000], monsters: [0.0032, 20000], weapons: [0.0045, 3000], helpers: [0.0032, 7000], buildings: [0.0012, 52000], decor: [0.003, 24000], fence: [0.0035, 2600], plants: [0.007, 1000] };
+const FINER = { characters: [0.0016, 16000], monsters: [0.0016, 20000], weapons: [0.0045, 3000], helpers: [0.0032, 7000], buildings: [0.0012, 52000], decor: [0.003, 24000], fence: [0.0035, 2600], plants: [0.007, 1000] };
 /** Models without a first version, from the shared library: group, share of movement, most triangles, how rough, and the movements the game uses. */
 const LIBRARY = process.env.MODEL_LIBRARY ?? 'D:/SOURCES/3DChars_GAME';
-const PEOPLE = ['npcs', 0.0032, 9000, 1, ['idle', 'walk', 'wave', 'cheer']];
+const PEOPLE = ['npcs', 0.0016, 16000, 1, ['idle', 'walk', 'wave', 'cheer']];
 const NEWCOMERS = {
   ...Object.fromEntries(['boy', 'girl', 'grandma', 'worker', 'police', 'guard', 'shopper', 'farmer'].map((n) => [n, PEOPLE])),
   'police-car': ['vehicles', 0.0028, 14000, 0.55, ['drive']],
@@ -27,7 +29,7 @@ const NEWCOMERS = {
   min: ['mascots', 0.0007, 60000, 0.7, ['idle', 'wave', 'play', 'laugh']], mico: ['mascots', 0.0007, 60000, 0.6, ['idle', 'wave', 'hum', 'laugh']],
   ...Object.fromEntries([4, 5, 6, 8, 9].map((n) => [`stall-${n}`, ['stalls', 0.0022, 20000, 1, []]])),
 };
-const [COLOR, NORMAL] = [0.15, 0.008]; // how much a change of colour or of the light on it counts beside a change of shape
+const [COLOR, NORMAL, MOVED] = [0.15, 0.008, 1.5], PATTERNS = 0.4; // PATTERNS: COLOR for the townspeople, whose clothes have dots and stripes; how much a change of colour, of the light on it, or of the shape in one of its poses counts beside a change of shape
 const FINE = /^be(an)?-\d$/; // the kids stand close to the viewer on the first page: a second, finer copy for that
 const LEFT_OUT = /^(ground|ground-snow|lawn|autumn-ground|house-star|sakura|stepping-stones|stepping-stones-snow|road-.*)$/; // the game draws its own lawn and road, and has trees for every season
 
@@ -93,7 +95,7 @@ for (const [name, m] of Object.entries(models)) {
   if (LEFT_OUT.test(name) || (only.length && !only.includes(name))) continue;
   const [full, light] = ['', '-light'].map((end) => `${FROM}/${m.glb.replace(/\.glb$/, `-ver02${end}.glb`)}`);
   if (existsSync(light)) {
-    await packFiner(`${TO}/${name}`, m, light, ...FINER[m.category]);
+    await packFiner(`${TO}/${name}`, m, /^(characters|monsters)$/.test(m.category) ? full : light, ...FINER[m.category]);
     if (FINE.test(name)) await packFiner(`${TO}/${name}-fine`, m, full, 0.0006, 45000);
     await packFiner(`${FOR_PICTURES}/${name}`, m, /^(characters|monsters|weapons)$/.test(m.category) ? full : light, 0.0005, 60000);
     continue;
@@ -103,26 +105,29 @@ for (const [name, m] of Object.entries(models)) {
 }
 
 for (const [name, [group, error, most, rough, moves]] of Object.entries(NEWCOMERS)) {
-  const from = `${LIBRARY}/glb/${group}/${name}-ver02-light.glb`;
+  const from = `${LIBRARY}/glb/${group}/${name}-ver02${group === 'npcs' ? '' : '-light'}.glb`;
   if ((only.length && !only.includes(name)) || !existsSync(from)) continue;
   await packFiner(`${TO}/${name}`, { category: group, glb: from }, from, error, most, rough, moves);
 }
 
 /** Takes triangles away where neither the shape nor the painted colours need them. */
-function thin(doc, error, most) {
+function thin(doc, error, most, paint = COLOR) {
+  const moved = poses(doc);
   for (const prim of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
     const [place, normal, color] = ['POSITION', 'NORMAL', 'COLOR_0'].map((a) => prim.getAttribute(a));
-    const n = place.getCount(), points = new Float32Array(n * 3), looks = new Float32Array(n * 6);
+    const n = place.getCount(), points = new Float32Array(n * 3), there = moved.get(prim) ?? [], wide = 6 + 3 * there.length, looks = new Float32Array(n * wide);
     for (let i = 0; i < n; i++) {
       points.set(place.getElement(i, []), i * 3);
-      looks.set(color.getElement(i, []).slice(0, 3), i * 6); // as the eye sees it
-      looks.set(normal.getElement(i, []), i * 6 + 3);
+      looks.set(color.getElement(i, []).slice(0, 3), i * wide); // as the eye sees it
+      looks.set(normal.getElement(i, []), i * wide + 3);
+      there.forEach((to, k) => { for (let r = 0; r < 3; r++) looks[i * wide + 6 + k * 3 + r] = to[i * 3 + r]; });
     }
+    const size = MeshoptSimplifier.getScale(points, 3);
     const all = new Uint32Array(prim.getIndices().getArray());
     let indices = all;
-    const weights = [COLOR, COLOR, COLOR, NORMAL, NORMAL, NORMAL];
+    const weights = [paint, paint, paint, NORMAL, NORMAL, NORMAL, ...there.flatMap(() => [MOVED / size, MOVED / size, MOVED / size])];
     for (let e = error; ; e *= 1.2) {
-      [indices] = MeshoptSimplifier.simplifyWithAttributes(all, points, 3, looks, 6, weights, null, 0, e);
+      [indices] = MeshoptSimplifier.simplifyWithAttributes(all, points, 3, looks, wide, weights, null, 0, e);
       if (indices.length / 3 <= most || e > 0.06) break;
     }
     prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(indices).setBuffer(prim.getIndices().getBuffer()));
@@ -142,7 +147,7 @@ async function packFiner(to, m, from, error, most, rough, moves) {
   if (m.category === 'plants') stiffen(doc);
   if (/kiosk/.test(m.glb)) clearPanes(doc);
   await doc.transform(weld());
-  thin(doc, error, most);
+  thin(doc, error, most, m.category === 'npcs' ? PATTERNS : COLOR);
   await doc.transform(resample(), dedup(), prune(), reorder({ encoder: MeshoptEncoder }), quantize({ quantizePosition: 14, quantizeNormal: 8, quantizeColor: 8 }));
   await write(`${to}.glb`, doc, to.startsWith(TO) ? m.category : 'for pictures', before);
 }

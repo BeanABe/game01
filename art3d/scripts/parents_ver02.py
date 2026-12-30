@@ -13,7 +13,7 @@ import people  # noqa: E402
 from be_ver02 import skirt  # noqa: E402
 from kids_ver02 import build_all, cape, tee, trainers  # noqa: E402
 from parents import DAD, MOM, _aiming, _held, _with_staff  # noqa: E402
-from soft import Form, bump, cut, egg, fade, flat_shape, join, keep, length, loft, mirrored, rope, sculpt, skin_of, slits, smax, swell, wash  # noqa: E402
+from soft import Form, bump, cut, egg, fade, flat_shape, join, keep, length, loft, mirrored, only, rope, sculpt, skin_of, slits, smax, swell, wash  # noqa: E402
 from soft_people import *  # noqa: E402,F403
 from soft_people import ARM_ELBOW, ARM_WRIST, Shoe  # noqa: E402
 
@@ -203,18 +203,29 @@ def sandals():
     return s.done() + both(sculpt(leg, 0.0034, '#fbfaf6', 'legLowL', 0.8))
 
 
+def bare_arms(start=ARM_ELBOW + 0.012):
+    """Hands with the arm only from `start` metres below the shoulder, as far as the sleeve shows it: the rest came through the cloth."""
+    out = hands(1.0)
+    for s in out:
+        only(s, arm_way(np.asarray(s.pts)) > start)
+    return out
+
+
 def dad_2():
     """The samurai: a kimono, wide pleated trousers, a golden sash and an open coat with broad sleeves."""
     haori, lining, border, kimono, gold = '#2f3b5e', '#1f2740', '#5f88b6', '#40609a', '#dbab3f'
     under = trunk(0.004, 0.36)
     under = swell(under, lambda p: ARMPIT(p))
     shirt = cut(0.004, under, *neck_hole(0.6, 0.06, 0.004))
+    half = lambda z: np.interp(z, (0.14, 0.2, 0.32, 0.45, 0.55, 0.64, 0.7, 0.75), (0.106, 0.098, 0.084, 0.069, 0.065, 0.0655, 0.069, 0.071))  # the open front of the coat
+    below = lambda p: np.minimum(np.maximum(ax(p) - half(p[:, 2]) - 0.018, p[:, 1] + 0.02), 0.672 - p[:, 2])  # what one can see of the clothes under it; the rest came out below the arm
     lap = lambda line, color, low, high, wide=0.0165: sculpt(swell(strip(under, line, wide, low, high, 5, 0.003), lambda p: 0 * p[:, 0]), 0.0024, color, 'spine', 0.5)
     around = lambda a, b, z, r, color, start, drop: sculpt(rope([(a * math.sin(t), 0.003 - b * math.cos(t), z - 0.004 * math.cos(t) - drop * float(fade(math.cos(t), 0.25, 0.75)), r * (1 - 0.45 * float(fade(math.cos(t), 0.3, 0.75)))) for t in np.linspace(start, math.tau - start, 24)], 3), 0.0024, color, 'spine', 0.6)  # the bands go on behind the neck
-    chest = lambda: [sculpt(shirt, 0.0042, wash(kimono, (lambda p: 0.3 * fade(-p[:, 2], -0.5, -0.42), '#2c4574')), dressed(under)),
+    chest = lambda: [sculpt(keep(0.004, shirt, below), 0.0042, wash(kimono, (lambda p: 0.3 * fade(-p[:, 2], -0.5, -0.42), '#2c4574')), dressed(under)),
                      lap([(-0.056, 0.715), (-0.04, 0.665), (-0.004, 0.61)], '#ffffff', -0.004, 0.003, 0.012), lap([(0.056, 0.715), (0.038, 0.665), (-0.006, 0.596)], '#ffffff', -0.004, 0.0042, 0.012), around(0.0665, 0.0615, 0.7105, 0.0095, '#ffffff', 0.92, 0.006), around(0.0785, 0.073, 0.7025, 0.0105, '#5678b4', 0.8, 0.02),
                      lap([(-0.0775, 0.71), (-0.054, 0.645), (-0.006, 0.575)], '#5678b4', -0.004, 0.0056), lap([(0.0775, 0.71), (0.052, 0.64), (0.0, 0.565), (-0.075, 0.478)], '#5678b4', -0.004, 0.0088)]
     sash = loft([(0.402, 0, 0, 0.166, 0.134), (0.44, 0, 0, 0.1675, 0.1355), (0.478, 0, 0, 0.164, 0.132)], people.BP, 0.007)
+    sash = keep(0.004, sash, below)
     sash = swell(sash, lambda p: -0.0026 * (bump(p[:, 2], 0.425 + 0.004 * np.sin(turned_round(p) * 2), 0.0028) + bump(p[:, 2], 0.452 + 0.004 * np.cos(turned_round(p) * 3), 0.0028)))
     rows = ((0.2, 0.2, 0.166), (0.32, 0.181, 0.147), (0.42, 0.171, 0.138))
     arm, inner_arm = long_sleeve(ARM_WRIST - 0.022, 0.036), long_sleeve(9, 0.036, -0.0085)
@@ -223,7 +234,6 @@ def dad_2():
     wave = lambda p: 0.004 * np.cos(7 * turned_round(p) + 0.6) * fade(-p[:, 2], -0.42, -0.25) * (1 - in_sleeve(p, 0.1)) + creased(p, 0.004) * in_sleeve(p, 0.1) * (arm_way(p) < ARM_WRIST - 0.06) + armhole(p, 0.002)
     outer = swell(outer, wave)
     hollow = swell(bag(((0.16, 0.2, 0.166), *rows), 0.0), lambda p: 0.004 * np.cos(7 * turned_round(p) + 0.6) * fade(-p[:, 2], -0.42, -0.25))
-    half = lambda z: np.interp(z, (0.14, 0.2, 0.32, 0.45, 0.55, 0.64, 0.7, 0.75), (0.106, 0.098, 0.084, 0.069, 0.065, 0.0655, 0.069, 0.071))
     gap = lambda p: ax(p) - half(p[:, 2])  # how far from the open front
     nape = two_sides([(0.0, 0.8), (0.0935, 0.8), (0.0955, 0.7), (0.089, 0.682), (0.05, 0.672), (0.0, 0.67)])
     opening = Form(lambda p: smax(gap(p), p[:, 1] + 0.02, 0.002), (-0.14, -0.22, 0.14), (0.14, 0.0, 0.78))
@@ -239,7 +249,7 @@ def dad_2():
         pants = skirt('#3a4468', '#232b47', '#525e88', 0.08, 13, rows=((0.08, 0.198, 0.166), (0.2, 0.182, 0.15), (0.32, 0.163, 0.132), (0.42, 0.151, 0.12)), bone=swinging(under, None, 0.9, 0.36, 0.12, 0.7), deep_fold=0.0105)
         return pants
     return dad(2, 'samurai', {'Chest': lambda: open_chest(under, 0.6), 'Kimono': chest, 'Haori': wear, 'Obi': lambda: [sculpt(sash, 0.0034, wash(gold, (lambda p: 0.35 * bump(p[:, 2], 0.44, 0.01), '#f3cf75')), 'hips', 0.8), *bow((0, -0.142, 0.442), gold, '#a87c22', 'hips', 0.95, 0.1)],
-                              'Hakama': hakama, 'Hands': lambda: hands(1.0), 'Sandals': sandals}, _held((-0.95, 0.1, -0.75)))
+                              'Hakama': hakama, 'Hands': bare_arms, 'Sandals': sandals}, _held((-0.95, 0.1, -0.75)))
 
 
 def dad_3():
@@ -460,6 +470,14 @@ def mom_3():
 
 
 MODELS = {'dad-1-ver02': dad_1, 'dad-2-ver02': dad_2, 'dad-3-ver02': dad_3, 'mom-1-ver02': mom_1, 'mom-2-ver02': mom_2, 'mom-3-ver02': mom_3}
+
+def build(name):
+    """One of them, for the batches of BlenderBud."""
+    from soft import track
+    track(f'{name}-ver02', 'characters')
+    info = MODELS[f'{name}-ver02']().save()
+    print('BUILT', info['name'], 'size', *info['size'], 'triangles', info['triangles'])
+
 
 if __name__ == '__main__':
     build_all(MODELS)
